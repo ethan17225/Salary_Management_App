@@ -101,7 +101,13 @@ Interactive OpenAPI docs are available at `/docs` when `ENVIRONMENT` is `local` 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Service health check |
-| `GET` | `/api/state` | Full application state (sources, paycheques, settings, allocations) |
+| `POST` | `/api/auth/register` | Register a new user account |
+| `POST` | `/api/auth/login` | Sign in with email and password |
+| `POST` | `/api/auth/demo` | Sign in to the seeded Demo User account |
+| `POST` | `/api/auth/logout` | Clear session cookie |
+| `GET` | `/api/auth/me` | Get authenticated user profile |
+| `PUT` | `/api/auth/profile` | Update display name or password |
+| `GET` | `/api/state` | Full user-scoped application state (user, sources, paycheques, settings, allocations) |
 | `PUT` | `/api/settings` | Set or clear the annual income goal |
 | `GET` | `/api/sources` | List all income sources |
 | `POST` | `/api/sources` | Create an income source (includes `pay_schedule` and tax reserve config) |
@@ -138,6 +144,7 @@ Salary_Management_App/
 │       ├── database.py          # Async SQLite engine, migrations & seeding
 │       ├── models.py            # Shared SQLAlchemy & Pydantic models
 │       ├── allocations.py       # Pay-yourself-first allocation rules API
+│       ├── auth/                # Multi-user auth domain (scrypt, HS256 JWT, router, service)
 │       ├── paycheques/          # Paycheque domain (router, service, import/export, schemas, models)
 │       ├── sources/             # Source domain (router, service, schedules, schemas, models)
 │       └── settings/            # Settings & full-state snapshot domain

@@ -23,6 +23,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [05 — Filtered CSV Export & Import UI](./specs/05-filtered-csv-export-and-import-ui.md) | `shipped` | 2026-11-19 |
 | [06 — Multi-Format Paycheque Ingestion (v1)](./specs/06-multi-format-paycheque-ingestion.md) | `superseded` | 2026-11-20 |
 | [06 — Multi-Format Paycheque Ingestion (v2)](./specs/06-multi-format-paycheque-ingestion-v2.md) | `shipped` | 2026-11-20 |
+| [07 — Multi-User Authentication & Tenant Isolation](./specs/07-multi-user-authentication-and-tenancy.md) | `shipped` | 2026-11-30 |
 
 ## Archived Initiatives (`archive/`)
 
@@ -38,3 +39,4 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 ## Architecture Decisions (`decisions/`)
 
 - [Universal import extensions: `source_aliases`, `"deposit"` mode, multi-row PDFs & interactive sheet mapper](./decisions/2026-11-23-universal-import-aliases-and-sheet-mapper.md) (`2026-11-23`)
+- [Multi-user authentication & per-user tenant isolation](./decisions/2026-11-30-multi-user-auth-and-tenant-isolation.md) (`2026-11-30`)

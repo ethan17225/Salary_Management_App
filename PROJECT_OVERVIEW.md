@@ -14,7 +14,7 @@ Payday is engineered for clean, exact visibility into net and gross earnings fro
 - **Explicit Schedules & Predictive Paydays**: Per-source `pay_schedule` support (`auto`, `weekly`, `biweekly`, `semimonthly`, `monthly`, `irregular`) with 1-click `"Log"` prefill from the dashboard.
 - **Bidirectional CSV Workflows**: Query-filtered CSV export with formula-injection protection and idempotent SHA-256 deduplicated bulk CSV import.
 
-When launched against an empty database, the backend seeds historical earnings data (Kung Fu Tea, Softchoice Co-op, CRA / Government benefits) matching records from `Salary.pdf`.
+When launched against an empty database, the backend seeds a Demo User (`demo@payday.local`) with historical earnings data (Kung Fu Tea, Softchoice Co-op, CRA / Government benefits) matching records from `Salary.pdf`, while newly registered users start with a clean workspace and the 3-step onboarding checklist.
 
 ---
 
@@ -145,7 +145,13 @@ flowchart TD
 | Method | Endpoint | Description | Request / Query | Response |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Health check probe | *None* | `{"ok": true}` |
-| `GET` | `/api/state` | Full application snapshot | *None* | `{ sources, paycheques, settings, allocations }` |
+| `POST` | `/api/auth/register` | Create user account & start session | `{ name, email, password }` | `{ user, token }` |
+| `POST` | `/api/auth/login` | Sign in & start session | `{ email, password }` | `{ user, token }` |
+| `POST` | `/api/auth/demo` | Sign in as seeded Demo User | *None* | `{ user, token }` |
+| `POST` | `/api/auth/logout` | Clear session cookie | *None* | `{"ok": true}` |
+| `GET` | `/api/auth/me` | Get authenticated user profile | *None* | `UserResponse` |
+| `PUT` | `/api/auth/profile` | Update name and/or password | `{ name, current_password?, new_password? }` | `UserResponse` |
+| `GET` | `/api/state` | Full application snapshot (scoped to current user) | *None* | `{ user, sources, paycheques, settings, allocations }` |
 | `GET` | `/api/export.csv` | Download filtered or full CSV | `?year=YYYY&source_id=N&q=...` | Streamed UTF-8 CSV |
 | `GET` | `/api/paycheques` | List paycheques (desc) | *None* | `PaychequeResponse[]` |
 | `POST` | `/api/paycheques` | Create a paycheque | `{ source_id, paid_on, amount, gross?, tax?, deductions?, hours?, note? }` | `{"id": int}` |

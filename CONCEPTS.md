@@ -2,6 +2,13 @@
 
 > Shared domain vocabulary for this project — entities, named processes, and status concepts with project-specific meaning. Seeded with core domain vocabulary, then accretes as ce-compound captures and refreshes learnings; direct edits are fine. Glossary only, not a spec or catch-all.
 
+## Accounts & Tenancy
+
+### User Account
+An authenticated Payday account (`users`) identified by a unique case-insensitive email address and `scrypt`-hashed password, authenticated via a stateless HS256 JWT carried in either the HTTP-only `payday_session` cookie or an `Authorization: Bearer` header.
+
+All domain tables (`sources`, `paycheques`, `settings`, `allocation_rules`, `source_aliases`, and `import_pipeline_logs`) are strictly scoped by `user_id` so each user sees and mutates only their own data. Pre-existing single-user records migrate idempotently under the seeded `Demo User` (`demo@payday.local`).
+
 ## Income & Ingestion
 
 ### Source
