@@ -24,6 +24,12 @@ class AppConfig(BaseSettings):
     QWEN_MODEL_PATH: str = "/opt/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
     MAX_SINGLE_PAYCHEQUE_WARN_CENTS: int = 2_500_000  # $25,000.00 outlier warning threshold
 
+    # Multi-user authentication & session configuration.
+    AUTH_SECRET_KEY: str = "payday-local-dev-secret-key-change-in-production-32b"
+    AUTH_TOKEN_TTL_SECONDS: int = 60 * 60 * 24 * 30  # 30 days
+    AUTH_COOKIE_NAME: str = "payday_session"
+    AUTH_COOKIE_SECURE: bool = False
+
     @field_validator("OCR_RUNTIME", mode="before")
     @classmethod
     def normalize_ocr_runtime(cls, value: object) -> str:

@@ -3,6 +3,7 @@ from typing import Any
 from pydantic import field_validator
 
 from src.allocations import AllocationRuleResponse
+from src.auth.schemas import UserResponse
 from src.models import CustomModel
 from src.paycheques.schemas import PaychequeResponse
 from src.paycheques.utils import parse_cents
@@ -19,6 +20,7 @@ class GoalUpdate(CustomModel):
 
 
 class StateResponse(CustomModel):
+    user: UserResponse | None = None
     sources: list[SourceResponse]
     paycheques: list[PaychequeResponse]
     settings: dict[str, str]

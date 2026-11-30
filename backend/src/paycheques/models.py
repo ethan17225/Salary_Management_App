@@ -17,6 +17,7 @@ class Paycheque(Base):
         CheckConstraint("hours IS NULL OR hours > 0", name="hours"),
         Index("paycheques_paid_on", "paid_on"),
         Index("paycheques_source_id_paid_on", "source_id", "paid_on"),
+        Index("idx_paycheques_user_id_paid_on", "user_id", "paid_on"),
         Index(
             "idx_paycheques_import_hash",
             "import_hash",
@@ -26,6 +27,9 @@ class Paycheque(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, default=1
+    )
     source_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("sources.id", ondelete="RESTRICT"), nullable=False
     )
@@ -57,6 +61,7 @@ class ImportPipelineLog(Base):
         CheckConstraint("warning_count >= 0", name="import_log_warning_count"),
         Index("idx_import_pipeline_logs_created_at", "created_at"),
         Index("idx_import_pipeline_logs_stage_status", "stage", "status"),
+        Index("idx_import_pipeline_logs_user_id_id", "user_id", "id"),
         Index(
             "idx_import_pipeline_logs_parse_log_id",
             "parse_log_id",
@@ -65,6 +70,9 @@ class ImportPipelineLog(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, default=1
+    )
     created_at: Mapped[str] = mapped_column(Text, nullable=False)
     stage: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)

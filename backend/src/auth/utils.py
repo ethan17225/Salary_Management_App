@@ -1,0 +1,130 @@
+"""Stdlib scrypt password hashing and HS256 JWT token helpers."""
+
+import base64
+import hashlib
+import hmac
+import json
+import secrets
+import time
+from typing import Any
+
+from src.config import settings
+
+_SCRYPT_N = 16384
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_SCRYPT_DKLEN = 32
+_SALT_BYTES = 16
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(_SALT_BYTES)
+    derived = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        dklen=_SCRYPT_DKLEN,
+    )
+    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${salt.hex()}${derived.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        scheme, n_str, r_str, p_str, salt_hex, expected_hex = stored_hash.split("$", 5)
+        if scheme != "scrypt":
+            return False
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(expected_hex)
+        derived = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=salt,
+            n=int(n_str),
+            r=int(r_str),
+            p=int(p_str),
+            dklen=len(expected),
+        )
+        return hmac.compare_digest(derived, expected)
+    except (ValueError, TypeError):
+        return False
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(segment: str) -> bytes:
+    padding = "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(segment + padding)
+
+
+def create_access_token(
+    user_id: int,
+    email: str,
+    *,
+    ttl_seconds: int | None = None,
+) -> str:
+    now = int(time.time())
+    ttl = settings.AUTH_TOKEN_TTL_SECONDS if ttl_seconds is None else ttl_seconds
+    header = _b64url_encode(
+        json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8")
+    )
+    payload = _b64url_encode(
+        json.dumps(
+            {
+                "sub": str(user_id),
+                "email": email,
+                "iat": now,
+                "exp": now + ttl,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    signing_input = f"{header}.{payload}".encode("ascii")
+    sig = hmac.new(
+        settings.AUTH_SECRET_KEY.encode("utf-8"),
+        signing_input,
+        hashlib.sha256,
+    ).digest()
+    return f"{header}.{payload}.{_b64url_encode(sig)}"
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("Malformed token")
+    header_b64, payload_b64, sig_b64 = parts
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    expected_sig = hmac.new(
+        settings.AUTH_SECRET_KEY.encode("utf-8"),
+        signing_input,
+        hashlib.sha256,
+    ).digest()
+    try:
+        provided_sig = _b64url_decode(sig_b64)
+        header = json.loads(_b64url_decode(header_b64))
+        payload = json.loads(_b64url_decode(payload_b64))
+    except Exception as exc:
+        raise ValueError("Malformed token") from exc
+
+    if not hmac.compare_digest(provided_sig, expected_sig):
+        raise ValueError("Invalid token signature")
+    if not isinstance(header, dict) or header.get("alg") != "HS256":
+        raise ValueError("Invalid token algorithm")
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid token payload")
+
+    exp = payload.get("exp")
+    if not isinstance(exp, int) or exp <= int(time.time()):
+        raise ValueError("Token expired")
+
+    sub = payload.get("sub")
+    try:
+        user_id = int(str(sub))
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Invalid token subject") from exc
+    if user_id <= 0:
+        raise ValueError("Invalid token subject")
+
+    return {"user_id": user_id, "email": str(payload.get("email") or ""), "exp": exp}

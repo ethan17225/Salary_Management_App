@@ -4,11 +4,22 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, status
 from pydantic import field_validator, model_validator
-from sqlalchemy import CheckConstraint, Integer, Text, delete, func, select
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    delete,
+    func,
+    select,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from src.auth.dependencies import CurrentUserDep
 from src.database import DBDep
 from src.exceptions import BadRequestError, ConflictError, NotFoundError
 from src.models import Base, CreatedResponse, CustomModel, OkResponse
@@ -186,10 +197,15 @@ class AllocationRule(Base):
             name="color",
         ),
         CheckConstraint("active IN (0, 1)", name="active"),
+        UniqueConstraint("user_id", "name", name="allocation_rules_user_id_name_key"),
+        Index("idx_allocation_rules_user_id", "user_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(Text(collation="NOCASE"), unique=True, nullable=False)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, default=1
+    )
+    name: Mapped[str] = mapped_column(Text(collation="NOCASE"), nullable=False)
     category: Mapped[str] = mapped_column(Text, nullable=False)
     weight_bps: Mapped[int] = mapped_column(Integer, nullable=False)
     color: Mapped[str] = mapped_column(Text, nullable=False)
@@ -288,17 +304,22 @@ class PresetAppliedResponse(CustomModel):
     count: int
 
 
-async def list_allocations(db: AsyncSession) -> list[AllocationRule]:
-    stmt = select(AllocationRule).order_by(
-        AllocationRule.sort_order.asc(), AllocationRule.id.asc()
+async def list_allocations(db: AsyncSession, user_id: int) -> list[AllocationRule]:
+    stmt = (
+        select(AllocationRule)
+        .where(AllocationRule.user_id == user_id)
+        .order_by(AllocationRule.sort_order.asc(), AllocationRule.id.asc())
     )
     res = await db.execute(stmt)
     return list(res.scalars().all())
 
 
-async def get_active_bps_sum(db: AsyncSession, exclude_id: int | None = None) -> int:
+async def get_active_bps_sum(
+    db: AsyncSession, user_id: int, exclude_id: int | None = None
+) -> int:
     stmt = select(func.coalesce(func.sum(AllocationRule.weight_bps), 0)).where(
-        AllocationRule.active == 1
+        AllocationRule.user_id == user_id,
+        AllocationRule.active == 1,
     )
     if exclude_id is not None:
         stmt = stmt.where(AllocationRule.id != exclude_id)
@@ -309,8 +330,15 @@ async def get_active_bps_sum(db: AsyncSession, exclude_id: int | None = None) ->
 async def valid_allocation_rule(
     rule_id: Annotated[int, Path(ge=1)],
     db: DBDep,
+    current_user: CurrentUserDep,
 ) -> AllocationRule:
-    rule = await db.get(AllocationRule, rule_id)
+    res = await db.execute(
+        select(AllocationRule).where(
+            AllocationRule.id == rule_id,
+            AllocationRule.user_id == current_user.id,
+        )
+    )
+    rule = res.scalar_one_or_none()
     if not rule:
         raise NotFoundError()
     return rule
@@ -322,8 +350,8 @@ router = APIRouter(prefix="/api/allocations", tags=["allocations"])
 
 
 @router.get("", status_code=status.HTTP_200_OK)
-async def get_allocations(db: DBDep) -> AllocationsListResponse:
-    rules = await list_allocations(db)
+async def get_allocations(db: DBDep, current_user: CurrentUserDep) -> AllocationsListResponse:
+    rules = await list_allocations(db, current_user.id)
     total_active = sum(r.weight_bps for r in rules if r.active == 1)
     return AllocationsListResponse(
         allocations=[AllocationRuleResponse.model_validate(r) for r in rules],
@@ -333,14 +361,17 @@ async def get_allocations(db: DBDep) -> AllocationsListResponse:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_allocation(payload: AllocationRulePayload, db: DBDep) -> CreatedResponse:
+async def create_allocation(
+    payload: AllocationRulePayload, db: DBDep, current_user: CurrentUserDep
+) -> CreatedResponse:
     weight_bps = payload.weight_bps or 0
     if payload.active == 1:
-        current_active = await get_active_bps_sum(db)
+        current_active = await get_active_bps_sum(db, current_user.id)
         if current_active + weight_bps > 10000:
             raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
 
     rule = AllocationRule(
+        user_id=current_user.id,
         name=payload.name,
         category=payload.category,
         weight_bps=weight_bps,
@@ -363,10 +394,11 @@ async def update_allocation(
     payload: AllocationRulePayload,
     db: DBDep,
     rule: ValidAllocationRuleDep,
+    current_user: CurrentUserDep,
 ) -> OkResponse:
     weight_bps = payload.weight_bps or 0
     if payload.active == 1:
-        other_active = await get_active_bps_sum(db, exclude_id=rule.id)
+        other_active = await get_active_bps_sum(db, current_user.id, exclude_id=rule.id)
         if other_active + weight_bps > 10000:
             raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
 
@@ -395,12 +427,15 @@ async def delete_allocation(
 
 
 @router.post("/presets", status_code=status.HTTP_200_OK)
-async def apply_preset(payload: AllocationPresetPayload, db: DBDep) -> PresetAppliedResponse:
+async def apply_preset(
+    payload: AllocationPresetPayload, db: DBDep, current_user: CurrentUserDep
+) -> PresetAppliedResponse:
     preset_rules = ALLOCATION_PRESETS[payload.preset]
-    await db.execute(delete(AllocationRule))
+    await db.execute(delete(AllocationRule).where(AllocationRule.user_id == current_user.id))
     for r in preset_rules:
         db.add(
             AllocationRule(
+                user_id=current_user.id,
                 name=r["name"],
                 category=r["category"],
                 weight_bps=r["weight_bps"],

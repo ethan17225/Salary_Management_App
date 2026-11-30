@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query, Response, UploadFile, status
 from sqlalchemy import select
 
+from src.auth.dependencies import CurrentUserDep
 from src.config import settings
 from src.database import DBDep
 from src.exceptions import BadRequestError, NotFoundError
@@ -46,8 +47,8 @@ export_router = APIRouter(
     summary="List paycheques",
     description="Returns all paycheques ordered by payment date descending.",
 )
-async def list_paycheques(db: DBDep) -> list[PaychequeResponse]:
-    paycheques = await service.list_paycheques(db)
+async def list_paycheques(db: DBDep, current_user: CurrentUserDep) -> list[PaychequeResponse]:
+    paycheques = await service.list_paycheques(db, current_user.id)
     return [PaychequeResponse.model_validate(p) for p in paycheques]
 
 
@@ -70,8 +71,9 @@ async def list_paycheques(db: DBDep) -> list[PaychequeResponse]:
 async def create_paycheque(
     payload: PaychequeCreate,
     db: DBDep,
+    current_user: CurrentUserDep,
 ) -> CreatedResponse:
-    paycheque = await service.create_paycheque(db, payload)
+    paycheque = await service.create_paycheque(db, payload, current_user.id)
     return CreatedResponse(id=paycheque.id)
 
 
@@ -99,8 +101,9 @@ async def update_paycheque(
     paycheque: ValidPaychequeDep,
     payload: PaychequeUpdate,
     db: DBDep,
+    current_user: CurrentUserDep,
 ) -> OkResponse:
-    await service.update_paycheque(db, paycheque, payload)
+    await service.update_paycheque(db, paycheque, payload, current_user.id)
     return OkResponse()
 
 
@@ -142,7 +145,9 @@ async def delete_paycheque(
 async def import_paycheques(
     payload: PaychequeImportPayload,
     db: DBDep,
+    current_user: CurrentUserDep,
 ) -> PaychequeImportResponse:
+    user_id = current_user.id
     t0 = time.monotonic()
     step_output: dict[str, object] = {
         "input_mode": "csv_text" if payload.csv_text is not None else "rows",
@@ -154,10 +159,11 @@ async def import_paycheques(
         step_output["csv_chars"] = len(payload.csv_text)
 
     try:
-        result = await service.import_paycheques_batch(db, payload)
+        result = await service.import_paycheques_batch(db, payload, user_id)
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         await import_logs.save_import_log(
             db,
+            user_id=user_id,
             stage="import",
             status="ok",
             duration_ms=elapsed_ms,
@@ -180,6 +186,7 @@ async def import_paycheques(
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         await import_logs.save_import_log(
             db,
+            user_id=user_id,
             stage="import",
             status="error",
             duration_ms=elapsed_ms,
@@ -211,7 +218,10 @@ async def import_paycheques(
         status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"model": ErrorResponse},
     },
 )
-async def parse_paycheque_file(file: UploadFile, db: DBDep) -> ParseResponse:
+async def parse_paycheque_file(
+    file: UploadFile, db: DBDep, current_user: CurrentUserDep
+) -> ParseResponse:
+    user_id = current_user.id
     t0 = time.monotonic()
     trace = PipelineTrace()
     filename = file.filename or "upload"
@@ -223,6 +233,7 @@ async def parse_paycheque_file(file: UploadFile, db: DBDep) -> ParseResponse:
         err = FileTooLarge()
         await import_logs.save_import_log(
             db,
+            user_id=user_id,
             stage="parse",
             status="error",
             duration_ms=int((time.monotonic() - t0) * 1000),
@@ -237,6 +248,7 @@ async def parse_paycheque_file(file: UploadFile, db: DBDep) -> ParseResponse:
         err_empty = BadRequestError("The file is empty.")
         await import_logs.save_import_log(
             db,
+            user_id=user_id,
             stage="parse",
             status="error",
             duration_ms=int((time.monotonic() - t0) * 1000),
@@ -250,11 +262,15 @@ async def parse_paycheque_file(file: UploadFile, db: DBDep) -> ParseResponse:
 
     file_sha256 = hashlib.sha256(content).hexdigest()
     try:
-        res = await db.execute(select(Source.id, Source.name))
+        res = await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
         source_rows = res.all()
         sources_by_id = {sid: name for sid, name in source_rows}
         source_names = [name for _, name in source_rows]
-        alias_res = await db.execute(select(SourceAlias.raw_name, SourceAlias.source_id))
+        alias_res = await db.execute(
+            select(SourceAlias.raw_name, SourceAlias.source_id).where(
+                SourceAlias.user_id == user_id
+            )
+        )
         source_aliases = {
             raw.strip().lower(): sources_by_id[sid]
             for raw, sid in alias_res.all()
@@ -269,6 +285,7 @@ async def parse_paycheque_file(file: UploadFile, db: DBDep) -> ParseResponse:
         )
         log_id = await import_logs.save_import_log(
             db,
+            user_id=user_id,
             stage="parse",
             status="ok",
             duration_ms=int((time.monotonic() - t0) * 1000),
@@ -291,6 +308,7 @@ async def parse_paycheque_file(file: UploadFile, db: DBDep) -> ParseResponse:
         await db.rollback()
         await import_logs.save_import_log(
             db,
+            user_id=user_id,
             stage="parse",
             status="error",
             duration_ms=int((time.monotonic() - t0) * 1000),
@@ -314,6 +332,7 @@ async def parse_paycheque_file(file: UploadFile, db: DBDep) -> ParseResponse:
 )
 async def list_import_pipeline_logs(
     db: DBDep,
+    current_user: CurrentUserDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     stage: Annotated[Literal["parse", "import"] | None, Query()] = None,
     status_filter: Annotated[Literal["ok", "error"] | None, Query(alias="status")] = None,
@@ -322,6 +341,7 @@ async def list_import_pipeline_logs(
 ) -> list[ImportPipelineLogSummary]:
     entries = await import_logs.list_import_logs(
         db,
+        user_id=current_user.id,
         limit=limit,
         stage=stage,
         status_filter=status_filter,
@@ -343,11 +363,13 @@ async def list_import_pipeline_logs(
         },
     },
 )
-async def get_import_pipeline_log(log_id: int, db: DBDep) -> ImportPipelineLogDetail:
-    entry = await import_logs.get_import_log(db, log_id)
+async def get_import_pipeline_log(
+    log_id: int, db: DBDep, current_user: CurrentUserDep
+) -> ImportPipelineLogDetail:
+    entry = await import_logs.get_import_log(db, log_id, current_user.id)
     if entry is None:
         raise NotFoundError("Import log not found.")
-    linked = await import_logs.list_linked_import_ids(db, log_id)
+    linked = await import_logs.list_linked_import_ids(db, log_id, current_user.id)
     return import_logs.serialize_log_detail(entry, linked_import_ids=linked)
 
 
@@ -359,6 +381,7 @@ async def get_import_pipeline_log(log_id: int, db: DBDep) -> ImportPipelineLogDe
 )
 async def export_paycheques_csv(
     db: DBDep,
+    current_user: CurrentUserDep,
     year: Annotated[str | None, Query()] = None,
     source_id: Annotated[int | None, Query(ge=1)] = None,
     q: Annotated[str | None, Query()] = None,
@@ -366,7 +389,9 @@ async def export_paycheques_csv(
     year_slug = f"-{year}" if year and re.fullmatch(r"\d{4}", year) else ""
     filename = f"paycheques{year_slug}-{date.today().isoformat()}.csv"
     return Response(
-        content=await service.build_export_csv(db, year=year, source_id=source_id, q=q),
+        content=await service.build_export_csv(
+            db, current_user.id, year=year, source_id=source_id, q=q
+        ),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

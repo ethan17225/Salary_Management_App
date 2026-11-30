@@ -56,14 +56,27 @@ def _pick_alias(row: dict[str, Any], *aliases: str) -> Any:
     return None
 
 
-async def list_paycheques(db: AsyncSession) -> list[Paycheque]:
-    stmt = select(Paycheque).order_by(Paycheque.paid_on.desc(), Paycheque.id.desc())
+async def list_paycheques(db: AsyncSession, user_id: int) -> list[Paycheque]:
+    stmt = (
+        select(Paycheque)
+        .where(Paycheque.user_id == user_id)
+        .order_by(Paycheque.paid_on.desc(), Paycheque.id.desc())
+    )
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
 
-async def get_by_id(db: AsyncSession, paycheque_id: int) -> Paycheque | None:
-    return await db.get(Paycheque, paycheque_id)
+async def get_by_id(db: AsyncSession, paycheque_id: int, user_id: int) -> Paycheque | None:
+    stmt = select(Paycheque).where(Paycheque.id == paycheque_id, Paycheque.user_id == user_id)
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def _assert_owned_source(db: AsyncSession, source_id: int, user_id: int) -> None:
+    stmt = select(Source.id).where(Source.id == source_id, Source.user_id == user_id)
+    res = await db.execute(stmt)
+    if res.scalar_one_or_none() is None:
+        raise InvalidSourceReference()
 
 
 async def _commit_paycheque(db: AsyncSession, paycheque: Paycheque) -> Paycheque:
@@ -78,8 +91,12 @@ async def _commit_paycheque(db: AsyncSession, paycheque: Paycheque) -> Paycheque
     return paycheque
 
 
-async def create_paycheque(db: AsyncSession, payload: PaychequeCreate) -> Paycheque:
+async def create_paycheque(
+    db: AsyncSession, payload: PaychequeCreate, user_id: int
+) -> Paycheque:
+    await _assert_owned_source(db, payload.source_id, user_id)
     paycheque = Paycheque(
+        user_id=user_id,
         source_id=payload.source_id,
         paid_on=payload.paid_on,
         amount_cents=payload.amount_cents,
@@ -94,8 +111,9 @@ async def create_paycheque(db: AsyncSession, payload: PaychequeCreate) -> Payche
 
 
 async def update_paycheque(
-    db: AsyncSession, paycheque: Paycheque, payload: PaychequeUpdate
+    db: AsyncSession, paycheque: Paycheque, payload: PaychequeUpdate, user_id: int
 ) -> Paycheque:
+    await _assert_owned_source(db, payload.source_id, user_id)
     paycheque.source_id = payload.source_id
     paycheque.paid_on = payload.paid_on
     paycheque.amount_cents = payload.amount_cents
@@ -114,6 +132,7 @@ async def delete_paycheque(db: AsyncSession, paycheque: Paycheque) -> None:
 
 async def build_export_csv(
     db: AsyncSession,
+    user_id: int,
     year: str | None = None,
     source_id: int | None = None,
     q: str | None = None,
@@ -132,6 +151,7 @@ async def build_export_csv(
             Paycheque.note,
         )
         .join(Source, Source.id == Paycheque.source_id)
+        .where(Paycheque.user_id == user_id, Source.user_id == user_id)
         .order_by(Paycheque.paid_on.asc(), Paycheque.id.asc())
     )
     clean_year = year.strip() if year else ""
@@ -197,7 +217,7 @@ async def build_export_csv(
 
 
 async def import_paycheques_batch(
-    db: AsyncSession, payload: PaychequeImportPayload
+    db: AsyncSession, payload: PaychequeImportPayload, user_id: int
 ) -> PaychequeImportResponse:
     raw_rows: list[dict[str, Any]]
     if payload.csv_text is not None:
@@ -216,16 +236,17 @@ async def import_paycheques_batch(
     if len(raw_rows) > _MAX_IMPORT_ROWS:
         raise BadRequestError(f"Import batch cannot exceed {_MAX_IMPORT_ROWS} rows.")
 
-    sources_res = await db.execute(select(Source.id, Source.name))
+    sources_res = await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
     source_map = {name.strip().lower(): sid for sid, name in sources_res.all()}
-    aliases_res = await db.execute(select(SourceAlias))
+    aliases_res = await db.execute(select(SourceAlias).where(SourceAlias.user_id == user_id))
     aliases_by_key = {a.raw_name.strip().lower(): a for a in aliases_res.scalars().all()}
 
     parse_log_rows: list[dict[str, Any]] = []
     if payload.parse_log_id is not None and payload.parse_log_id > 0:
         log_res = await db.execute(
             select(ImportPipelineLog.response_json).where(
-                ImportPipelineLog.id == payload.parse_log_id
+                ImportPipelineLog.id == payload.parse_log_id,
+                ImportPipelineLog.user_id == user_id,
             )
         )
         resp_json = log_res.scalar_one_or_none()
@@ -243,7 +264,7 @@ async def import_paycheques_batch(
             Paycheque.source_id,
             Paycheque.paid_on,
             Paycheque.amount_cents,
-        )
+        ).where(Paycheque.user_id == user_id)
     )
     seen_hashes: set[str] = set()
     for imp_hash, sid, paid_on, amount_cents in existing_res.all():
@@ -285,7 +306,9 @@ async def import_paycheques_batch(
                     else SourceKind.JOB.value
                 )
                 color = _IMPORT_COLORS[len(source_map) % len(_IMPORT_COLORS)]
-                new_source = Source(name=source_name, kind=kind, color=color, archived=0)
+                new_source = Source(
+                    user_id=user_id, name=source_name, kind=kind, color=color, archived=0
+                )
                 db.add(new_source)
                 await db.flush()
                 source_id = new_source.id
@@ -307,7 +330,9 @@ async def import_paycheques_batch(
                 if raw_key in aliases_by_key:
                     aliases_by_key[raw_key].source_id = source_id
                 else:
-                    alias = SourceAlias(raw_name=raw_source_name, source_id=source_id)
+                    alias = SourceAlias(
+                        user_id=user_id, raw_name=raw_source_name, source_id=source_id
+                    )
                     db.add(alias)
                     aliases_by_key[raw_key] = alias
 
@@ -356,6 +381,7 @@ async def import_paycheques_batch(
 
             db.add(
                 Paycheque(
+                    user_id=user_id,
                     source_id=source_id,
                     paid_on=paid_on,
                     amount_cents=amount_cents,

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, status
 
+from src.auth.dependencies import CurrentUserDep
 from src.database import DBDep
 from src.models import CreatedResponse, ErrorResponse, OkResponse
 from src.sources import service
@@ -18,8 +19,8 @@ router = APIRouter(
     summary="List income sources",
     description="Returns all income sources ordered by archived flag and name.",
 )
-async def list_sources(db: DBDep) -> list[SourceResponse]:
-    sources = await service.list_sources(db)
+async def list_sources(db: DBDep, current_user: CurrentUserDep) -> list[SourceResponse]:
+    sources = await service.list_sources(db, current_user.id)
     return [SourceResponse.model_validate(s) for s in sources]
 
 
@@ -39,8 +40,10 @@ async def list_sources(db: DBDep) -> list[SourceResponse]:
         },
     },
 )
-async def create_source(payload: SourceCreate, db: DBDep) -> CreatedResponse:
-    source = await service.create_source(db, payload)
+async def create_source(
+    payload: SourceCreate, db: DBDep, current_user: CurrentUserDep
+) -> CreatedResponse:
+    source = await service.create_source(db, payload, current_user.id)
     return CreatedResponse(id=source.id)
 
 

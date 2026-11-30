@@ -8,14 +8,20 @@ from src.sources.models import Source
 from src.sources.schemas import SourceCreate, SourceUpdate
 
 
-async def list_sources(db: AsyncSession) -> list[Source]:
-    stmt = select(Source).order_by(Source.archived.asc(), Source.name.asc())
+async def list_sources(db: AsyncSession, user_id: int) -> list[Source]:
+    stmt = (
+        select(Source)
+        .where(Source.user_id == user_id)
+        .order_by(Source.archived.asc(), Source.name.asc())
+    )
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
 
-async def get_by_id(db: AsyncSession, source_id: int) -> Source | None:
-    return await db.get(Source, source_id)
+async def get_by_id(db: AsyncSession, source_id: int, user_id: int) -> Source | None:
+    stmt = select(Source).where(Source.id == source_id, Source.user_id == user_id)
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
 
 
 async def _commit_source(db: AsyncSession, source: Source) -> Source:
@@ -30,8 +36,9 @@ async def _commit_source(db: AsyncSession, source: Source) -> Source:
     return source
 
 
-async def create_source(db: AsyncSession, payload: SourceCreate) -> Source:
+async def create_source(db: AsyncSession, payload: SourceCreate, user_id: int) -> Source:
     source = Source(
+        user_id=user_id,
         name=payload.name,
         kind=payload.kind.value,
         color=payload.color,

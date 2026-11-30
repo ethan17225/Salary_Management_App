@@ -81,6 +81,7 @@ def compact_submitted_rows(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
 async def save_import_log(
     db: AsyncSession,
     *,
+    user_id: int,
     stage: Literal["parse", "import"],
     status: Literal["ok", "error"],
     duration_ms: int,
@@ -104,12 +105,16 @@ async def save_import_log(
         resolved_parse_log_id: int | None = None
         if parse_log_id is not None and parse_log_id > 0:
             existing = await db.execute(
-                select(ImportPipelineLog.id).where(ImportPipelineLog.id == parse_log_id)
+                select(ImportPipelineLog.id).where(
+                    ImportPipelineLog.id == parse_log_id,
+                    ImportPipelineLog.user_id == user_id,
+                )
             )
             if existing.scalar_one_or_none() is not None:
                 resolved_parse_log_id = parse_log_id
 
         entry = ImportPipelineLog(
+            user_id=user_id,
             created_at=datetime.now(UTC).isoformat(timespec="milliseconds"),
             stage=stage,
             status=status,
@@ -148,13 +153,14 @@ async def save_import_log(
 async def list_import_logs(
     db: AsyncSession,
     *,
+    user_id: int,
     limit: int = 50,
     stage: str | None = None,
     status_filter: str | None = None,
     parser_used: str | None = None,
     has_warnings: bool | None = None,
 ) -> list[ImportPipelineLog]:
-    stmt = select(ImportPipelineLog)
+    stmt = select(ImportPipelineLog).where(ImportPipelineLog.user_id == user_id)
     if stage is not None:
         stmt = stmt.where(ImportPipelineLog.stage == stage)
     if status_filter is not None:
@@ -170,15 +176,27 @@ async def list_import_logs(
     return list(res.scalars().all())
 
 
-async def get_import_log(db: AsyncSession, log_id: int) -> ImportPipelineLog | None:
-    res = await db.execute(select(ImportPipelineLog).where(ImportPipelineLog.id == log_id))
+async def get_import_log(
+    db: AsyncSession, log_id: int, user_id: int
+) -> ImportPipelineLog | None:
+    res = await db.execute(
+        select(ImportPipelineLog).where(
+            ImportPipelineLog.id == log_id,
+            ImportPipelineLog.user_id == user_id,
+        )
+    )
     return res.scalar_one_or_none()
 
 
-async def list_linked_import_ids(db: AsyncSession, parse_log_id: int) -> list[int]:
+async def list_linked_import_ids(
+    db: AsyncSession, parse_log_id: int, user_id: int
+) -> list[int]:
     res = await db.execute(
         select(ImportPipelineLog.id)
-        .where(ImportPipelineLog.parse_log_id == parse_log_id)
+        .where(
+            ImportPipelineLog.parse_log_id == parse_log_id,
+            ImportPipelineLog.user_id == user_id,
+        )
         .order_by(ImportPipelineLog.id.desc())
     )
     return [row_id for (row_id,) in res.all()]

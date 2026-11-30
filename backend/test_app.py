@@ -19,6 +19,8 @@ from sqlalchemy.pool import StaticPool
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.allocations import allocate_cents_largest_remainder
+from src.auth.constants import DEMO_USER_EMAIL
+from src.auth.utils import create_access_token
 from src.database import ensure_schema_migrations, get_db, seed_database
 from src.main import app
 from src.models import Base
@@ -61,7 +63,12 @@ async def client(
     db_session_factory: async_sessionmaker[AsyncSession],
 ) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    token = create_access_token(1, DEMO_USER_EMAIL)
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as ac:
         yield ac
 
 
@@ -226,24 +233,73 @@ def test_idempotent_schema_migration() -> None:
     import sqlite3
 
     conn = sqlite3.connect(":memory:")
+    conn.execute("PRAGMA foreign_keys = ON")
     conn.execute(
         "CREATE TABLE sources ("
-        "id INTEGER PRIMARY KEY, name TEXT, kind TEXT, color TEXT, archived INTEGER)"
+        "id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE, "
+        "kind TEXT, color TEXT, archived INTEGER)"
     )
     conn.execute(
         "CREATE TABLE paycheques ("
-        "id INTEGER PRIMARY KEY, source_id INTEGER, paid_on TEXT, "
-        "amount_cents INTEGER, hours REAL, note TEXT)"
+        "id INTEGER PRIMARY KEY, source_id INTEGER REFERENCES sources(id) ON DELETE RESTRICT, "
+        "paid_on TEXT, amount_cents INTEGER, hours REAL, note TEXT)"
     )
+    conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    conn.execute(
+        "CREATE TABLE allocation_rules ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE, "
+        "category TEXT NOT NULL, weight_bps INTEGER NOT NULL, color TEXT NOT NULL, "
+        "sort_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)"
+    )
+    conn.execute(
+        "CREATE TABLE source_aliases ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, raw_name TEXT NOT NULL COLLATE NOCASE UNIQUE, "
+        "source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE)"
+    )
+    conn.execute("INSERT INTO sources VALUES (1, 'Softchoice', 'job', '#0d7480', 0)")
+    conn.execute(
+        "INSERT INTO paycheques VALUES (1, 1, '2026-01-15', 150000, 80, 'Co-op')"
+    )
+    conn.execute("INSERT INTO settings VALUES ('goal_cents', '5000000')")
+    conn.execute(
+        "INSERT INTO allocation_rules (name, category, weight_bps, color) "
+        "VALUES ('Essentials', 'essentials', 5000, '#2563eb')"
+    )
+    conn.execute("INSERT INTO source_aliases (raw_name, source_id) VALUES ('SOFTCHOICE INC', 1)")
+    conn.commit()
+
     ensure_schema_migrations(conn)
     ensure_schema_migrations(conn)
 
+    user_cols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
     src_cols = {r[1] for r in conn.execute("PRAGMA table_info(sources)").fetchall()}
     pay_cols = {r[1] for r in conn.execute("PRAGMA table_info(paycheques)").fetchall()}
     alias_cols = {r[1] for r in conn.execute("PRAGMA table_info(source_aliases)").fetchall()}
-    assert {"is_tax_withheld", "tax_reserve_bps", "pay_schedule"} <= src_cols
-    assert {"gross_cents", "tax_cents", "deductions_cents", "import_hash"} <= pay_cols
-    assert {"id", "raw_name", "source_id"} <= alias_cols
+    alloc_cols = {r[1] for r in conn.execute("PRAGMA table_info(allocation_rules)").fetchall()}
+    setting_cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+    assert {"id", "email", "name", "password_hash", "created_at"} <= user_cols
+    assert {"user_id", "is_tax_withheld", "tax_reserve_bps", "pay_schedule"} <= src_cols
+    assert {"user_id", "gross_cents", "tax_cents", "deductions_cents", "import_hash"} <= pay_cols
+    assert {"id", "user_id", "raw_name", "source_id"} <= alias_cols
+    assert {"id", "user_id", "name"} <= alloc_cols
+    assert {"user_id", "key", "value"} <= setting_cols
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+    # Second user can insert colliding names/keys after migration
+    conn.execute(
+        "INSERT INTO users (id, email, name, password_hash, created_at) "
+        "VALUES (2, 'second@example.com', 'Second', 'hash', '2026-11-30T00:00:00')"
+    )
+    conn.execute("INSERT INTO sources (id, user_id, name) VALUES (2, 2, 'Softchoice')")
+    conn.execute("INSERT INTO settings (user_id, key, value) VALUES (2, 'goal_cents', '6000000')")
+    conn.execute(
+        "INSERT INTO allocation_rules (user_id, name, category, weight_bps, color) "
+        "VALUES (2, 'Essentials', 'essentials', 4000, '#2563eb')"
+    )
+    conn.execute(
+        "INSERT INTO source_aliases (user_id, raw_name, source_id) VALUES (2, 'SOFTCHOICE INC', 2)"
+    )
+    conn.commit()
 
 
 @pytest.mark.asyncio
@@ -1589,6 +1645,204 @@ async def test_user_salary_split_month_date_forward_fill_and_sections(
     assert sum_cents("Softchoice", "2025") == 1125962
     assert sum_cents("Softchoice", "2026") == 1205166
     assert sum_cents("CRA / Government", "2025") == 397355
+
+
+@pytest.mark.asyncio
+async def test_auth_register_login_me_profile_and_logout(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as anon:
+        # Unauthenticated requests to protected routes return 401
+        for method, url in (
+            ("GET", "/api/auth/me"),
+            ("GET", "/api/state"),
+            ("GET", "/api/sources"),
+            ("GET", "/api/paycheques"),
+            ("GET", "/api/allocations"),
+            ("GET", "/api/export.csv"),
+        ):
+            r = await anon.request(method, url)
+            assert r.status_code == 401
+            assert r.json()["error"] == "Authentication required."
+
+        # Register a new user
+        reg = await anon.post(
+            "/api/auth/register",
+            json={
+                "name": "Alice Smith",
+                "email": "Alice@Example.com",
+                "password": "securepassword123",
+            },
+        )
+        assert reg.status_code == 201
+        reg_body = reg.json()
+        assert reg_body["user"]["email"] == "alice@example.com"
+        assert reg_body["user"]["name"] == "Alice Smith"
+        assert reg_body["token"]
+        assert "payday_session" in anon.cookies
+
+        # Duplicate email rejected (case-insensitive)
+        dup = await anon.post(
+            "/api/auth/register",
+            json={
+                "name": "Alice 2",
+                "email": "alice@example.com",
+                "password": "securepassword123",
+            },
+        )
+        assert dup.status_code == 409
+
+        # Wrong password rejected
+        bad_login = await anon.post(
+            "/api/auth/login",
+            json={"email": "alice@example.com", "password": "wrongpassword"},
+        )
+        assert bad_login.status_code == 401
+
+        # Authenticated /me via cookie
+        me = await anon.get("/api/auth/me")
+        assert me.status_code == 200
+        assert me.json()["email"] == "alice@example.com"
+
+        # Update profile name + password
+        upd = await anon.put(
+            "/api/auth/profile",
+            json={
+                "name": "Alice Updated",
+                "current_password": "securepassword123",
+                "new_password": "newpassword456",
+            },
+        )
+        assert upd.status_code == 200
+        assert upd.json()["name"] == "Alice Updated"
+
+        # Logout clears cookie
+        out = await anon.post("/api/auth/logout")
+        assert out.status_code == 200
+        assert (await anon.get("/api/auth/me")).status_code == 401
+
+        # New password works for login
+        relogin = await anon.post(
+            "/api/auth/login",
+            json={"email": "alice@example.com", "password": "newpassword456"},
+        )
+        assert relogin.status_code == 200
+        assert relogin.json()["user"]["name"] == "Alice Updated"
+
+
+@pytest.mark.asyncio
+async def test_multi_user_tenant_isolation(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    transport = ASGITransport(app=app)
+    async with (
+        AsyncClient(transport=transport, base_url="http://test") as client_a,
+        AsyncClient(transport=transport, base_url="http://test") as client_b,
+    ):
+        reg_a = await client_a.post(
+            "/api/auth/register",
+            json={"name": "User A", "email": "usera@example.com", "password": "password123"},
+        )
+        reg_b = await client_b.post(
+            "/api/auth/register",
+            json={"name": "User B", "email": "userb@example.com", "password": "password123"},
+        )
+        assert reg_a.status_code == 201
+        assert reg_b.status_code == 201
+
+        # Both users start completely empty (not seeing Demo User's 63 paycheques)
+        state_a = (await client_a.get("/api/state")).json()
+        assert state_a["sources"] == []
+        assert state_a["paycheques"] == []
+        assert state_a["settings"] == {}
+        assert state_a["allocations"] == []
+
+        # Both users can create a source with the exact same name ("Softchoice")
+        src_a = await client_a.post(
+            "/api/sources",
+            json={"name": "Softchoice", "kind": "job", "color": "#0d7480"},
+        )
+        src_b = await client_b.post(
+            "/api/sources",
+            json={"name": "Softchoice", "kind": "job", "color": "#2563eb"},
+        )
+        assert src_a.status_code == 201
+        assert src_b.status_code == 201
+        src_a_id = src_a.json()["id"]
+        src_b_id = src_b.json()["id"]
+
+        # User A creates a paycheque, goal, allocation preset, and CSV import + alias
+        pay_a = await client_a.post(
+            "/api/paycheques",
+            json={"source_id": src_a_id, "paid_on": "2026-05-01", "amount": "2000.00"},
+        )
+        assert pay_a.status_code == 201
+        pay_a_id = pay_a.json()["id"]
+
+        await client_a.put("/api/settings", json={"goal": "90000"})
+        await client_a.post("/api/allocations/presets", json={"preset": "50-30-20"})
+        imp_a = await client_a.post(
+            "/api/paycheques/import",
+            json={
+                "rows": [
+                    {
+                        "source_name": "Softchoice",
+                        "raw_source_name": "SOFTCHOICE CORP",
+                        "paid_on": "2026-05-15",
+                        "amount": "2100.00",
+                    }
+                ],
+                "auto_create_sources": False,
+            },
+        )
+        assert imp_a.status_code == 200
+        assert imp_a.json()["imported_count"] == 1
+        logs_a = (await client_a.get("/api/paycheques/import-logs")).json()
+        assert len(logs_a) == 1
+        log_a_id = logs_a[0]["id"]
+
+        # User B creates their own paycheque, goal, and preset — neither overwrites nor sees User A
+        pay_b = await client_b.post(
+            "/api/paycheques",
+            json={"source_id": src_b_id, "paid_on": "2026-06-01", "amount": "3500.00"},
+        )
+        assert pay_b.status_code == 201
+        await client_b.put("/api/settings", json={"goal": "120000"})
+        await client_b.post("/api/allocations/presets", json={"preset": "student-coop"})
+
+        state_a_after = (await client_a.get("/api/state")).json()
+        state_b_after = (await client_b.get("/api/state")).json()
+        assert len(state_a_after["paycheques"]) == 2
+        assert len(state_b_after["paycheques"]) == 1
+        assert state_a_after["settings"]["goal_cents"] == "9000000"
+        assert state_b_after["settings"]["goal_cents"] == "12000000"
+        assert len(state_a_after["allocations"]) == 3
+        assert len(state_b_after["allocations"]) == 4
+
+        # CSV export and import logs are scoped per user
+        assert "3500.00" not in (await client_a.get("/api/export.csv")).text
+        assert "2000.00" not in (await client_b.get("/api/export.csv")).text
+        assert (await client_b.get("/api/paycheques/import-logs")).json() == []
+        assert (await client_b.get(f"/api/paycheques/import-logs/{log_a_id}")).status_code == 404
+
+        # Cross-tenant access by ID is blocked with 404 / 409
+        assert (
+            await client_b.put(
+                f"/api/sources/{src_a_id}",
+                json={"name": "Hijack", "kind": "job", "color": "#0d7480"},
+            )
+        ).status_code == 404
+        assert (await client_b.delete(f"/api/sources/{src_a_id}")).status_code == 404
+        assert (await client_b.delete(f"/api/paycheques/{pay_a_id}")).status_code == 404
+        assert (
+            await client_b.post(
+                "/api/paycheques",
+                json={"source_id": src_a_id, "paid_on": "2026-06-15", "amount": "500.00"},
+            )
+        ).status_code == 409
+        alloc_a_id = state_a_after["allocations"][0]["id"]
+        assert (await client_b.delete(f"/api/allocations/{alloc_a_id}")).status_code == 404
 
 
 if __name__ == "__main__":

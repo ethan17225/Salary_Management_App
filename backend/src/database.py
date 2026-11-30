@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -12,6 +13,9 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from src.auth.constants import DEMO_USER_EMAIL, DEMO_USER_NAME, DEMO_USER_PASSWORD
+from src.auth.models import User  # noqa: F401
+from src.auth.utils import hash_password
 from src.config import settings
 from src.models import Base
 from src.paycheques.models import ImportPipelineLog, Paycheque  # noqa: F401
@@ -115,18 +119,33 @@ DBDep = Annotated[AsyncSession, Depends(get_db)]
 
 
 async def seed_database(session: AsyncSession) -> None:
+    user_res = await session.execute(select(User).order_by(User.id.asc()).limit(1))
+    user = user_res.scalar_one_or_none()
+    if user is None:
+        user = User(
+            id=1,
+            email=DEMO_USER_EMAIL,
+            name=DEMO_USER_NAME,
+            password_hash=hash_password(DEMO_USER_PASSWORD),
+            created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+        session.add(user)
+        await session.flush()
+
     existing = await session.execute(select(Source.id).limit(1))
     if existing.scalar_one_or_none() is not None:
+        await session.commit()
         return
 
     for (name, kind, color), rows in SEED.items():
-        source = Source(name=name, kind=kind, color=color, archived=0)
+        source = Source(user_id=user.id, name=name, kind=kind, color=color, archived=0)
         session.add(source)
         await session.flush()
         for line in rows.strip().splitlines():
             day, amount, *note = line.split(maxsplit=2)
             session.add(
                 Paycheque(
+                    user_id=user.id,
                     source_id=source.id,
                     paid_on=day,
                     amount_cents=parse_cents(amount, "Amount", required=True),
@@ -136,73 +155,116 @@ async def seed_database(session: AsyncSession) -> None:
     await session.commit()
 
 
-def _exec_sql(conn: Any, sql: str) -> Any:
+def _exec_sql(conn: Any, sql: str, params: tuple[Any, ...] | None = None) -> Any:
     if hasattr(conn, "exec_driver_sql"):
+        if params is not None:
+            return conn.exec_driver_sql(sql, params)
         return conn.exec_driver_sql(sql)
-    return conn.execute(sql)
+    return conn.execute(sql, params) if params is not None else conn.execute(sql)
+
+
+def _is_in_transaction(conn: Any) -> bool:
+    if hasattr(conn, "in_transaction"):
+        attr = conn.in_transaction
+        return bool(attr() if callable(attr) else attr)
+    return False
+
+
+def _table_exists(conn: Any, table_name: str) -> bool:
+    row = _exec_sql(
+        conn,
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
+def _table_columns(conn: Any, table_name: str) -> set[str]:
+    if not _table_exists(conn, table_name):
+        return set()
+    return {row[1] for row in _exec_sql(conn, f"PRAGMA table_info({table_name})").fetchall()}
 
 
 def ensure_schema_migrations(conn: Any) -> None:
-    """Idempotently adds Gross-to-Net and Tax Intelligence columns to existing databases."""
-    source_cols = {row[1] for row in _exec_sql(conn, "PRAGMA table_info(sources)").fetchall()}
-    if "is_tax_withheld" not in source_cols:
-        _exec_sql(
-            conn,
-            "ALTER TABLE sources ADD COLUMN is_tax_withheld INTEGER NOT NULL DEFAULT 1 "
-            "CHECK (is_tax_withheld IN (0, 1))",
-        )
-    if "tax_reserve_bps" not in source_cols:
-        _exec_sql(
-            conn,
-            "ALTER TABLE sources ADD COLUMN tax_reserve_bps INTEGER NOT NULL DEFAULT 0 "
-            "CHECK (tax_reserve_bps >= 0 AND tax_reserve_bps <= 6000)",
-        )
-    if "pay_schedule" not in source_cols:
-        _exec_sql(
-            conn,
-            "ALTER TABLE sources ADD COLUMN pay_schedule TEXT NOT NULL DEFAULT 'auto' "
-            "CHECK (pay_schedule IN "
-            "('auto', 'weekly', 'biweekly', 'semimonthly', 'monthly', 'irregular'))",
-        )
-
-    paycheque_cols = {row[1] for row in _exec_sql(conn, "PRAGMA table_info(paycheques)").fetchall()}
-    if "gross_cents" not in paycheque_cols:
-        _exec_sql(
-            conn,
-            "ALTER TABLE paycheques ADD COLUMN gross_cents INTEGER NULL "
-            "CHECK (gross_cents IS NULL OR gross_cents >= amount_cents)",
-        )
-    if "tax_cents" not in paycheque_cols:
-        _exec_sql(
-            conn,
-            "ALTER TABLE paycheques ADD COLUMN tax_cents INTEGER NULL "
-            "CHECK (tax_cents IS NULL OR tax_cents >= 0)",
-        )
-    if "deductions_cents" not in paycheque_cols:
-        _exec_sql(
-            conn,
-            "ALTER TABLE paycheques ADD COLUMN deductions_cents INTEGER NULL "
-            "CHECK (deductions_cents IS NULL OR deductions_cents >= 0)",
-        )
-    if "import_hash" not in paycheque_cols:
-        _exec_sql(conn, "ALTER TABLE paycheques ADD COLUMN import_hash TEXT NULL")
-
+    """Idempotently upgrades single-user or older schemas to multi-user Payday schema."""
     _exec_sql(
         conn,
-        "CREATE INDEX IF NOT EXISTS paycheques_source_id_paid_on "
-        "ON paycheques (source_id, paid_on)",
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            email         TEXT NOT NULL COLLATE NOCASE UNIQUE
+                          CHECK (length(trim(email)) BETWEEN 3 AND 254 AND instr(email, '@') > 1),
+            name          TEXT NOT NULL
+                          CHECK (length(trim(name)) BETWEEN 1 AND 80),
+            password_hash TEXT NOT NULL,
+            created_at    TEXT NOT NULL
+        )
+        """,
     )
+
+    source_cols = _table_columns(conn, "sources")
+    if source_cols:
+        if "is_tax_withheld" not in source_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE sources ADD COLUMN is_tax_withheld INTEGER NOT NULL DEFAULT 1 "
+                "CHECK (is_tax_withheld IN (0, 1))",
+            )
+        if "tax_reserve_bps" not in source_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE sources ADD COLUMN tax_reserve_bps INTEGER NOT NULL DEFAULT 0 "
+                "CHECK (tax_reserve_bps >= 0 AND tax_reserve_bps <= 6000)",
+            )
+        if "pay_schedule" not in source_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE sources ADD COLUMN pay_schedule TEXT NOT NULL DEFAULT 'auto' "
+                "CHECK (pay_schedule IN "
+                "('auto', 'weekly', 'biweekly', 'semimonthly', 'monthly', 'irregular'))",
+            )
+
+    paycheque_cols = _table_columns(conn, "paycheques")
+    if paycheque_cols:
+        if "gross_cents" not in paycheque_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE paycheques ADD COLUMN gross_cents INTEGER NULL "
+                "CHECK (gross_cents IS NULL OR gross_cents >= amount_cents)",
+            )
+        if "tax_cents" not in paycheque_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE paycheques ADD COLUMN tax_cents INTEGER NULL "
+                "CHECK (tax_cents IS NULL OR tax_cents >= 0)",
+            )
+        if "deductions_cents" not in paycheque_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE paycheques ADD COLUMN deductions_cents INTEGER NULL "
+                "CHECK (deductions_cents IS NULL OR deductions_cents >= 0)",
+            )
+        if "import_hash" not in paycheque_cols:
+            _exec_sql(conn, "ALTER TABLE paycheques ADD COLUMN import_hash TEXT NULL")
+
     _exec_sql(
         conn,
-        "CREATE UNIQUE INDEX IF NOT EXISTS idx_paycheques_import_hash "
-        "ON paycheques (import_hash) WHERE import_hash IS NOT NULL",
+        """
+        CREATE TABLE IF NOT EXISTS settings (
+            user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+            key     TEXT NOT NULL,
+            value   TEXT NOT NULL,
+            PRIMARY KEY (user_id, key)
+        )
+        """,
     )
     _exec_sql(
         conn,
         """
         CREATE TABLE IF NOT EXISTS allocation_rules (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            name        TEXT NOT NULL COLLATE NOCASE UNIQUE
+            user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+            name        TEXT NOT NULL COLLATE NOCASE
                         CHECK (length(trim(name)) BETWEEN 1 AND 50),
             category    TEXT NOT NULL
                         CHECK (category IN ('essentials', 'investments', 'savings', 'lifestyle')),
@@ -215,7 +277,8 @@ def ensure_schema_migrations(conn: Any) -> None:
                         ),
             sort_order  INTEGER NOT NULL DEFAULT 0,
             active      INTEGER NOT NULL DEFAULT 1
-                        CHECK (active IN (0, 1))
+                        CHECK (active IN (0, 1)),
+            UNIQUE (user_id, name)
         )
         """,
     )
@@ -224,6 +287,7 @@ def ensure_schema_migrations(conn: Any) -> None:
         """
         CREATE TABLE IF NOT EXISTS import_pipeline_logs (
             id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id           INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
             created_at        TEXT NOT NULL,
             stage             TEXT NOT NULL CHECK (stage IN ('parse', 'import')),
             status            TEXT NOT NULL CHECK (status IN ('ok', 'error')),
@@ -249,6 +313,246 @@ def ensure_schema_migrations(conn: Any) -> None:
     )
     _exec_sql(
         conn,
+        """
+        CREATE TABLE IF NOT EXISTS source_aliases (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id   INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+            raw_name  TEXT NOT NULL COLLATE NOCASE
+                      CHECK (length(trim(raw_name)) BETWEEN 1 AND 60),
+            source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            UNIQUE (user_id, raw_name)
+        )
+        """,
+    )
+
+    source_cols = _table_columns(conn, "sources")
+    paycheque_cols = _table_columns(conn, "paycheques")
+    settings_cols = _table_columns(conn, "settings")
+    alloc_cols = _table_columns(conn, "allocation_rules")
+    log_cols = _table_columns(conn, "import_pipeline_logs")
+    alias_cols = _table_columns(conn, "source_aliases")
+
+    needs_table_rebuild = (
+        (bool(source_cols) and "user_id" not in source_cols)
+        or (bool(settings_cols) and "user_id" not in settings_cols)
+        or (bool(alloc_cols) and "user_id" not in alloc_cols)
+        or (bool(alias_cols) and "user_id" not in alias_cols)
+    )
+    needs_user_col_alter = (
+        (bool(paycheque_cols) and "user_id" not in paycheque_cols)
+        or (bool(log_cols) and "user_id" not in log_cols)
+    )
+
+    if needs_table_rebuild or needs_user_col_alter:
+        existing_user = _exec_sql(conn, "SELECT id FROM users LIMIT 1").fetchone()
+        if existing_user is None:
+            _exec_sql(
+                conn,
+                "INSERT INTO users (id, email, name, password_hash, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    1,
+                    DEMO_USER_EMAIL,
+                    DEMO_USER_NAME,
+                    hash_password(DEMO_USER_PASSWORD),
+                    datetime.now(UTC).isoformat(timespec="seconds"),
+                ),
+            )
+
+    if needs_table_rebuild:
+        was_in_tx = _is_in_transaction(conn)
+        if was_in_tx:
+            _exec_sql(conn, "COMMIT")
+        _exec_sql(conn, "PRAGMA foreign_keys = OFF")
+        _exec_sql(conn, "BEGIN")
+        try:
+            if source_cols and "user_id" not in source_cols:
+                _exec_sql(
+                    conn,
+                    """
+                    CREATE TABLE sources_new (
+                        id              INTEGER PRIMARY KEY,
+                        user_id         INTEGER NOT NULL DEFAULT 1
+                                        REFERENCES users(id) ON DELETE CASCADE,
+                        name            TEXT NOT NULL COLLATE NOCASE,
+                        kind            TEXT NOT NULL DEFAULT 'job'
+                                        CHECK (kind IN ('job', 'government', 'other')),
+                        color           TEXT NOT NULL DEFAULT '#0d7480',
+                        archived        INTEGER NOT NULL DEFAULT 0,
+                        is_tax_withheld INTEGER NOT NULL DEFAULT 1
+                                        CHECK (is_tax_withheld IN (0, 1)),
+                        tax_reserve_bps INTEGER NOT NULL DEFAULT 0
+                                        CHECK (tax_reserve_bps >= 0 AND tax_reserve_bps <= 6000),
+                        pay_schedule    TEXT NOT NULL DEFAULT 'auto'
+                                        CHECK (pay_schedule IN (
+                                            'auto', 'weekly', 'biweekly', 'semimonthly',
+                                            'monthly', 'irregular'
+                                        )),
+                        UNIQUE (user_id, name)
+                    )
+                    """,
+                )
+                _exec_sql(
+                    conn,
+                    """
+                    INSERT INTO sources_new (
+                        id, user_id, name, kind, color, archived,
+                        is_tax_withheld, tax_reserve_bps, pay_schedule
+                    )
+                    SELECT
+                        id,
+                        1,
+                        name,
+                        COALESCE(kind, 'job'),
+                        COALESCE(color, '#0d7480'),
+                        COALESCE(archived, 0),
+                        COALESCE(is_tax_withheld, 1),
+                        COALESCE(tax_reserve_bps, 0),
+                        COALESCE(pay_schedule, 'auto')
+                    FROM sources
+                    """,
+                )
+                _exec_sql(conn, "DROP TABLE sources")
+                _exec_sql(conn, "ALTER TABLE sources_new RENAME TO sources")
+
+            if settings_cols and "user_id" not in settings_cols:
+                _exec_sql(
+                    conn,
+                    """
+                    CREATE TABLE settings_new (
+                        user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+                        key     TEXT NOT NULL,
+                        value   TEXT NOT NULL,
+                        PRIMARY KEY (user_id, key)
+                    )
+                    """,
+                )
+                _exec_sql(
+                    conn,
+                    "INSERT INTO settings_new (user_id, key, value) "
+                    "SELECT 1, key, value FROM settings",
+                )
+                _exec_sql(conn, "DROP TABLE settings")
+                _exec_sql(conn, "ALTER TABLE settings_new RENAME TO settings")
+
+            if alloc_cols and "user_id" not in alloc_cols:
+                _exec_sql(
+                    conn,
+                    """
+                    CREATE TABLE allocation_rules_new (
+                        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id     INTEGER NOT NULL DEFAULT 1
+                                    REFERENCES users(id) ON DELETE CASCADE,
+                        name        TEXT NOT NULL COLLATE NOCASE
+                                    CHECK (length(trim(name)) BETWEEN 1 AND 50),
+                        category    TEXT NOT NULL
+                                    CHECK (category IN (
+                                        'essentials', 'investments', 'savings', 'lifestyle'
+                                    )),
+                        weight_bps  INTEGER NOT NULL
+                                    CHECK (weight_bps > 0 AND weight_bps <= 10000),
+                        color       TEXT NOT NULL
+                                    CHECK (
+                                        color GLOB
+                                        '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'
+                                    ),
+                        sort_order  INTEGER NOT NULL DEFAULT 0,
+                        active      INTEGER NOT NULL DEFAULT 1
+                                    CHECK (active IN (0, 1)),
+                        UNIQUE (user_id, name)
+                    )
+                    """,
+                )
+                _exec_sql(
+                    conn,
+                    """
+                    INSERT INTO allocation_rules_new (
+                        id, user_id, name, category, weight_bps, color, sort_order, active
+                    )
+                    SELECT id, 1, name, category, weight_bps, color, sort_order, active
+                    FROM allocation_rules
+                    """,
+                )
+                _exec_sql(conn, "DROP TABLE allocation_rules")
+                _exec_sql(conn, "ALTER TABLE allocation_rules_new RENAME TO allocation_rules")
+
+            if alias_cols and "user_id" not in alias_cols:
+                _exec_sql(
+                    conn,
+                    """
+                    CREATE TABLE source_aliases_new (
+                        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id   INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+                        raw_name  TEXT NOT NULL COLLATE NOCASE
+                                  CHECK (length(trim(raw_name)) BETWEEN 1 AND 60),
+                        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+                        UNIQUE (user_id, raw_name)
+                    )
+                    """,
+                )
+                _exec_sql(
+                    conn,
+                    """
+                    INSERT INTO source_aliases_new (id, user_id, raw_name, source_id)
+                    SELECT id, 1, raw_name, source_id FROM source_aliases
+                    """,
+                )
+                _exec_sql(conn, "DROP TABLE source_aliases")
+                _exec_sql(conn, "ALTER TABLE source_aliases_new RENAME TO source_aliases")
+
+            _exec_sql(conn, "COMMIT")
+        except Exception:
+            _exec_sql(conn, "ROLLBACK")
+            _exec_sql(conn, "PRAGMA foreign_keys = ON")
+            raise
+        _exec_sql(conn, "PRAGMA foreign_keys = ON")
+        if was_in_tx:
+            _exec_sql(conn, "BEGIN")
+
+    if paycheque_cols and "user_id" not in paycheque_cols:
+        _exec_sql(
+            conn,
+            "ALTER TABLE paycheques ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1",
+        )
+    if log_cols and "user_id" not in log_cols:
+        _exec_sql(
+            conn,
+            "ALTER TABLE import_pipeline_logs ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1",
+        )
+
+    if _table_exists(conn, "sources"):
+        _exec_sql(
+            conn,
+            "CREATE INDEX IF NOT EXISTS idx_sources_user_id ON sources (user_id)",
+        )
+    if _table_exists(conn, "source_aliases"):
+        _exec_sql(
+            conn,
+            "CREATE INDEX IF NOT EXISTS idx_source_aliases_user_id ON source_aliases (user_id)",
+        )
+    if _table_exists(conn, "allocation_rules"):
+        _exec_sql(
+            conn,
+            "CREATE INDEX IF NOT EXISTS idx_allocation_rules_user_id ON allocation_rules (user_id)",
+        )
+    if _table_exists(conn, "paycheques"):
+        _exec_sql(
+            conn,
+            "CREATE INDEX IF NOT EXISTS paycheques_source_id_paid_on "
+            "ON paycheques (source_id, paid_on)",
+        )
+        _exec_sql(
+            conn,
+            "CREATE INDEX IF NOT EXISTS idx_paycheques_user_id_paid_on "
+            "ON paycheques (user_id, paid_on)",
+        )
+        _exec_sql(
+            conn,
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_paycheques_import_hash "
+            "ON paycheques (import_hash) WHERE import_hash IS NOT NULL",
+        )
+    _exec_sql(
+        conn,
         "CREATE INDEX IF NOT EXISTS idx_import_pipeline_logs_created_at "
         "ON import_pipeline_logs (created_at)",
     )
@@ -259,19 +563,13 @@ def ensure_schema_migrations(conn: Any) -> None:
     )
     _exec_sql(
         conn,
-        "CREATE INDEX IF NOT EXISTS idx_import_pipeline_logs_parse_log_id "
-        "ON import_pipeline_logs (parse_log_id) WHERE parse_log_id IS NOT NULL",
+        "CREATE INDEX IF NOT EXISTS idx_import_pipeline_logs_user_id_id "
+        "ON import_pipeline_logs (user_id, id)",
     )
     _exec_sql(
         conn,
-        """
-        CREATE TABLE IF NOT EXISTS source_aliases (
-            id        INTEGER PRIMARY KEY AUTOINCREMENT,
-            raw_name  TEXT NOT NULL COLLATE NOCASE UNIQUE
-                      CHECK (length(trim(raw_name)) BETWEEN 1 AND 60),
-            source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE
-        )
-        """,
+        "CREATE INDEX IF NOT EXISTS idx_import_pipeline_logs_parse_log_id "
+        "ON import_pipeline_logs (parse_log_id) WHERE parse_log_id IS NOT NULL",
     )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):
