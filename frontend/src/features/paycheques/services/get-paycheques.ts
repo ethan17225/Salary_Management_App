@@ -12,6 +12,7 @@ export const getPaychequesData = cache(async (): Promise<PaychequesPageData> => 
   const years = [...yearsSet].sort((a, b) => b - a);
 
   return {
+    user: state.user ?? null,
     sources: state.sources,
     paycheques: state.paycheques,
     allocations: state.allocations ?? [],

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDialogs } from '@/components/ui/dialog-provider';
@@ -116,7 +116,7 @@ function NavbarSearchParamsSync({
   return <NavLinks pathname={pathname} yearParam={yearParam} />;
 }
 
-export function Navbar() {
+export function Navbar({ accountMenu = null }: { accountMenu?: ReactNode }) {
   const pathname = usePathname();
   const { openPaychequeDialog } = useDialogs();
 
@@ -148,21 +148,24 @@ export function Navbar() {
           <Suspense fallback={<NavLinks pathname={pathname} yearParam={null} />}>
             <NavbarSearchParamsSync pathname={pathname} activeSourceId={activeSourceId} />
           </Suspense>
-          <button
-            className="btn primary ml-auto"
-            type="button"
-            onClick={() => openPaychequeDialog(null, activeSourceId)}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M8 3v10M3 8h10"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-            Add paycheque
-          </button>
+          <div className="ml-auto flex items-center gap-2 shrink-0">
+            <button
+              className="btn primary"
+              type="button"
+              onClick={() => openPaychequeDialog(null, activeSourceId)}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M8 3v10M3 8h10"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+              Add paycheque
+            </button>
+            {accountMenu}
+          </div>
         </div>
       </header>
     </>

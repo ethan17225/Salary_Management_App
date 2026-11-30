@@ -14,8 +14,12 @@ async function proxy(req: Request, { params }: RouteContext): Promise<Response> 
     const v = res.headers.get(k);
     if (v) headers.set(k, v);
   }
+  const setCookies =
+    typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  for (const cookie of setCookies) {
+    headers.append('set-cookie', cookie);
+  }
   return new Response(await res.arrayBuffer(), { status: res.status, headers });
 }
 
 export { proxy as GET, proxy as POST, proxy as PUT, proxy as DELETE };
-

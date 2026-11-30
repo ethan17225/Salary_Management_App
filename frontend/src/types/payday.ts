@@ -37,7 +37,15 @@ export interface PaydaySettings {
   [key: string]: string | undefined;
 }
 
+export interface UserProfile {
+  id: number;
+  email: string;
+  name: string;
+  created_at: string;
+}
+
 export interface PaydayState {
+  user?: UserProfile | null;
   sources: Source[];
   paycheques: Paycheque[];
   settings: PaydaySettings;
