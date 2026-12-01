@@ -21,6 +21,7 @@ SHOW_DOCS_IN = {"local", "staging"}
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    settings.validate_security_config()
     await init_db()
     yield
 
@@ -38,7 +39,7 @@ app = FastAPI(**app_kwargs)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
+    allow_credentials="*" not in settings.CORS_ORIGINS,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )

@@ -8,8 +8,10 @@ services:
       - VISION_API_BASE_URL=${VISION_API_BASE_URL:-http://host.docker.internal:11434/v1}
       - VISION_MODEL_NAME=${VISION_MODEL_NAME:-qwen3-vl:4b-instruct}
       - VISION_API_KEY=${VISION_API_KEY:-ollama}
+      # Override AUTH_SECRET_KEY in .env with a random 32+ char secret before non-local exposure
       - AUTH_SECRET_KEY=${AUTH_SECRET_KEY:-payday-local-dev-secret-key-change-in-production-32b}
       - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-false}
+      - ENABLE_DEMO_LOGIN=${ENABLE_DEMO_LOGIN:-false}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -29,6 +31,7 @@ services:
     environment:
       - BACKEND_URL=http://backend:8000
       - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-false}
+      - ENABLE_DEMO_LOGIN=${ENABLE_DEMO_LOGIN:-false}
     depends_on:
       backend:
         condition: service_healthy

@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_AUTH_SECRET_KEY = "payday-local-dev-secret-key-change-in-production-32b"
+
 
 class AppConfig(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -11,7 +13,12 @@ class AppConfig(BaseSettings):
     ENVIRONMENT: str = "local"
     DB_PATH: str = "data/salary.db"
     PORT: int = 8000
-    CORS_ORIGINS: list[str] = ["*"]
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:8080",
+        "http://localhost:3000",
+        "http://127.0.0.1:8080",
+        "http://127.0.0.1:3000",
+    ]
 
     # Switch: "local" uses host Vision AI (Ollama Metal GPU); "docker" stays inside container
     OCR_RUNTIME: Literal["docker", "local"] = "docker"
@@ -25,10 +32,20 @@ class AppConfig(BaseSettings):
     MAX_SINGLE_PAYCHEQUE_WARN_CENTS: int = 2_500_000  # $25,000.00 outlier warning threshold
 
     # Multi-user authentication & session configuration.
-    AUTH_SECRET_KEY: str = "payday-local-dev-secret-key-change-in-production-32b"
+    AUTH_SECRET_KEY: str = DEFAULT_AUTH_SECRET_KEY
     AUTH_TOKEN_TTL_SECONDS: int = 60 * 60 * 24 * 30  # 30 days
     AUTH_COOKIE_NAME: str = "payday_session"
     AUTH_COOKIE_SECURE: bool = False
+    ENABLE_DEMO_LOGIN: bool = False
+
+    def validate_security_config(self) -> None:
+        if self.ENVIRONMENT != "local" and (
+            self.AUTH_SECRET_KEY == DEFAULT_AUTH_SECRET_KEY or len(self.AUTH_SECRET_KEY) < 32
+        ):
+            raise RuntimeError(
+                "AUTH_SECRET_KEY must be set to a random 32+ character secret "
+                "outside local environment."
+            )
 
     @field_validator("OCR_RUNTIME", mode="before")
     @classmethod

@@ -19,8 +19,9 @@ from sqlalchemy.pool import StaticPool
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.allocations import allocate_cents_largest_remainder
-from src.auth.constants import DEMO_USER_EMAIL
+from src.auth.models import User
 from src.auth.utils import create_access_token
+from src.config import AppConfig, settings
 from src.database import ensure_schema_migrations, get_db, seed_database
 from src.main import app
 from src.models import Base
@@ -62,8 +63,12 @@ async def db_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]
 async def client(
     db_session_factory: async_sessionmaker[AsyncSession],
 ) -> AsyncIterator[AsyncClient]:
+    async with db_session_factory() as session:
+        user = await session.get(User, 1)
+        assert user is not None
+        token = create_access_token(user.id, user.email, user.password_hash)
+
     transport = ASGITransport(app=app)
-    token = create_access_token(1, DEMO_USER_EMAIL)
     async with AsyncClient(
         transport=transport,
         base_url="http://test",
@@ -300,6 +305,36 @@ def test_idempotent_schema_migration() -> None:
         "INSERT INTO source_aliases (user_id, raw_name, source_id) VALUES (2, 'SOFTCHOICE INC', 2)"
     )
     conn.commit()
+
+    # Migration with pre-existing user having id != 1 assigns legacy rows to that owner_id
+    conn2 = sqlite3.connect(":memory:")
+    conn2.execute("PRAGMA foreign_keys = ON")
+    conn2.execute(
+        "CREATE TABLE users ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL COLLATE NOCASE UNIQUE, "
+        "name TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL)"
+    )
+    conn2.execute(
+        "INSERT INTO users (id, email, name, password_hash, created_at) "
+        "VALUES (42, 'owner42@example.com', 'Owner 42', 'hash', '2026-11-30T00:00:00')"
+    )
+    conn2.execute(
+        "CREATE TABLE sources ("
+        "id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE, "
+        "kind TEXT, color TEXT, archived INTEGER)"
+    )
+    conn2.execute(
+        "CREATE TABLE paycheques ("
+        "id INTEGER PRIMARY KEY, source_id INTEGER REFERENCES sources(id) ON DELETE RESTRICT, "
+        "paid_on TEXT, amount_cents INTEGER, hours REAL, note TEXT)"
+    )
+    conn2.execute("INSERT INTO sources VALUES (1, 'Legacy Job', 'job', '#0d7480', 0)")
+    conn2.execute("INSERT INTO paycheques VALUES (1, 1, '2026-01-15', 100000, NULL, '')")
+    conn2.commit()
+    ensure_schema_migrations(conn2)
+    assert conn2.execute("SELECT user_id FROM sources WHERE id = 1").fetchone() == (42,)
+    assert conn2.execute("SELECT user_id FROM paycheques WHERE id = 1").fetchone() == (42,)
+    assert conn2.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 @pytest.mark.asyncio
@@ -1704,8 +1739,20 @@ async def test_auth_register_login_me_profile_and_logout(
         me = await anon.get("/api/auth/me")
         assert me.status_code == 200
         assert me.json()["email"] == "alice@example.com"
+        old_token = reg_body["token"]
 
-        # Update profile name + password
+        # Wrong current password rejected
+        bad_upd = await anon.put(
+            "/api/auth/profile",
+            json={
+                "name": "Alice Updated",
+                "current_password": "wrongpassword",
+                "new_password": "newpassword456",
+            },
+        )
+        assert bad_upd.status_code == 400
+
+        # Update profile name + password rotates token and invalidates prior sessions
         upd = await anon.put(
             "/api/auth/profile",
             json={
@@ -1715,7 +1762,16 @@ async def test_auth_register_login_me_profile_and_logout(
             },
         )
         assert upd.status_code == 200
-        assert upd.json()["name"] == "Alice Updated"
+        upd_body = upd.json()
+        assert upd_body["user"]["name"] == "Alice Updated"
+        assert upd_body["token"] != old_token
+
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {old_token}"},
+        ) as stale_client:
+            assert (await stale_client.get("/api/auth/me")).status_code == 401
 
         # Logout clears cookie
         out = await anon.post("/api/auth/logout")
@@ -1729,6 +1785,50 @@ async def test_auth_register_login_me_profile_and_logout(
         )
         assert relogin.status_code == 200
         assert relogin.json()["user"]["name"] == "Alice Updated"
+
+
+@pytest.mark.asyncio
+async def test_auth_security_guards(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with db_session_factory() as session:
+        user = await session.get(User, 1)
+        assert user is not None
+
+    expired_token = create_access_token(user.id, user.email, user.password_hash, ttl_seconds=-1)
+    valid_token = create_access_token(user.id, user.email, user.password_hash)
+    tampered_token = valid_token[:-1] + ("A" if valid_token[-1] != "A" else "B")
+    missing_user_token = create_access_token(999999, "ghost@example.com", user.password_hash)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        for bad_token in (expired_token, tampered_token, "not-a-jwt", missing_user_token):
+            resp = await client.get(
+                "/api/auth/me",
+                headers={"Authorization": f"Bearer {bad_token}"},
+            )
+            assert resp.status_code == 401
+
+        # Untrusted Origin does not receive Access-Control-Allow-Origin
+        cors_resp = await client.get("/api/health", headers={"Origin": "https://evil.example"})
+        assert cors_resp.status_code == 200
+        assert cors_resp.headers.get("access-control-allow-origin") != "https://evil.example"
+
+        # Demo login disabled by default
+        assert (await client.post("/api/auth/demo")).status_code == 404
+
+        monkeypatch.setattr(settings, "ENABLE_DEMO_LOGIN", True)
+        monkeypatch.setattr(settings, "ENVIRONMENT", "local")
+        demo_ok = await client.post("/api/auth/demo")
+        assert demo_ok.status_code == 200
+        assert demo_ok.json()["user"]["email"] == user.email
+
+        monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+        assert (await client.post("/api/auth/demo")).status_code == 404
+
+    with pytest.raises(RuntimeError):
+        AppConfig(ENVIRONMENT="production").validate_security_config()
 
 
 @pytest.mark.asyncio

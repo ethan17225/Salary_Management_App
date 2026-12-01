@@ -59,9 +59,14 @@ def _b64url_decode(segment: str) -> bytes:
     return base64.urlsafe_b64decode(segment + padding)
 
 
+def password_fingerprint(password_hash: str) -> str:
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:16]
+
+
 def create_access_token(
     user_id: int,
     email: str,
+    password_hash: str,
     *,
     ttl_seconds: int | None = None,
 ) -> str:
@@ -75,6 +80,7 @@ def create_access_token(
             {
                 "sub": str(user_id),
                 "email": email,
+                "pwd": password_fingerprint(password_hash),
                 "iat": now,
                 "exp": now + ttl,
             },
@@ -127,4 +133,9 @@ def decode_access_token(token: str) -> dict[str, Any]:
     if user_id <= 0:
         raise ValueError("Invalid token subject")
 
-    return {"user_id": user_id, "email": str(payload.get("email") or ""), "exp": exp}
+    return {
+        "user_id": user_id,
+        "email": str(payload.get("email") or ""),
+        "pwd": str(payload.get("pwd") or ""),
+        "exp": exp,
+    }

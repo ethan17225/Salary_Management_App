@@ -1,10 +1,11 @@
+import hmac
 from typing import Annotated
 
 from fastapi import Depends, Request
 
 from src.auth import service
 from src.auth.models import User
-from src.auth.utils import decode_access_token
+from src.auth.utils import decode_access_token, password_fingerprint
 from src.config import settings
 from src.database import DBDep
 from src.exceptions import UnauthorizedError
@@ -33,6 +34,11 @@ async def get_current_user(request: Request, db: DBDep) -> User:
 
     user = await service.get_user_by_id(db, claims["user_id"])
     if user is None:
+        raise UnauthorizedError()
+    token_pwd = claims.get("pwd") or ""
+    if not token_pwd or not hmac.compare_digest(
+        token_pwd, password_fingerprint(user.password_hash)
+    ):
         raise UnauthorizedError()
     return user
 

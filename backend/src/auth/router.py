@@ -7,6 +7,7 @@ from src.auth.schemas import AuthResponse, UserLogin, UserRegister, UserResponse
 from src.auth.utils import create_access_token
 from src.config import settings
 from src.database import DBDep
+from src.exceptions import NotFoundError
 from src.models import ErrorResponse, OkResponse
 
 router = APIRouter(
@@ -16,7 +17,7 @@ router = APIRouter(
 
 
 def _issue_session_response(response: Response, user: User) -> AuthResponse:
-    token = create_access_token(user.id, user.email)
+    token = create_access_token(user.id, user.email, user.password_hash)
     response.set_cookie(
         key=settings.AUTH_COOKIE_NAME,
         value=token,
@@ -80,6 +81,8 @@ async def login_demo(
     db: DBDep,
     response: Response,
 ) -> AuthResponse:
+    if settings.ENVIRONMENT != "local" or not settings.ENABLE_DEMO_LOGIN:
+        raise NotFoundError()
     user = await service.login_demo_user(db)
     return _issue_session_response(response, user)
 
@@ -128,6 +131,7 @@ async def update_profile(
     payload: UserUpdate,
     current_user: CurrentUserDep,
     db: DBDep,
-) -> UserResponse:
+    response: Response,
+) -> AuthResponse:
     updated = await service.update_user_profile(db, current_user, payload)
-    return UserResponse.model_validate(updated)
+    return _issue_session_response(response, updated)

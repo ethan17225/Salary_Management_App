@@ -343,9 +343,12 @@ def ensure_schema_migrations(conn: Any) -> None:
         or (bool(log_cols) and "user_id" not in log_cols)
     )
 
+    owner_id = 1
     if needs_table_rebuild or needs_user_col_alter:
-        existing_user = _exec_sql(conn, "SELECT id FROM users LIMIT 1").fetchone()
-        if existing_user is None:
+        existing_user = _exec_sql(conn, "SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()
+        if existing_user is not None:
+            owner_id = int(existing_user[0])
+        else:
             _exec_sql(
                 conn,
                 "INSERT INTO users (id, email, name, password_hash, created_at) "
@@ -401,7 +404,7 @@ def ensure_schema_migrations(conn: Any) -> None:
                     )
                     SELECT
                         id,
-                        1,
+                        ?,
                         name,
                         COALESCE(kind, 'job'),
                         COALESCE(color, '#0d7480'),
@@ -411,6 +414,7 @@ def ensure_schema_migrations(conn: Any) -> None:
                         COALESCE(pay_schedule, 'auto')
                     FROM sources
                     """,
+                    (owner_id,),
                 )
                 _exec_sql(conn, "DROP TABLE sources")
                 _exec_sql(conn, "ALTER TABLE sources_new RENAME TO sources")
@@ -430,7 +434,8 @@ def ensure_schema_migrations(conn: Any) -> None:
                 _exec_sql(
                     conn,
                     "INSERT INTO settings_new (user_id, key, value) "
-                    "SELECT 1, key, value FROM settings",
+                    "SELECT ?, key, value FROM settings",
+                    (owner_id,),
                 )
                 _exec_sql(conn, "DROP TABLE settings")
                 _exec_sql(conn, "ALTER TABLE settings_new RENAME TO settings")
@@ -469,9 +474,10 @@ def ensure_schema_migrations(conn: Any) -> None:
                     INSERT INTO allocation_rules_new (
                         id, user_id, name, category, weight_bps, color, sort_order, active
                     )
-                    SELECT id, 1, name, category, weight_bps, color, sort_order, active
+                    SELECT id, ?, name, category, weight_bps, color, sort_order, active
                     FROM allocation_rules
                     """,
+                    (owner_id,),
                 )
                 _exec_sql(conn, "DROP TABLE allocation_rules")
                 _exec_sql(conn, "ALTER TABLE allocation_rules_new RENAME TO allocation_rules")
@@ -494,8 +500,9 @@ def ensure_schema_migrations(conn: Any) -> None:
                     conn,
                     """
                     INSERT INTO source_aliases_new (id, user_id, raw_name, source_id)
-                    SELECT id, 1, raw_name, source_id FROM source_aliases
+                    SELECT id, ?, raw_name, source_id FROM source_aliases
                     """,
+                    (owner_id,),
                 )
                 _exec_sql(conn, "DROP TABLE source_aliases")
                 _exec_sql(conn, "ALTER TABLE source_aliases_new RENAME TO source_aliases")
@@ -512,12 +519,13 @@ def ensure_schema_migrations(conn: Any) -> None:
     if paycheque_cols and "user_id" not in paycheque_cols:
         _exec_sql(
             conn,
-            "ALTER TABLE paycheques ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1",
+            f"ALTER TABLE paycheques ADD COLUMN user_id INTEGER NOT NULL DEFAULT {owner_id}",
         )
     if log_cols and "user_id" not in log_cols:
         _exec_sql(
             conn,
-            "ALTER TABLE import_pipeline_logs ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE import_pipeline_logs "
+            f"ADD COLUMN user_id INTEGER NOT NULL DEFAULT {owner_id}",
         )
 
     if _table_exists(conn, "sources"):
