@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +10,7 @@ from src.auth.exceptions import DuplicateEmailError, InvalidCredentialsError
 from src.auth.models import User
 from src.auth.schemas import UserLogin, UserRegister, UserUpdate
 from src.auth.utils import hash_password, verify_password
-from src.exceptions import BadRequestError, NotFoundError
+from src.exceptions import BadRequestError, NotFoundError, is_unique_violation
 
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
@@ -18,7 +18,7 @@ async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
 
 
 async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
-    stmt = select(User).where(User.email == email.strip().lower())
+    stmt = select(User).where(func.lower(User.email) == email.strip().lower())
     res = await db.execute(stmt)
     return res.scalar_one_or_none()
 
@@ -36,7 +36,7 @@ async def register_user(db: AsyncSession, payload: UserRegister) -> User:
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        if "UNIQUE" in str(exc.orig).upper():
+        if is_unique_violation(exc):
             raise DuplicateEmailError() from exc
         raise BadRequestError("Invalid registration details.") from exc
     await db.refresh(user)

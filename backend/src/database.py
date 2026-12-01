@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends
-from sqlalchemy import event, select
+from sqlalchemy import event, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -96,6 +96,8 @@ SEED: dict[tuple[str, str, str], str] = {
 
 @event.listens_for(Engine, "connect")
 def _set_sqlite_pragma(dbapi_connection: Any, _connection_record: Any) -> None:
+    if "sqlite" not in dbapi_connection.__class__.__module__:
+        return
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode = WAL")
     cursor.execute("PRAGMA synchronous = NORMAL")
@@ -104,7 +106,31 @@ def _set_sqlite_pragma(dbapi_connection: Any, _connection_record: Any) -> None:
     cursor.close()
 
 
-engine: AsyncEngine = create_async_engine(settings.database_url, pool_pre_ping=True)
+def build_async_engine(url: str | None = None) -> AsyncEngine:
+    target_url = url or settings.database_url
+    if target_url.startswith("sqlite"):
+        return create_async_engine(target_url, pool_pre_ping=True)
+
+    connect_args: dict[str, Any] = {"command_timeout": settings.DB_COMMAND_TIMEOUT}
+    if settings.DB_STATEMENT_CACHE_SIZE is not None:
+        connect_args["statement_cache_size"] = settings.DB_STATEMENT_CACHE_SIZE
+    if settings.DB_SSL_MODE == "disable":
+        connect_args["ssl"] = False
+    elif settings.DB_SSL_MODE is not None:
+        connect_args["ssl"] = settings.DB_SSL_MODE
+
+    return create_async_engine(
+        target_url,
+        pool_pre_ping=True,
+        pool_size=settings.DB_POOL_SIZE,
+        max_overflow=settings.DB_MAX_OVERFLOW,
+        pool_timeout=settings.DB_POOL_TIMEOUT,
+        pool_recycle=settings.DB_POOL_RECYCLE,
+        connect_args=connect_args,
+    )
+
+
+engine: AsyncEngine = build_async_engine()
 SessionFactory: async_sessionmaker[AsyncSession] = async_sessionmaker(
     engine, expire_on_commit=False
 )
@@ -119,11 +145,14 @@ DBDep = Annotated[AsyncSession, Depends(get_db)]
 
 
 async def seed_database(session: AsyncSession) -> None:
+    bind = session.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await session.execute(text("SELECT pg_advisory_xact_lock(88421001)"))
+
     user_res = await session.execute(select(User).order_by(User.id.asc()).limit(1))
     user = user_res.scalar_one_or_none()
     if user is None:
         user = User(
-            id=1,
             email=DEMO_USER_EMAIL,
             name=DEMO_USER_NAME,
             password_hash=hash_password(DEMO_USER_PASSWORD),
@@ -590,10 +619,16 @@ async def init_db(
 ) -> None:
     import src.allocations  # noqa: F401
 
-    if settings.DB_PATH != ":memory:":
-        Path(settings.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
-    async with target_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.run_sync(ensure_schema_migrations)
-    async with session_factory() as session:
-        await seed_database(session)
+    if target_engine.dialect.name == "sqlite":
+        if settings.is_sqlite and settings.DB_PATH != ":memory:":
+            Path(settings.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+        async with target_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(ensure_schema_migrations)
+    else:
+        async with target_engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+
+    if settings.should_seed_demo:
+        async with session_factory() as session:
+            await seed_database(session)

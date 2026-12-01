@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.exceptions import BadRequestError
+from src.exceptions import BadRequestError, is_fk_violation
 from src.paycheques.constants import MAX_HOURS, MAX_NOTE_LENGTH, ErrorCode
 from src.paycheques.exceptions import InvalidSourceReference
 from src.paycheques.models import ImportPipelineLog, Paycheque
@@ -84,7 +84,7 @@ async def _commit_paycheque(db: AsyncSession, paycheque: Paycheque) -> Paycheque
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        if "FOREIGN KEY" in str(exc.orig).upper():
+        if is_fk_violation(exc):
             raise InvalidSourceReference() from exc
         raise BadRequestError("Invalid paycheque data.") from exc
     await db.refresh(paycheque)

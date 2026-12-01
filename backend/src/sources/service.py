@@ -1,8 +1,8 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.exceptions import BadRequestError
+from src.exceptions import BadRequestError, is_fk_violation, is_unique_violation
 from src.sources.exceptions import DuplicateSourceName, SourceHasPaycheques
 from src.sources.models import Source
 from src.sources.schemas import SourceCreate, SourceUpdate
@@ -12,7 +12,7 @@ async def list_sources(db: AsyncSession, user_id: int) -> list[Source]:
     stmt = (
         select(Source)
         .where(Source.user_id == user_id)
-        .order_by(Source.archived.asc(), Source.name.asc())
+        .order_by(Source.archived.asc(), func.lower(Source.name).asc())
     )
     result = await db.execute(stmt)
     return list(result.scalars().all())
@@ -29,7 +29,7 @@ async def _commit_source(db: AsyncSession, source: Source) -> Source:
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        if "UNIQUE" in str(exc.orig).upper():
+        if is_unique_violation(exc):
             raise DuplicateSourceName() from exc
         raise BadRequestError("Invalid source data.") from exc
     await db.refresh(source)
@@ -68,4 +68,6 @@ async def delete_source(db: AsyncSession, source: Source) -> None:
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise SourceHasPaycheques() from exc
+        if is_fk_violation(exc):
+            raise SourceHasPaycheques() from exc
+        raise BadRequestError("Invalid source data.") from exc

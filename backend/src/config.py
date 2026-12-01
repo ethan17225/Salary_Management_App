@@ -12,6 +12,15 @@ class AppConfig(BaseSettings):
 
     ENVIRONMENT: str = "local"
     DB_PATH: str = "data/salary.db"
+    DATABASE_URL: str | None = None
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+    DB_POOL_TIMEOUT: float = 30.0
+    DB_POOL_RECYCLE: int = 1800
+    DB_COMMAND_TIMEOUT: float = 15.0
+    DB_SSL_MODE: Literal["disable", "require", "verify-full"] | None = None
+    DB_STATEMENT_CACHE_SIZE: int | None = None
+    ENABLE_DEMO_SEED: bool | None = None
     PORT: int = 8000
     CORS_ORIGINS: list[str] = [
         "http://localhost:8080",
@@ -39,13 +48,16 @@ class AppConfig(BaseSettings):
     ENABLE_DEMO_LOGIN: bool = False
 
     def validate_security_config(self) -> None:
-        if self.ENVIRONMENT != "local" and (
-            self.AUTH_SECRET_KEY == DEFAULT_AUTH_SECRET_KEY or len(self.AUTH_SECRET_KEY) < 32
-        ):
-            raise RuntimeError(
-                "AUTH_SECRET_KEY must be set to a random 32+ character secret "
-                "outside local environment."
-            )
+        if self.ENVIRONMENT != "local":
+            if self.AUTH_SECRET_KEY == DEFAULT_AUTH_SECRET_KEY or len(self.AUTH_SECRET_KEY) < 32:
+                raise RuntimeError(
+                    "AUTH_SECRET_KEY must be set to a random 32+ character secret "
+                    "outside local environment."
+                )
+            if self.is_sqlite:
+                raise RuntimeError(
+                    "DATABASE_URL must be configured to a PostgreSQL URL outside local environment."
+                )
 
     @field_validator("OCR_RUNTIME", mode="before")
     @classmethod
@@ -61,12 +73,29 @@ class AppConfig(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        raw = (self.DATABASE_URL or "").strip()
+        if raw:
+            if raw.startswith("postgres://"):
+                return "postgresql+asyncpg://" + raw[len("postgres://") :]
+            if raw.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + raw[len("postgresql://") :]
+            return raw
         if self.DB_PATH == ":memory:":
             return "sqlite+aiosqlite:///:memory:"
         path = Path(self.DB_PATH)
         if not path.is_absolute():
             path = Path.cwd() / path
         return f"sqlite+aiosqlite:///{path}"
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    @property
+    def should_seed_demo(self) -> bool:
+        if self.ENABLE_DEMO_SEED is not None:
+            return self.ENABLE_DEMO_SEED
+        return self.ENVIRONMENT == "local"
 
 
 settings = AppConfig()
