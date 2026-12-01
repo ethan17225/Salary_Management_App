@@ -6,7 +6,6 @@ import sqlalchemy as sa
 from sqlalchemy import pool
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import create_async_engine
 
 import src.allocations  # noqa: F401
 import src.auth.models  # noqa: F401
@@ -15,6 +14,7 @@ import src.settings.models  # noqa: F401
 import src.sources.models  # noqa: F401
 from alembic import context
 from src.config import settings
+from src.database import build_async_engine
 from src.models import Base
 
 config = context.config
@@ -71,7 +71,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    connectable = create_async_engine(settings.database_url, poolclass=pool.NullPool)
+    connectable = build_async_engine(settings.database_url, poolclass=pool.NullPool)
 
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)

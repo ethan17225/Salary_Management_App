@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import quote
 
 from sqlalchemy import func, insert, select, text, update
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
@@ -17,7 +17,8 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from src.allocations import AllocationRule  # noqa: E402
 from src.auth.models import User  # noqa: E402
-from src.config import settings  # noqa: E402
+from src.config import normalize_database_url, settings  # noqa: E402
+from src.database import build_async_engine  # noqa: E402
 from src.paycheques.models import ImportPipelineLog, Paycheque  # noqa: E402
 from src.settings.models import Setting  # noqa: E402
 from src.sources.models import Source, SourceAlias  # noqa: E402
@@ -103,15 +104,6 @@ SERIAL_TABLES: tuple[str, ...] = (
 )
 
 
-def _normalize_pg_url(url: str) -> str:
-    raw = url.strip()
-    if raw.startswith("postgres://"):
-        return "postgresql+asyncpg://" + raw[len("postgres://") :]
-    if raw.startswith("postgresql://"):
-        return "postgresql+asyncpg://" + raw[len("postgresql://") :]
-    return raw
-
-
 def _open_sqlite_readonly(sqlite_path: Path) -> sqlite3.Connection:
     resolved = sqlite_path.resolve()
     if not resolved.is_file():
@@ -183,14 +175,14 @@ async def migrate_sqlite_to_postgres(
     *,
     truncate_target: bool = False,
 ) -> dict[str, Any]:
-    target_url = _normalize_pg_url(database_url)
+    target_url = normalize_database_url(database_url)
     if not target_url.startswith("postgresql"):
         raise ValueError("Target database_url must be a PostgreSQL URL.")
 
     snapshot = _read_sqlite_snapshot(Path(sqlite_path))
     rows_by_table: dict[str, list[dict[str, Any]]] = snapshot["rows"]
 
-    engine = create_async_engine(target_url)
+    engine = build_async_engine(target_url, poolclass=NullPool)
     try:
         async with engine.begin() as conn:
             non_empty: list[str] = []

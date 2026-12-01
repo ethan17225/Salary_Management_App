@@ -11,7 +11,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -27,8 +27,14 @@ from scripts.migrate_sqlite_to_postgres import _read_sqlite_snapshot, migrate_sq
 from src.allocations import AllocationRule, allocate_cents_largest_remainder
 from src.auth.models import User
 from src.auth.utils import create_access_token
-from src.config import AppConfig, settings
-from src.database import ensure_schema_migrations, get_db, seed_database
+from src.config import AppConfig, normalize_database_url, settings
+from src.database import (
+    _resolve_pg_engine_args,
+    build_async_engine,
+    ensure_schema_migrations,
+    get_db,
+    seed_database,
+)
 from src.main import app
 from src.models import Base
 from src.paycheques import extractors
@@ -36,15 +42,11 @@ from src.paycheques.constants import MAX_UPLOAD_BYTES
 from src.paycheques.models import Paycheque
 from src.paycheques.parsers import detect_mime
 from src.paycheques.utils import parse_cents
-from src.sources.models import SourceAlias
+from src.sources.models import Source, SourceAlias
 
-_RAW_TEST_DB_URL = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:").strip()
-if _RAW_TEST_DB_URL.startswith("postgres://"):
-    TEST_DATABASE_URL = "postgresql+asyncpg://" + _RAW_TEST_DB_URL[len("postgres://") :]
-elif _RAW_TEST_DB_URL.startswith("postgresql://"):
-    TEST_DATABASE_URL = "postgresql+asyncpg://" + _RAW_TEST_DB_URL[len("postgresql://") :]
-else:
-    TEST_DATABASE_URL = _RAW_TEST_DB_URL
+TEST_DATABASE_URL = normalize_database_url(
+    os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+)
 _IS_PG_TEST = TEST_DATABASE_URL.startswith("postgresql")
 _PG_SCHEMA_INITIALIZED = False
 
@@ -2385,6 +2387,74 @@ async def test_migrate_sqlite_to_postgres_and_sequence_sync(
         )
         assert reg.status_code == 201
         assert reg.json()["user"]["id"] > 10
+
+
+@pytest.mark.asyncio
+async def test_database_url_ssl_and_seed_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert (
+        normalize_database_url("postgres://u:p@h:5432/db?sslmode=require")
+        == "postgresql+asyncpg://u:p@h:5432/db?sslmode=require"
+    )
+    assert (
+        normalize_database_url("postgresql://u:p@h:5432/db")
+        == "postgresql+asyncpg://u:p@h:5432/db"
+    )
+
+    monkeypatch.setattr(settings, "DB_SSL_MODE", None)
+    monkeypatch.setattr(settings, "DB_STATEMENT_CACHE_SIZE", 0)
+    clean_url, connect_args = _resolve_pg_engine_args(
+        "postgres://u:p@h:5432/db?sslmode=require"
+    )
+    assert "sslmode" not in clean_url.query
+    assert clean_url.drivername == "postgresql+asyncpg"
+    assert connect_args["ssl"] == "require"
+    assert connect_args["statement_cache_size"] == 0
+
+    monkeypatch.setattr(settings, "DB_SSL_MODE", "verify-full")
+    _, verify_args = _resolve_pg_engine_args("postgresql://u:p@h:5432/db?sslmode=disable")
+    assert verify_args["ssl"] is True
+
+    monkeypatch.setattr(settings, "DB_SSL_MODE", "disable")
+    _, disable_args = _resolve_pg_engine_args("postgresql://u:p@h:5432/db")
+    assert disable_args["ssl"] is False
+
+    # build_async_engine accepts ?sslmode=disable + NullPool without asyncpg TypeError
+    eng = build_async_engine("sqlite+aiosqlite:///:memory:", poolclass=NullPool)
+    await eng.dispose()
+
+    if _IS_PG_TEST:
+        pg_eng = build_async_engine(f"{TEST_DATABASE_URL}?sslmode=disable", poolclass=NullPool)
+        try:
+            async with pg_eng.connect() as conn:
+                assert (await conn.execute(text("SELECT 1"))).scalar_one() == 1
+        finally:
+            await pg_eng.dispose()
+
+    # seed_database must never inject demo data into an existing user with 0 sources
+    mem_engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    mem_factory = async_sessionmaker(mem_engine, expire_on_commit=False)
+    try:
+        async with mem_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        async with mem_factory() as session:
+            session.add(
+                User(
+                    email="real@example.com",
+                    name="Real User",
+                    password_hash="scrypt$abc",
+                    created_at="2026-12-01T00:00:00",
+                )
+            )
+            await session.commit()
+            await seed_database(session)
+            src_count = (await session.execute(select(func.count()).select_from(Source))).scalar()
+            assert src_count == 0
+    finally:
+        await mem_engine.dispose()
 
 
 if __name__ == "__main__":

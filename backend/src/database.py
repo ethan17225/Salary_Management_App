@@ -5,18 +5,19 @@ from typing import Annotated, Any
 
 from fastapi import Depends
 from sqlalchemy import event, select, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import URL, Engine, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import Pool
 
 from src.auth.constants import DEMO_USER_EMAIL, DEMO_USER_NAME, DEMO_USER_PASSWORD
 from src.auth.models import User  # noqa: F401
 from src.auth.utils import hash_password
-from src.config import settings
+from src.config import normalize_database_url, settings
 from src.models import Base
 from src.paycheques.models import ImportPipelineLog, Paycheque  # noqa: F401
 from src.paycheques.utils import parse_cents
@@ -106,21 +107,53 @@ def _set_sqlite_pragma(dbapi_connection: Any, _connection_record: Any) -> None:
     cursor.close()
 
 
-def build_async_engine(url: str | None = None) -> AsyncEngine:
-    target_url = url or settings.database_url
-    if target_url.startswith("sqlite"):
-        return create_async_engine(target_url, pool_pre_ping=True)
+def _resolve_pg_engine_args(target_url: str) -> tuple[URL, dict[str, Any]]:
+    url = make_url(normalize_database_url(target_url))
+    query = dict(url.query)
+    raw_query_ssl = query.pop("sslmode", None)
+    if isinstance(raw_query_ssl, (list, tuple)):
+        raw_query_ssl = raw_query_ssl[0] if raw_query_ssl else None
+    clean_url = url.set(query=query)
 
     connect_args: dict[str, Any] = {"command_timeout": settings.DB_COMMAND_TIMEOUT}
     if settings.DB_STATEMENT_CACHE_SIZE is not None:
         connect_args["statement_cache_size"] = settings.DB_STATEMENT_CACHE_SIZE
-    if settings.DB_SSL_MODE == "disable":
+
+    effective_ssl = settings.DB_SSL_MODE or (str(raw_query_ssl).strip() if raw_query_ssl else None)
+    if effective_ssl == "disable":
         connect_args["ssl"] = False
-    elif settings.DB_SSL_MODE is not None:
-        connect_args["ssl"] = settings.DB_SSL_MODE
+    elif effective_ssl == "verify-full":
+        # True creates Python's default SSLContext (OS CA bundle + hostname verification).
+        connect_args["ssl"] = True
+    elif effective_ssl is not None:
+        connect_args["ssl"] = effective_ssl
+
+    return clean_url, connect_args
+
+
+def build_async_engine(
+    url: str | None = None,
+    *,
+    poolclass: type[Pool] | None = None,
+) -> AsyncEngine:
+    target_url = normalize_database_url(url or settings.database_url)
+    if target_url.startswith("sqlite"):
+        kwargs: dict[str, Any] = {"pool_pre_ping": True}
+        if poolclass is not None:
+            kwargs["poolclass"] = poolclass
+        return create_async_engine(target_url, **kwargs)
+
+    clean_url, connect_args = _resolve_pg_engine_args(target_url)
+    if poolclass is not None:
+        return create_async_engine(
+            clean_url,
+            pool_pre_ping=True,
+            poolclass=poolclass,
+            connect_args=connect_args,
+        )
 
     return create_async_engine(
-        target_url,
+        clean_url,
         pool_pre_ping=True,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
@@ -151,15 +184,18 @@ async def seed_database(session: AsyncSession) -> None:
 
     user_res = await session.execute(select(User).order_by(User.id.asc()).limit(1))
     user = user_res.scalar_one_or_none()
-    if user is None:
-        user = User(
-            email=DEMO_USER_EMAIL,
-            name=DEMO_USER_NAME,
-            password_hash=hash_password(DEMO_USER_PASSWORD),
-            created_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        )
-        session.add(user)
-        await session.flush()
+    if user is not None:
+        await session.commit()
+        return
+
+    user = User(
+        email=DEMO_USER_EMAIL,
+        name=DEMO_USER_NAME,
+        password_hash=hash_password(DEMO_USER_PASSWORD),
+        created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+    )
+    session.add(user)
+    await session.flush()
 
     existing = await session.execute(select(Source.id).limit(1))
     if existing.scalar_one_or_none() is not None:

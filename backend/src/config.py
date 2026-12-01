@@ -7,6 +7,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEFAULT_AUTH_SECRET_KEY = "payday-local-dev-secret-key-change-in-production-32b"
 
 
+def normalize_database_url(url: str) -> str:
+    raw = url.strip()
+    if raw.startswith("postgres://"):
+        return "postgresql+asyncpg://" + raw[len("postgres://") :]
+    if raw.startswith("postgresql://"):
+        return "postgresql+asyncpg://" + raw[len("postgresql://") :]
+    return raw
+
+
 class AppConfig(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -75,11 +84,7 @@ class AppConfig(BaseSettings):
     def database_url(self) -> str:
         raw = (self.DATABASE_URL or "").strip()
         if raw:
-            if raw.startswith("postgres://"):
-                return "postgresql+asyncpg://" + raw[len("postgres://") :]
-            if raw.startswith("postgresql://"):
-                return "postgresql+asyncpg://" + raw[len("postgresql://") :]
-            return raw
+            return normalize_database_url(raw)
         if self.DB_PATH == ":memory:":
             return "sqlite+aiosqlite:///:memory:"
         path = Path(self.DB_PATH)
