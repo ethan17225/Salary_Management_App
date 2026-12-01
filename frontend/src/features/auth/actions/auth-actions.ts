@@ -88,7 +88,6 @@ export async function demoLoginAction(): Promise<ActionState<UserProfile>> {
 
 export async function logoutAction(): Promise<ActionState> {
   try {
-    await db.request('POST', 'auth/logout').catch(() => undefined);
     const cookieStore = await cookies();
     cookieStore.delete(SESSION_COOKIE_NAME);
     revalidatePath('/', 'layout');
@@ -112,13 +111,14 @@ export async function updateProfileAction(rawInput: unknown): Promise<ActionStat
   }
 
   try {
-    const user = await db.request<UserProfile>('PUT', 'auth/profile', {
+    const res = await db.request<{ user: UserProfile; token: string }>('PUT', 'auth/profile', {
       name: parsed.data.name,
       current_password: parsed.data.current_password || null,
       new_password: parsed.data.new_password || null,
     });
+    await setSessionCookie(res.token);
     revalidatePath('/', 'layout');
-    return { success: true, data: user };
+    return { success: true, data: res.user };
   } catch (err) {
     return {
       success: false,

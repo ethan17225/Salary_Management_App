@@ -7,9 +7,10 @@ import { demoLoginAction, loginAction, registerAction } from '../actions/auth-ac
 
 interface AuthCardProps {
   mode: 'login' | 'register';
+  demoEnabled?: boolean;
 }
 
-export function AuthCard({ mode }: AuthCardProps) {
+export function AuthCard({ mode, demoEnabled = false }: AuthCardProps) {
   const router = useRouter();
   const isRegister = mode === 'register';
 
@@ -192,7 +193,7 @@ export function AuthCard({ mode }: AuthCardProps) {
           </button>
         </form>
 
-        {!isRegister ? (
+        {!isRegister && demoEnabled ? (
           <div className="mt-4 pt-4 border-t border-line grid gap-2.5">
             <button
               className="btn w-full"
