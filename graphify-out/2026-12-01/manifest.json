@@ -1,8 +1,8 @@
 {
   "backend/pyproject.toml": {
-    "mtime": 1795220629.233698,
-    "seen": 1795220744.5280252,
-    "ast_hash": "e181555dec4baac256b5ab80211b0201",
+    "mtime": 1796143111.8950424,
+    "seen": 1796143521.656836,
+    "ast_hash": "339fd40b71f31e4143dd3c59ca33775f",
     "semantic_hash": ""
   },
   "backend/src/__init__.py": {
@@ -12,27 +12,27 @@
     "semantic_hash": "23b323e054785281a6a23c5bcc081c5d"
   },
   "backend/src/allocations.py": {
-    "mtime": 1796074464.0174475,
-    "seen": 1796141777.38416,
-    "ast_hash": "bbe36ce00a5a49d1c9cae6ac915b2bd8",
+    "mtime": 1796143080.3952315,
+    "seen": 1796143521.656842,
+    "ast_hash": "34ab529e3d6025d4d21c6dd0b0d7f8fa",
     "semantic_hash": ""
   },
   "backend/src/config.py": {
-    "mtime": 1796141763.220225,
-    "seen": 1796141777.384172,
-    "ast_hash": "1b1e70d3b0fa690179ee26fd7c88c492",
+    "mtime": 1796143026.1889114,
+    "seen": 1796143521.656852,
+    "ast_hash": "ef71a8b399e48744d2e94d4d864e6ae0",
     "semantic_hash": ""
   },
   "backend/src/database.py": {
-    "mtime": 1796141678.891837,
-    "seen": 1796141777.3841732,
-    "ast_hash": "905f7a955e0d6d43fcea1cf6730dabd3",
+    "mtime": 1796143029.6414158,
+    "seen": 1796143521.656853,
+    "ast_hash": "cbcec6c16af2907b1eab366c4c3bab72",
     "semantic_hash": ""
   },
   "backend/src/exceptions.py": {
-    "mtime": 1796073969.4945078,
-    "seen": 1796074431.973152,
-    "ast_hash": "e907c4cfe7355b6fe83cfbdd6eb8e86b",
+    "mtime": 1796143106.1086369,
+    "seen": 1796143521.656856,
+    "ast_hash": "72d0193680b2655fa7f3a71fce373d1a",
     "semantic_hash": ""
   },
   "backend/src/main.py": {
@@ -72,9 +72,9 @@
     "semantic_hash": ""
   },
   "backend/src/paycheques/models.py": {
-    "mtime": 1796074043.1001523,
-    "seen": 1796074431.973163,
-    "ast_hash": "2ce879ce9f26da0aa01b26c6654fd257",
+    "mtime": 1796143059.370934,
+    "seen": 1796143521.656864,
+    "ast_hash": "431e5622a06550074d6d0f978e09e31c",
     "semantic_hash": ""
   },
   "backend/src/paycheques/router.py": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "backend/src/paycheques/service.py": {
-    "mtime": 1796074465.103977,
-    "seen": 1796141777.384185,
-    "ast_hash": "6111eca2007b7e6abe36b73a7aa06950",
+    "mtime": 1796143063.6129086,
+    "seen": 1796143521.656867,
+    "ast_hash": "bf3ca4cb8e5829c134b128ada6b0c1fb",
     "semantic_hash": ""
   },
   "backend/src/paycheques/utils.py": {
@@ -156,9 +156,9 @@
     "semantic_hash": "0a5d3a9156d17060c1e702649200e5ad"
   },
   "backend/src/sources/models.py": {
-    "mtime": 1796074465.4916193,
-    "seen": 1796141777.3841941,
-    "ast_hash": "a4b0a07a7957a8a1d2fcd06590231184",
+    "mtime": 1796143058.4508555,
+    "seen": 1796143521.656877,
+    "ast_hash": "115f17abba6e0e54b62962bbe1417fa3",
     "semantic_hash": ""
   },
   "backend/src/sources/router.py": {
@@ -174,15 +174,15 @@
     "semantic_hash": ""
   },
   "backend/src/sources/service.py": {
-    "mtime": 1796074465.665192,
-    "seen": 1796141777.384196,
-    "ast_hash": "79a9e847411d41ca4aeca4ee431e24ed",
+    "mtime": 1796143061.8832693,
+    "seen": 1796143521.6568792,
+    "ast_hash": "bed377c123ba07b206100de61562e34b",
     "semantic_hash": ""
   },
   "backend/test_app.py": {
-    "mtime": 1796141764.2274585,
-    "seen": 1796141777.3841972,
-    "ast_hash": "d6391c44ddf4084999d8937488594191",
+    "mtime": 1796143432.7852917,
+    "seen": 1796143521.6568801,
+    "ast_hash": "a7c7b4e9b980543855d6f1707d4f6c46",
     "semantic_hash": ""
   },
   "frontend/next-env.d.ts": {
@@ -342,21 +342,21 @@
     "semantic_hash": "758da8246a90578db78126211c4e3e82"
   },
   "PROJECT_OVERVIEW.md": {
-    "mtime": 1796074463.6994898,
-    "seen": 1796141777.38428,
-    "ast_hash": "f4293ef88738c54f6121646885858364",
+    "mtime": 1796143514.2848613,
+    "seen": 1796143521.656965,
+    "ast_hash": "f8a0ad12ef58556fd9a8aa66b6d5d11d",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796074463.8400848,
-    "seen": 1796141777.3842812,
-    "ast_hash": "0f6b7cda8d13f819d1c5ac4184134a78",
+    "mtime": 1796143511.3477182,
+    "seen": 1796143521.656966,
+    "ast_hash": "ee403752075d6993bcc8c06cd0596d9b",
     "semantic_hash": ""
   },
   "docker-compose.yml": {
-    "mtime": 1796141685.9640841,
-    "seen": 1796141777.384282,
-    "ast_hash": "6a1b7b2fa6e8ddfe7ef6410ee05ac1d5",
+    "mtime": 1796143225.9813914,
+    "seen": 1796143521.656966,
+    "ast_hash": "97043dc4ba694f4498bf3830a72591fa",
     "semantic_hash": ""
   },
   "frontend/postcss.config.mjs": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1795459697.716767,
-    "seen": 1795461893.3937159,
-    "ast_hash": "c9d51eee30f2be5e7768a62dfcf5e24d",
+    "mtime": 1796143509.3680496,
+    "seen": 1796143521.656963,
+    "ast_hash": "8489bef0ff5f9acd52a20b26ddccd466",
     "semantic_hash": ""
   },
   "backend/src/paycheques/extractors.py": {
@@ -726,9 +726,9 @@
     "semantic_hash": ""
   },
   "docs/README.md": {
-    "mtime": 1796074401.312065,
-    "seen": 1796074431.973289,
-    "ast_hash": "3287e3a36ef7662f8c490d86d8891df6",
+    "mtime": 1796143505.561969,
+    "seen": 1796143521.656967,
+    "ast_hash": "6cc4589c4755ccadb756e0b6aca65465",
     "semantic_hash": ""
   },
   "docs/solutions/logic-errors/corrupted-payroll-pdf-and-vlm-withholding-reconciliation.md": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "backend/src/auth/models.py": {
-    "mtime": 1796073972.5786288,
-    "seen": 1796074431.973145,
-    "ast_hash": "c36d423216eaf246bc10cbf90196d30c",
+    "mtime": 1796143057.715979,
+    "seen": 1796143521.656848,
+    "ast_hash": "9276c07971a150d5225a7f9732d07232",
     "semantic_hash": ""
   },
   "backend/src/auth/router.py": {
@@ -810,9 +810,9 @@
     "semantic_hash": ""
   },
   "backend/src/auth/service.py": {
-    "mtime": 1796141654.9781506,
-    "seen": 1796141777.384171,
-    "ast_hash": "f7153e889ec19101573169c9fae7f86a",
+    "mtime": 1796143060.2109365,
+    "seen": 1796143521.6568499,
+    "ast_hash": "cf1ba27380aef41da554039906ddbc91",
     "semantic_hash": ""
   },
   "backend/src/auth/utils.py": {
@@ -885,6 +885,42 @@
     "mtime": 1796141739.8724084,
     "seen": 1796141777.384284,
     "ast_hash": "a66eff01a6b7c52986b69ec996e64fda",
+    "semantic_hash": ""
+  },
+  "backend/alembic/env.py": {
+    "mtime": 1796143223.7754838,
+    "seen": 1796143521.656831,
+    "ast_hash": "d081b0f0953da07d214811b15e7e75cd",
+    "semantic_hash": ""
+  },
+  "backend/alembic/versions/0001_initial_postgresql_schema.py": {
+    "mtime": 1796143286.1647162,
+    "seen": 1796143521.6568341,
+    "ast_hash": "3b9e53c2eaeb72ff06b77a57490ff71f",
+    "semantic_hash": ""
+  },
+  "backend/scripts/__init__.py": {
+    "mtime": 1796143227.828415,
+    "seen": 1796143521.6568372,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "backend/scripts/migrate_sqlite_to_postgres.py": {
+    "mtime": 1796143344.5910234,
+    "seen": 1796143521.656838,
+    "ast_hash": "bfe6f955b98d997778b269b8e2c78a2a",
+    "semantic_hash": ""
+  },
+  "docs/decisions/2026-12-01-postgresql-and-alembic-migration.md": {
+    "mtime": 1796143476.511561,
+    "seen": 1796143521.65697,
+    "ast_hash": "9d268855743a717872e84241505ac1ff",
+    "semantic_hash": ""
+  },
+  "docs/plans/2026-12-postgresql-migration/plan.md": {
+    "mtime": 1796143506.3946922,
+    "seen": 1796143521.656971,
+    "ast_hash": "3906cbd88a269a47259b8c9c0db99764",
     "semantic_hash": ""
   }
 }
