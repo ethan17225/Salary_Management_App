@@ -25,6 +25,10 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [06 — Multi-Format Paycheque Ingestion (v2)](./specs/06-multi-format-paycheque-ingestion-v2.md) | `shipped` | 2026-11-20 |
 | [07 — Multi-User Authentication & Tenant Isolation](./specs/07-multi-user-authentication-and-tenancy.md) | `shipped` | 2026-11-30 |
 
+## Active Plans (`plans/`)
+
+- [2026-12 PostgreSQL Migration Plan](./plans/2026-12-postgresql-migration/plan.md) (`active`, 2026-12-01)
+
 ## Archived Initiatives (`archive/`)
 
 - [2026-11 UI/UX Overhaul — Master Plan](./archive/2026-11-ui-ux-overhaul/master-plan.md) (`shipped`, includes `refactor/01..07` and `ui-audit/01..10`)
