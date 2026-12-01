@@ -1,6 +1,8 @@
 """Async integration tests for Payday FastAPI backend."""
 
+import asyncio
 import io
+import os
 import sys
 from collections.abc import AsyncIterator
 from datetime import date
@@ -9,16 +11,20 @@ from pathlib import Path
 import openpyxl
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from src.allocations import allocate_cents_largest_remainder
+import src.allocations  # noqa: F401
+from scripts.migrate_sqlite_to_postgres import _read_sqlite_snapshot, migrate_sqlite_to_postgres
+from src.allocations import AllocationRule, allocate_cents_largest_remainder
 from src.auth.models import User
 from src.auth.utils import create_access_token
 from src.config import AppConfig, settings
@@ -27,21 +33,50 @@ from src.main import app
 from src.models import Base
 from src.paycheques import extractors
 from src.paycheques.constants import MAX_UPLOAD_BYTES
+from src.paycheques.models import Paycheque
 from src.paycheques.parsers import detect_mime
 from src.paycheques.utils import parse_cents
+from src.sources.models import SourceAlias
+
+_RAW_TEST_DB_URL = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:").strip()
+if _RAW_TEST_DB_URL.startswith("postgres://"):
+    TEST_DATABASE_URL = "postgresql+asyncpg://" + _RAW_TEST_DB_URL[len("postgres://") :]
+elif _RAW_TEST_DB_URL.startswith("postgresql://"):
+    TEST_DATABASE_URL = "postgresql+asyncpg://" + _RAW_TEST_DB_URL[len("postgresql://") :]
+else:
+    TEST_DATABASE_URL = _RAW_TEST_DB_URL
+_IS_PG_TEST = TEST_DATABASE_URL.startswith("postgresql")
+_PG_SCHEMA_INITIALIZED = False
 
 
 @pytest.fixture
 async def db_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    test_engine = create_async_engine(
-        "sqlite+aiosqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    session_factory = async_sessionmaker(test_engine, expire_on_commit=False)
-
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    global _PG_SCHEMA_INITIALIZED
+    if _IS_PG_TEST:
+        test_engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+        session_factory = async_sessionmaker(test_engine, expire_on_commit=False)
+        async with test_engine.begin() as conn:
+            if not _PG_SCHEMA_INITIALIZED:
+                await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+                await conn.execute(text("CREATE SCHEMA public"))
+                await conn.run_sync(Base.metadata.create_all)
+                _PG_SCHEMA_INITIALIZED = True
+            else:
+                await conn.execute(
+                    text(
+                        "TRUNCATE TABLE import_pipeline_logs, paycheques, source_aliases, "
+                        "sources, allocation_rules, settings, users RESTART IDENTITY CASCADE"
+                    )
+                )
+    else:
+        test_engine = create_async_engine(
+            TEST_DATABASE_URL,
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        session_factory = async_sessionmaker(test_engine, expire_on_commit=False)
+        async with test_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
     async with session_factory() as session:
         await seed_database(session)
@@ -1829,6 +1864,13 @@ async def test_auth_security_guards(
 
     with pytest.raises(RuntimeError):
         AppConfig(ENVIRONMENT="production").validate_security_config()
+    with pytest.raises(RuntimeError):
+        AppConfig(ENVIRONMENT="production", AUTH_SECRET_KEY="x" * 32).validate_security_config()
+    AppConfig(
+        ENVIRONMENT="production",
+        AUTH_SECRET_KEY="x" * 32,
+        DATABASE_URL="postgresql+asyncpg://u:p@db:5432/payday",
+    ).validate_security_config()
 
 
 @pytest.mark.asyncio
@@ -1943,6 +1985,406 @@ async def test_multi_user_tenant_isolation(
         ).status_code == 409
         alloc_a_id = state_a_after["allocations"][0]["id"]
         assert (await client_b.delete(f"/api/allocations/{alloc_a_id}")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_postgres_constraints_case_insensitivity_and_bigint(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    transport = ASGITransport(app=app)
+    async with (
+        AsyncClient(transport=transport, base_url="http://test") as client_a,
+        AsyncClient(transport=transport, base_url="http://test") as client_b,
+    ):
+        reg1 = await client_a.post(
+            "/api/auth/register",
+            json={"name": "Case User", "email": "CaseTest@Example.com", "password": "password123"},
+        )
+        assert reg1.status_code == 201
+        user_a_id = reg1.json()["user"]["id"]
+
+        # Case-insensitive email uniqueness
+        reg_dup = await client_a.post(
+            "/api/auth/register",
+            json={"name": "Dup User", "email": "casetest@example.com", "password": "password123"},
+        )
+        assert reg_dup.status_code == 409
+
+        reg2 = await client_b.post(
+            "/api/auth/register",
+            json={
+                "name": "Other User",
+                "email": "othercase@example.com",
+                "password": "password123",
+            },
+        )
+        assert reg2.status_code == 201
+        user_b_id = reg2.json()["user"]["id"]
+
+        # Case-insensitive source name uniqueness per user, allowed across users
+        s1 = await client_a.post(
+            "/api/sources",
+            json={"name": "Acme Payroll", "kind": "job", "color": "#0d7480"},
+        )
+        assert s1.status_code == 201
+        source_a_id = s1.json()["id"]
+
+        s1_dup = await client_a.post(
+            "/api/sources",
+            json={"name": "ACME PAYROLL", "kind": "job", "color": "#0d7480"},
+        )
+        assert s1_dup.status_code == 409
+
+        s2 = await client_b.post(
+            "/api/sources",
+            json={"name": "acme payroll", "kind": "job", "color": "#2563eb"},
+        )
+        assert s2.status_code == 201
+        source_b_id = s2.json()["id"]
+
+        # Case-insensitive allocation bucket uniqueness per user
+        a1 = await client_a.post(
+            "/api/allocations",
+            json={
+                "name": "Emergency Fund",
+                "category": "savings",
+                "percentage": 20,
+                "color": "#0d7480",
+            },
+        )
+        assert a1.status_code == 201
+        a1_dup = await client_a.post(
+            "/api/allocations",
+            json={
+                "name": "emergency fund",
+                "category": "savings",
+                "percentage": 10,
+                "color": "#0d7480",
+            },
+        )
+        assert a1_dup.status_code == 409
+
+        # BIGINT money storage above 32-bit INT4 max (2_147_483_647)
+        async with db_session_factory() as session:
+            big_paycheque = Paycheque(
+                user_id=user_a_id,
+                source_id=source_a_id,
+                paid_on="2026-11-15",
+                amount_cents=2_500_000_000,
+                gross_cents=3_000_000_000,
+                note="Bigint test",
+            )
+            session.add(big_paycheque)
+            await session.commit()
+
+        listed = (await client_a.get("/api/paycheques")).json()
+        assert any(
+            row["amount_cents"] == 2_500_000_000 and row["gross_cents"] == 3_000_000_000
+            for row in listed
+        )
+
+    # DB-level partial unique index, alias lower() uniqueness, and CHECK constraints
+    async with db_session_factory() as session:
+        session.add(SourceAlias(user_id=user_a_id, raw_name="ACME CORP", source_id=source_a_id))
+        session.add(SourceAlias(user_id=user_b_id, raw_name="acme corp", source_id=source_b_id))
+        await session.commit()
+
+        session.add(SourceAlias(user_id=user_a_id, raw_name="acme corp", source_id=source_a_id))
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()
+
+        # Multiple NULL import_hash rows succeed
+        session.add_all(
+            [
+                Paycheque(
+                    user_id=user_a_id,
+                    source_id=source_a_id,
+                    paid_on="2026-11-01",
+                    amount_cents=10000,
+                    import_hash=None,
+                ),
+                Paycheque(
+                    user_id=user_a_id,
+                    source_id=source_a_id,
+                    paid_on="2026-11-02",
+                    amount_cents=10000,
+                    import_hash=None,
+                ),
+            ]
+        )
+        await session.commit()
+
+        # Duplicate non-NULL import_hash rejected by partial unique index
+        dup_hash = "a" * 64
+        session.add(
+            Paycheque(
+                user_id=user_a_id,
+                source_id=source_a_id,
+                paid_on="2026-11-03",
+                amount_cents=10000,
+                import_hash=dup_hash,
+            )
+        )
+        await session.commit()
+        session.add(
+            Paycheque(
+                user_id=user_a_id,
+                source_id=source_a_id,
+                paid_on="2026-11-04",
+                amount_cents=10000,
+                import_hash=dup_hash,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()
+
+        # CHECK constraints reject bad paid_on (PostgreSQL regex) and bad hex color
+        if _IS_PG_TEST:
+            session.add(
+                Paycheque(
+                    user_id=user_a_id,
+                    source_id=source_a_id,
+                    paid_on="not-a-date",
+                    amount_cents=10000,
+                )
+            )
+            with pytest.raises(IntegrityError):
+                await session.commit()
+            await session.rollback()
+
+        session.add(
+            AllocationRule(
+                user_id=user_a_id,
+                name="Bad Color",
+                category="savings",
+                weight_bps=500,
+                color="blue",
+                sort_order=1,
+                active=1,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_allocation_cap(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    if not _IS_PG_TEST:
+        pytest.skip("Concurrent FOR UPDATE row-lock serialization is PostgreSQL-specific")
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as anon:
+        reg = await anon.post(
+            "/api/auth/register",
+            json={"name": "Race User", "email": "race@example.com", "password": "password123"},
+        )
+        assert reg.status_code == 201
+        token = reg.json()["token"]
+
+    async with (
+        AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {token}"},
+        ) as c1,
+        AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {token}"},
+        ) as c2,
+    ):
+        r1, r2 = await asyncio.gather(
+            c1.post(
+                "/api/allocations",
+                json={
+                    "name": "Bucket One",
+                    "category": "savings",
+                    "weight_bps": 6000,
+                    "color": "#0d7480",
+                },
+            ),
+            c2.post(
+                "/api/allocations",
+                json={
+                    "name": "Bucket Two",
+                    "category": "investments",
+                    "weight_bps": 6000,
+                    "color": "#2563eb",
+                },
+            ),
+        )
+        assert sorted([r1.status_code, r2.status_code]) == [201, 400]
+        allocs = (await c1.get("/api/allocations")).json()
+        assert allocs["total_active_bps"] == 6000
+
+
+@pytest.mark.asyncio
+async def test_migrate_sqlite_to_postgres_and_sequence_sync(
+    tmp_path: Path,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    import sqlite3
+
+    sqlite_file = tmp_path / "source.db"
+    conn = sqlite3.connect(sqlite_file)
+    conn.executescript(
+        """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE sources (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            color TEXT NOT NULL,
+            archived INTEGER NOT NULL,
+            is_tax_withheld INTEGER NOT NULL,
+            tax_reserve_bps INTEGER NOT NULL,
+            pay_schedule TEXT NOT NULL
+        );
+        CREATE TABLE source_aliases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            raw_name TEXT NOT NULL,
+            source_id INTEGER NOT NULL
+        );
+        CREATE TABLE paycheques (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            source_id INTEGER NOT NULL,
+            paid_on TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            gross_cents INTEGER,
+            tax_cents INTEGER,
+            deductions_cents INTEGER,
+            hours REAL,
+            note TEXT NOT NULL,
+            import_hash TEXT
+        );
+        CREATE TABLE settings (
+            user_id INTEGER NOT NULL,
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            PRIMARY KEY (user_id, key)
+        );
+        CREATE TABLE allocation_rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            weight_bps INTEGER NOT NULL,
+            color TEXT NOT NULL,
+            sort_order INTEGER NOT NULL,
+            active INTEGER NOT NULL
+        );
+        CREATE TABLE import_pipeline_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            status TEXT NOT NULL,
+            parse_log_id INTEGER,
+            filename TEXT,
+            file_size_bytes INTEGER,
+            file_sha256 TEXT,
+            detected_mime TEXT,
+            ocr_runtime TEXT,
+            vision_model TEXT,
+            parser_used TEXT,
+            used_llm_fallback INTEGER NOT NULL,
+            duration_ms INTEGER NOT NULL,
+            row_count INTEGER NOT NULL,
+            warning_count INTEGER NOT NULL,
+            error_message TEXT,
+            steps_json TEXT NOT NULL,
+            response_json TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO users (id, email, name, password_hash, created_at) "
+        "VALUES (10, '  Migrated@Example.com ', 'Migrated User', 'scrypt$abc', "
+        "'2026-12-01T00:00:00')"
+    )
+    conn.execute(
+        "INSERT INTO sources VALUES (5, 10, 'Employer X', 'job', '#0d7480', 0, 1, 0, 'biweekly')"
+    )
+    conn.execute("INSERT INTO source_aliases VALUES (3, 10, 'EMPLOYER X INC', 5)")
+    conn.execute(
+        "INSERT INTO paycheques VALUES "
+        "(20, 10, 5, '2026-11-15', 150000, 200000, 35000, 15000, 80.0, 'Stub', 'hash123')"
+    )
+    conn.execute("INSERT INTO settings VALUES (10, 'goal_cents', '8000000')")
+    conn.execute(
+        "INSERT INTO allocation_rules VALUES (7, 10, 'Core', 'essentials', 5000, '#2563eb', 1, 1)"
+    )
+    # Out-of-order self-FK: row id=1 references parse_log_id=2
+    conn.execute(
+        "INSERT INTO import_pipeline_logs VALUES "
+        "(1, 10, '2026-12-01T00:01:00', 'import', 'ok', 2, NULL, NULL, NULL, NULL, NULL, NULL, "
+        "NULL, 0, 12, 1, 0, NULL, '[]', NULL)"
+    )
+    conn.execute(
+        "INSERT INTO import_pipeline_logs VALUES "
+        "(2, 10, '2026-12-01T00:00:30', 'parse', 'ok', NULL, 'stub.pdf', 1024, 'sha', "
+        "'application/pdf', 'docker', NULL, 'pdf_text', 0, 50, 1, 0, NULL, '[]', '{}')"
+    )
+    conn.commit()
+    conn.close()
+
+    snap = _read_sqlite_snapshot(sqlite_file)
+    assert snap["counts"]["paycheques"] == 1
+    assert snap["paycheques_agg"] == (150000, 200000, 35000, 15000, 1)
+    assert snap["parse_log_id_count"] == 1
+
+    with pytest.raises(ValueError):
+        await migrate_sqlite_to_postgres(sqlite_file, "sqlite+aiosqlite:///:memory:")
+
+    if not _IS_PG_TEST:
+        return
+
+    summary = await migrate_sqlite_to_postgres(
+        sqlite_file, TEST_DATABASE_URL, truncate_target=True
+    )
+    assert summary["counts"] == {
+        "users": 1,
+        "sources": 1,
+        "source_aliases": 1,
+        "paycheques": 1,
+        "settings": 1,
+        "allocation_rules": 1,
+        "import_pipeline_logs": 2,
+    }
+    assert summary["paycheques_agg"] == (150000, 200000, 35000, 15000, 1)
+    assert summary["allocation_weight_sum"] == 5000
+    assert summary["parse_log_id_count"] == 1
+
+    # Re-running without --truncate-target must refuse to overwrite
+    with pytest.raises(RuntimeError, match="not empty"):
+        await migrate_sqlite_to_postgres(sqlite_file, TEST_DATABASE_URL)
+
+    # Next registration must advance sequence past id=10 without 23505 collision
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as anon:
+        reg = await anon.post(
+            "/api/auth/register",
+            json={
+                "name": "Post Migration",
+                "email": "post@example.com",
+                "password": "password123",
+            },
+        )
+        assert reg.status_code == 201
+        assert reg.json()["user"]["id"] > 10
 
 
 if __name__ == "__main__":
