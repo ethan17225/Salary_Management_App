@@ -44,3 +44,4 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 
 - [Universal import extensions: `source_aliases`, `"deposit"` mode, multi-row PDFs & interactive sheet mapper](./decisions/2026-11-23-universal-import-aliases-and-sheet-mapper.md) (`2026-11-23`)
 - [Multi-user authentication & per-user tenant isolation](./decisions/2026-11-30-multi-user-auth-and-tenant-isolation.md) (`2026-11-30`)
+- [PostgreSQL + asyncpg + Alembic migration](./decisions/2026-12-01-postgresql-and-alembic-migration.md) (`2026-12-01`)

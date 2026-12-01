@@ -31,9 +31,9 @@
 | Layer | Technology |
 | :--- | :--- |
 | **Frontend** | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Chart.js 4, Zod |
-| **Backend** | Python 3.11+ (3.13 in Docker), FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), aiosqlite |
-| **Database** | SQLite (WAL mode + foreign keys) with integer-cent / basis-point precision |
-| **Containerization** | Docker & Docker Compose with persistent `payday-data` volume |
+| **Backend** | Python 3.11+ (3.13 in Docker), FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), `asyncpg`, Alembic |
+| **Database** | PostgreSQL 16 (production / Docker) with `BIGINT` cents, `lower()` unique indexes, and `FOR UPDATE` allocation locking (SQLite `:memory:` fallback for offline unit tests) |
+| **Containerization** | Docker & Docker Compose (`frontend`, `backend`, `migrate`, `postgres` with `payday-pgdata` volume) |
 
 ---
 
@@ -47,7 +47,7 @@ docker compose up -d --build
 
 - **Frontend**: `http://localhost:8080` (configurable via `PAYDAY_PORT`)
 - **Backend API**: `http://localhost:8001` (configurable via `BACKEND_PORT`)
-- **Persistence**: SQLite database is stored in the `payday-data` Docker volume (`/data/salary.db`).
+- **Persistence**: PostgreSQL 16 database is stored in the `payday-pgdata` Docker volume (bound on `127.0.0.1:${POSTGRES_PORT:-5433}`); legacy `payday-data` stays mounted read-only at `/data` during burn-in.
 
 ### Option 2: Local Development
 

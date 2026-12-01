@@ -7,7 +7,7 @@ target: PostgreSQL 16/17 + asyncpg + Alembic
 # PostgreSQL Migration Implementation Plan
 
 - **Date:** 2026-12-01
-- **Status:** `active`
+- **Status:** `active` *(Phases 0–5 completed on `2026-12-01`; PostgreSQL live in Docker Compose on host port `5433` -> `5432`. Phase 6 SQLite contraction pending post-burn-in sign-off.)*
 - **Target Stack:** PostgreSQL 16/17, `asyncpg`, SQLAlchemy 2.0 Async, Alembic
 - **Scope:** Replace SQLite (`aiosqlite`) with PostgreSQL for public multi-replica deployment while preserving all API contracts, business invariants, and existing `/data/salary.db` user data.
 

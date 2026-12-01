@@ -34,7 +34,7 @@ flowchart TD
     subgraph Backend ["Backend Service (FastAPI on Port 8000 / 8001)"]
         API["FastAPI Routers (Sources, Paycheques, Settings, Allocations)"]
         Domain["Pydantic v2 Validators, CSV Engine & SHA-256 Deduplication"]
-        SQLite[("SQLite Database (salary.db, WAL Mode & Foreign Keys)")]
+        Postgres[("PostgreSQL 16 Database (Alembic + asyncpg + Row Locking)")]
     end
 
     Client -->|Navigates / Interacts / Uploads CSV| UI
@@ -44,7 +44,7 @@ flowchart TD
     ServerActions -->|HTTP JSON| ProxyRoute
     ProxyRoute -->|HTTP / JSON / CSV| API
     API --> Domain
-    Domain --> SQLite
+    Domain --> Postgres
 ```
 
 ### Technology Highlights
@@ -56,10 +56,10 @@ flowchart TD
   - **Visualizations**: [Chart.js 4](https://www.chartjs.org/) (stacked bar + target line, cumulative + goal-pace line, source split doughnut) and interactive CSS sparklines.
   - **Validation**: [Zod](https://zod.dev/) schemas validating every Server Action payload.
 - **Backend**:
-  - **Framework**: Modular FastAPI architecture with SQLAlchemy 2.0 Async, Pydantic v2, and aiosqlite (`backend/src/`).
-  - **Database**: SQLite with Write-Ahead Logging (`PRAGMA journal_mode = WAL`), `PRAGMA busy_timeout = 5000`, strict foreign keys (`PRAGMA foreign_keys = ON`), and idempotent startup schema migrations (`ensure_schema_migrations`).
+  - **Framework**: Modular FastAPI architecture with SQLAlchemy 2.0 Async, Pydantic v2, `asyncpg`, and Alembic (`backend/src/`, `backend/alembic/`).
+  - **Database**: PostgreSQL 16 managed via Alembic migrations (`alembic upgrade head`), functional `lower(...)` unique indexes, `BIGINT` cents columns, partial unique indexes, and per-user `FOR UPDATE` locking on allocation mutations (with SQLite `:memory:` fallback for fast offline unit tests).
 - **Containerization**:
-  - **Docker Compose**: Multi-container `frontend` (Node 22 Alpine, port `8080->3000`) and `backend` (non-root Python 3.13-slim with healthcheck, port `8001->8000`) backed by persistent `payday-data` volume.
+  - **Docker Compose**: Multi-container `frontend` (Node 22 Alpine, port `8080->3000`), `backend` (non-root Python 3.13-slim with healthcheck, port `8001->8000`), one-shot `migrate` service, and `postgres` (`postgres:16-alpine`, host port `5433->5432`) backed by persistent `payday-pgdata` volume.
 
 ---
 
@@ -184,9 +184,9 @@ Salary_Management_App/
 │   ├── pyproject.toml                  # FastAPI / SQLAlchemy / Ruff / Pytest config
 │   └── src/
 │       ├── main.py                     # FastAPI app, lifespan, CORS, health check
-│       ├── config.py                   # AppConfig settings & SQLite URL
-│       ├── database.py                 # Async SQLite engine, WAL pragmas, migrations & seeding
-│       ├── exceptions.py               # Domain exception types & handlers
+│       ├── config.py                   # AppConfig settings, DATABASE_URL & pool config
+│       ├── database.py                 # Async engine factory, seeding & SQLite fallback
+│       ├── exceptions.py               # Domain exception types, SQLSTATE helpers & handlers
 │       ├── models.py                   # SQLAlchemy Base & shared Pydantic response models
 │       ├── allocations.py              # AllocationRule model, Largest Remainder & router
 │       ├── paycheques/                 # Paycheque domain, multi-tier parsers, extractors, telemetry & router

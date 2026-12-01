@@ -54,13 +54,13 @@ Switch levels with `/ponytail lite|full|ultra|off` (or "stop ponytail" / "normal
 | Layer | Stack | Where |
 |---|---|---|
 | Frontend | Next.js 15 App Router, React 19, TS strict, Tailwind v4, Chart.js 4, Zod | `frontend/src/` |
-| Backend | FastAPI, Pydantic v2, SQLAlchemy 2.0 async, aiosqlite | `backend/src/` |
-| DB | SQLite (WAL, FKs on, idempotent `ensure_schema_migrations`) | `backend/src/database.py` |
-| Infra | Docker Compose (frontend 8080, backend 8001, `payday-data` volume) | `docker-compose.yml` |
+| Backend | FastAPI, Pydantic v2, SQLAlchemy 2.0 async, `asyncpg` + `aiosqlite` (transition) | `backend/src/` |
+| DB | PostgreSQL 16 (Alembic migrations in `backend/alembic/`); SQLite fallback in `database.py` | `backend/src/database.py`, `backend/alembic/` |
+| Infra | Docker Compose (frontend 8080, backend 8001, postgres 5433→5432, `payday-pgdata` + ro `payday-data`) | `docker-compose.yml` |
 
 - **Frontend features:** `frontend/src/features/<allocations|overview|paycheques|sources|taxes>/{actions,components,schemas,services,types}`. Shared code lives in `components/{layout,ui}`, `lib/` (`allocation-engine.ts`, `tax-intelligence.ts`, `utils.ts`), `hooks/`, and `types/`. Design tokens are in `styles/globals.css`.
 - **Backend domains:** `backend/src/<sources|paycheques|settings>/{router,service,schemas,models,dependencies,exceptions,constants}.py` plus `allocations.py`. Tests are in `backend/test_app.py`.
-- **Data flow:** UI → Server Actions (Zod) → `/api/[...path]` proxy → FastAPI → SQLite.
+- **Data flow:** UI → Server Actions (Zod) → `/api/[...path]` proxy → FastAPI → PostgreSQL (or SQLite in offline tests).
 - **Docs:** `PROJECT_OVERVIEW.md` (features, business rules, API), `CONCEPTS.md` (shared domain vocabulary — entities, named processes, and status concepts relevant when orienting to the codebase), and `docs/` (`docs/README.md` index, `docs/specs/` feature specs, `docs/plans/` active plans, `docs/solutions/` solved problems, `docs/decisions/` decisions, `docs/archive/` completed plans & audits).
 
 ## 4. Invariants (do not break)
@@ -69,7 +69,7 @@ Switch levels with `/ponytail lite|full|ultra|off` (or "stop ponytail" / "normal
 - **Allocations** use the Largest Remainder Method and must conserve every cent. The total of active rules must be ≤ 10000 bps.
 - **CSV:** exports escape formula injection (`_safe_csv_cell`). Imports are atomic and deduplicated by the SHA-256 `import_hash` (`source_id:paid_on:amount_cents`).
 - **Sources with paycheques can't be deleted** (`ON DELETE RESTRICT`). Respect the existing DB `CHECK` constraints and don't duplicate them in app code.
-- **Schema changes** go through the idempotent startup migrations. Don't add a migration framework.
+- **Schema changes** on PostgreSQL go through Alembic revisions in `backend/alembic/versions/` (`alembic upgrade head`). During the Phase 6 burn-in window, keep SQLite `ensure_schema_migrations` / ORM models dual-dialect safe.
 - **UI:** keep the `?year=` param on navigation, use native `<dialog>`, honor `prefers-reduced-motion`, use `tabular-nums` for numbers, and write plain UX copy.
 
 ## 5. Skills (load when relevant)
