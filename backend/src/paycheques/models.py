@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Float, ForeignKey, Index, Integer, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, Float, ForeignKey, Index, Integer, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models import Base
@@ -7,7 +7,11 @@ from src.models import Base
 class Paycheque(Base):
     __tablename__ = "paycheques"
     __table_args__ = (
-        CheckConstraint("date(paid_on) = paid_on", name="paid_on"),
+        CheckConstraint("date(paid_on) = paid_on", name="paid_on").ddl_if(dialect="sqlite"),
+        CheckConstraint(
+            r"paid_on ~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$'",
+            name="paid_on_pg",
+        ).ddl_if(dialect="postgresql"),
         CheckConstraint("amount_cents > 0", name="amount_cents"),
         CheckConstraint("gross_cents IS NULL OR gross_cents >= amount_cents", name="gross_cents"),
         CheckConstraint("tax_cents IS NULL OR tax_cents >= 0", name="tax_cents"),
@@ -23,6 +27,7 @@ class Paycheque(Base):
             "import_hash",
             unique=True,
             sqlite_where=text("import_hash IS NOT NULL"),
+            postgresql_where=text("import_hash IS NOT NULL"),
         ),
     )
 
@@ -34,10 +39,10 @@ class Paycheque(Base):
         Integer, ForeignKey("sources.id", ondelete="RESTRICT"), nullable=False
     )
     paid_on: Mapped[str] = mapped_column(Text, nullable=False)
-    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
-    gross_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    deductions_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    gross_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    tax_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    deductions_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="", nullable=False)
     import_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -66,6 +71,7 @@ class ImportPipelineLog(Base):
             "idx_import_pipeline_logs_parse_log_id",
             "parse_log_id",
             sqlite_where=text("parse_log_id IS NOT NULL"),
+            postgresql_where=text("parse_log_id IS NOT NULL"),
         ),
     )
 
@@ -80,7 +86,7 @@ class ImportPipelineLog(Base):
         Integer, ForeignKey("import_pipeline_logs.id", ondelete="SET NULL"), nullable=True
     )
     filename: Mapped[str | None] = mapped_column(Text, nullable=True)
-    file_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    file_size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     file_sha256: Mapped[str | None] = mapped_column(Text, nullable=True)
     detected_mime: Mapped[str | None] = mapped_column(Text, nullable=True)
     ocr_runtime: Mapped[str | None] = mapped_column(Text, nullable=True)

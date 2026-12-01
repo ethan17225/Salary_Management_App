@@ -10,7 +10,6 @@ from sqlalchemy import (
     Index,
     Integer,
     Text,
-    UniqueConstraint,
     delete,
     func,
     select,
@@ -20,8 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.auth.dependencies import CurrentUserDep
+from src.auth.models import User
 from src.database import DBDep
-from src.exceptions import BadRequestError, ConflictError, NotFoundError
+from src.exceptions import BadRequestError, ConflictError, NotFoundError, is_unique_violation
 from src.models import Base, CreatedResponse, CustomModel, OkResponse
 from src.sources.constants import HEX_COLOR_PATTERN
 
@@ -185,6 +185,18 @@ def allocate_cents_largest_remainder(
 
 class AllocationRule(Base):
     __tablename__ = "allocation_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, default=1
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    weight_bps: Mapped[int] = mapped_column(Integer, nullable=False)
+    color: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    active: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
     __table_args__ = (
         CheckConstraint("length(trim(name)) BETWEEN 1 AND 50", name="name_len"),
         CheckConstraint(
@@ -195,22 +207,15 @@ class AllocationRule(Base):
         CheckConstraint(
             "color GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'",
             name="color",
-        ),
+        ).ddl_if(dialect="sqlite"),
+        CheckConstraint(
+            "color ~ '^#[0-9a-fA-F]{6}$'",
+            name="color_pg",
+        ).ddl_if(dialect="postgresql"),
         CheckConstraint("active IN (0, 1)", name="active"),
-        UniqueConstraint("user_id", "name", name="allocation_rules_user_id_name_key"),
+        Index("uq_allocation_rules_user_id_lower_name", user_id, func.lower(name), unique=True),
         Index("idx_allocation_rules_user_id", "user_id"),
     )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, default=1
-    )
-    name: Mapped[str] = mapped_column(Text(collation="NOCASE"), nullable=False)
-    category: Mapped[str] = mapped_column(Text, nullable=False)
-    weight_bps: Mapped[int] = mapped_column(Integer, nullable=False)
-    color: Mapped[str] = mapped_column(Text, nullable=False)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    active: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
 
 class AllocationRulePayload(CustomModel):
@@ -360,12 +365,19 @@ async def get_allocations(db: DBDep, current_user: CurrentUserDep) -> Allocation
     )
 
 
+async def _lock_user_allocations(db: AsyncSession, user_id: int) -> None:
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_allocation(
     payload: AllocationRulePayload, db: DBDep, current_user: CurrentUserDep
 ) -> CreatedResponse:
     weight_bps = payload.weight_bps or 0
     if payload.active == 1:
+        await _lock_user_allocations(db, current_user.id)
         current_active = await get_active_bps_sum(db, current_user.id)
         if current_active + weight_bps > 10000:
             raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
@@ -384,7 +396,9 @@ async def create_allocation(
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise ConflictError("An allocation bucket with that name already exists.") from exc
+        if is_unique_violation(exc):
+            raise ConflictError("An allocation bucket with that name already exists.") from exc
+        raise BadRequestError("Invalid allocation rule.") from exc
     await db.refresh(rule)
     return CreatedResponse(id=rule.id)
 
@@ -398,6 +412,7 @@ async def update_allocation(
 ) -> OkResponse:
     weight_bps = payload.weight_bps or 0
     if payload.active == 1:
+        await _lock_user_allocations(db, current_user.id)
         other_active = await get_active_bps_sum(db, current_user.id, exclude_id=rule.id)
         if other_active + weight_bps > 10000:
             raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
@@ -412,7 +427,9 @@ async def update_allocation(
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise ConflictError("An allocation bucket with that name already exists.") from exc
+        if is_unique_violation(exc):
+            raise ConflictError("An allocation bucket with that name already exists.") from exc
+        raise BadRequestError("Invalid allocation rule.") from exc
     return OkResponse()
 
 
@@ -430,6 +447,7 @@ async def delete_allocation(
 async def apply_preset(
     payload: AllocationPresetPayload, db: DBDep, current_user: CurrentUserDep
 ) -> PresetAppliedResponse:
+    await _lock_user_allocations(db, current_user.id)
     preset_rules = ALLOCATION_PRESETS[payload.preset]
     await db.execute(delete(AllocationRule).where(AllocationRule.user_id == current_user.id))
     for r in preset_rules:
