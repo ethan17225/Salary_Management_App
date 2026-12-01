@@ -1,9 +1,38 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-payday}
+      - POSTGRES_USER=${POSTGRES_USER:-payday}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-payday}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - payday-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-payday} -d ${POSTGRES_DB:-payday}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-payday}:${POSTGRES_PASSWORD:-payday}@postgres:5432/${POSTGRES_DB:-payday}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build: ./backend
     ports:
       - "${BACKEND_PORT:-8001}:8000"
     environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-payday}:${POSTGRES_PASSWORD:-payday}@postgres:5432/${POSTGRES_DB:-payday}
       - OCR_RUNTIME=${OCR_RUNTIME:-docker}
       - VISION_API_BASE_URL=${VISION_API_BASE_URL:-http://host.docker.internal:11434/v1}
       - VISION_MODEL_NAME=${VISION_MODEL_NAME:-qwen3-vl:4b-instruct}
@@ -15,7 +44,12 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - payday-data:/data   # SQLite database lives here; survives rebuilds and `down`
+      - payday-data:/data:ro   # Legacy SQLite volume kept read-only for burn-in rollback
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
       interval: 5s
@@ -39,3 +73,4 @@ services:
 
 volumes:
   payday-data:
+  payday-pgdata:

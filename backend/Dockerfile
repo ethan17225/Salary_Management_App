@@ -26,6 +26,9 @@ RUN --mount=type=bind,from=builder,source=/wheels,target=/wheels \
     && mkdir -p /data \
     && chown -R appuser:appuser /app /data
 RUN chmod 755 /opt/models
+COPY --chown=appuser:appuser alembic.ini ./
+COPY --chown=appuser:appuser alembic ./alembic
+COPY --chown=appuser:appuser scripts ./scripts
 COPY --chown=appuser:appuser src ./src
 ENV DB_PATH=/data/salary.db PYTHONUNBUFFERED=1
 USER appuser
