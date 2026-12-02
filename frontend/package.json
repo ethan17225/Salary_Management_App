@@ -8,6 +8,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.17",
+    "@astryxdesign/theme-neutral": "0.7.17",
+    "@fontsource/inter": "^5.3.0",
+    "@heroicons/react": "^2.2.0",
     "chart.js": "^4.4.8",
     "next": "^15.2.4",
     "react": "^19.0.0",
@@ -16,6 +20,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.17",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.13.10",
     "@types/react": "^19.0.10",

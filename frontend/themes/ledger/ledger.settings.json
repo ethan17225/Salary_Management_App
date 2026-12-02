@@ -1,0 +1,106 @@
+{
+  "name": "ledger",
+  "like": "neutral",
+  "mode": "both",
+  "settings": [
+    {
+      "thing": "corners",
+      "value": "medium",
+      "source": "dial"
+    },
+    {
+      "thing": "spacing",
+      "value": "medium",
+      "source": "dial"
+    },
+    {
+      "thing": "accent",
+      "value": "#0d7480",
+      "source": "dial"
+    },
+    {
+      "thing": "neutral",
+      "value": "#5d6e76",
+      "source": "dial"
+    },
+    {
+      "thing": "font",
+      "value": "inter",
+      "source": "dial"
+    },
+    {
+      "thing": "surfaces",
+      "value": "outlined",
+      "source": "dial"
+    },
+    {
+      "thing": "buttons",
+      "value": "solid",
+      "source": "dial"
+    },
+    {
+      "thing": "type",
+      "value": "standard",
+      "source": "dial"
+    },
+    {
+      "thing": "background-color",
+      "value": "#e3f1f2",
+      "source": "property",
+      "on": "side-nav-item",
+      "state": "selected",
+      "mode": "light"
+    },
+    {
+      "thing": "background-color",
+      "value": "#16383d",
+      "source": "property",
+      "on": "side-nav-item",
+      "state": "selected",
+      "mode": "dark"
+    },
+    {
+      "thing": "color",
+      "value": "var(--color-text-accent)",
+      "source": "property",
+      "on": "side-nav-item",
+      "state": "selected"
+    },
+    {
+      "thing": "background-color",
+      "value": "var(--color-background-muted)",
+      "source": "property",
+      "on": "button",
+      "when": "variant:primary",
+      "state": "disabled"
+    },
+    {
+      "thing": "color",
+      "value": "var(--color-text-disabled)",
+      "source": "property",
+      "on": "button",
+      "when": "variant:primary",
+      "state": "disabled"
+    },
+    {
+      "thing": "color",
+      "value": "#636e74",
+      "source": "property",
+      "on": "button",
+      "when": "variant:primary",
+      "state": "disabled",
+      "mode": "light"
+    },
+    {
+      "thing": "color",
+      "value": "#7b8589",
+      "source": "property",
+      "on": "button",
+      "when": "variant:primary",
+      "state": "disabled",
+      "mode": "dark"
+    }
+  ],
+  "palette": "87c039779762750b9a6f4ae8caf9bf7f7c07d4bb44c6d53c48861c9d666844fa",
+  "lifted": []
+}

@@ -1,18 +1,17 @@
 import type { Metadata, Viewport } from 'next';
-import { DM_Mono, Outfit } from 'next/font/google';
+import { DM_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
+import '@/styles/layers.css';
+import '@astryxdesign/core/reset.css';
+import '@astryxdesign/core/astryx.css';
+import '@/astryx-themes';
 import '@/styles/globals.css';
-
-const outfit = Outfit({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-sans',
-});
+import { Providers } from './providers';
 
 const dmMono = DM_Mono({
   subsets: ['latin'],
   weight: ['400', '500'],
-  variable: '--font-mono',
+  variable: '--font-mono-face',
 });
 
 export const metadata: Metadata = {
@@ -23,15 +22,19 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: '#f7f9fa' };
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#eff1f2',
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${outfit.variable} ${dmMono.variable}`}>
-      <body className="m-0 bg-bg text-ink font-sans text-base leading-normal antialiased">
-        {children}
+    <html lang="en" className={dmMono.variable}>
+      <body>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );
 }
-

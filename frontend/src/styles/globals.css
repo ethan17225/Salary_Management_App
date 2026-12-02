@@ -1,69 +1,49 @@
-@import "tailwindcss";
+@layer reset, theme, astryx-base, astryx-theme, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 :root {
-  /* palette cool-white-slate, type outfit + DM Mono (tasteskill deal, fintech) */
-  --bg: #f7f9fa;
-  --surface: #ecf0f2;
-  --card: #fff;
-  --ink: #1f3038;
-  --muted: #5d6e76;
-  --line: #dfe6ea;
-  --accent: #0d7480;
-  --accent-2: #0a5d67;
-  --accent-soft: #e2f0f1;
   --up: #0f7a4a;
-  --warn: #d97706;
+  --warn: #b45309;
   --down: #b42318;
-  --r: 10px;
-  --r-lg: 16px;
-  --shadow: 0 1px 2px rgb(31 48 56 / .05), 0 6px 20px rgb(31 48 56 / .04);
-  --font: var(--font-sans), system-ui, sans-serif;
-  --mono: var(--font-mono), ui-monospace, monospace;
-  color-scheme: light;
+  --accent-soft: #e3f1f2;
+  --avatar-fg: var(--color-on-dark, #ffffff);
+  --font: var(--font-family-body, "Inter"), system-ui, sans-serif;
+  --mono: var(--font-mono-face), ui-monospace, monospace;
+}
+
+[data-theme="dark"] {
+  --up: #4ade80;
+  --warn: #fbbf24;
+  --down: #f87171;
+  --accent-soft: #16383d;
+  --avatar-fg: var(--color-on-light, #0d1214);
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-card: var(--card);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-accent: var(--accent);
-  --color-accent-2: var(--accent-2);
+  --color-bg: var(--color-background-body, #eff1f2);
+  --color-surface: var(--color-background-muted, #eff1f2);
+  --color-card: var(--color-background-card, #ffffff);
+  --color-ink: var(--color-text-primary, #000000);
+  --color-muted: var(--color-text-secondary, #3c494f);
+  --color-line: var(--color-border, #00000014);
+  --color-accent: var(--color-accent, #0d7480);
+  --color-accent-2: var(--color-text-accent, #0a6772);
   --color-accent-soft: var(--accent-soft);
   --color-up: var(--up);
   --color-warn: var(--warn);
   --color-down: var(--down);
 
-  --color-background: var(--bg);
-  --color-foreground: var(--ink);
-  --color-primary: var(--accent);
-  --color-border: var(--line);
-  --color-destructive: var(--down);
-  --color-success: var(--up);
-
-  --radius-DEFAULT: var(--r);
-  --radius-lg: var(--r-lg);
-  --shadow-card: var(--shadow);
-  --font-sans: var(--font);
+  --font-sans: var(--font-family-body, "Inter"), system-ui, sans-serif;
   --font-mono: var(--mono);
 
-  --animate-enter: enter .55s cubic-bezier(.2, .7, .2, 1) both;
   --animate-pop: pop .18s cubic-bezier(.2, .7, .2, 1);
   --animate-indeterminate: indeterminate 1.4s cubic-bezier(.4, 0, .2, 1) infinite;
-
-  @keyframes enter {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-  }
 
   @keyframes pop {
     from {
       opacity: 0;
-      transform: translateY(10px) scale(.98);
+      transform: translateY(8px) scale(.98);
     }
   }
 
@@ -78,166 +58,25 @@
 }
 
 @utility num {
-  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-@layer base {
-  * {
-    box-sizing: border-box;
-  }
-
+@layer reset {
   [hidden] {
     display: none !important;
   }
 
   body {
     margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font: 400 16px/1.5 var(--font);
+    font-family: var(--font-family-body, "Inter"), system-ui, sans-serif;
+    background: var(--color-background-body, #eff1f2);
+    color: var(--color-text-primary, #000000);
     -webkit-font-smoothing: antialiased;
   }
+}
 
-  h1, h2, p, dl, dd {
-    margin: 0;
-  }
-
-  h1, h2, h3 {
-    text-wrap: balance;
-  }
-
-  p {
-    text-wrap: pretty;
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  ::selection {
-    background: var(--accent-soft);
-    color: var(--ink);
-  }
-
-  input, textarea {
-    caret-color: var(--accent);
-  }
-
-  /* Native form controls & number spin resets */
-  input:not([type="checkbox"]):not([type="radio"]),
-  select {
-    font: 400 16px var(--font);
-    min-height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    background: #fff;
-    color: var(--ink);
-    width: 100%;
-  }
-
-  select {
-    cursor: pointer;
-  }
-
-  input:not([type="checkbox"]):not([type="radio"]):focus,
-  select:focus {
-    outline: 2px solid var(--accent);
-    outline-offset: -1px;
-    border-color: transparent;
-  }
-
-  input[type="number"] {
-    appearance: textfield;
-  }
-
-  input[type="number"]::-webkit-outer-spin-button,
-  input[type="number"]::-webkit-inner-spin-button {
-    appearance: none;
-    margin: 0;
-  }
-
-  /* Native tables */
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 15px;
-  }
-
-  th, td {
-    padding: 12px 18px;
-    text-align: left;
-    border-bottom: 1px solid var(--line);
-  }
-
-  thead th {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-
-  tfoot th, tfoot td {
-    font-weight: 500;
-    border-bottom: 0;
-  }
-
-  @media (max-width: 720px) {
-    th, td {
-      padding: 12px;
-    }
-  }
-
-  /* Native progress bar vendor pseudo-elements */
-  progress {
-    appearance: none;
-    width: 100%;
-    height: 10px;
-    border: 0;
-    border-radius: 99px;
-    background: var(--surface);
-    overflow: hidden;
-    margin: 14px 0 8px;
-  }
-
-  progress::-webkit-progress-bar {
-    background: var(--surface);
-  }
-
-  progress::-webkit-progress-value {
-    background: var(--accent);
-    border-radius: 99px;
-    transition: width .6s;
-  }
-
-  progress::-moz-progress-bar {
-    background: var(--accent);
-    border-radius: 99px;
-  }
-
-  /* Native modal dialog & backdrop */
-  dialog {
-    margin: auto;
-    border: 0;
-    border-radius: 20px;
-    padding: 0;
-    width: min(520px, calc(100% - 24px));
-    max-height: calc(100dvh - 24px);
-    color: var(--ink);
-    box-shadow: 0 24px 70px rgb(31 48 56 / .25);
-  }
-
-  dialog::backdrop {
-    background: rgb(31 48 56 / .38);
-    backdrop-filter: blur(3px);
-  }
-
-  dialog[open] {
-    animation: var(--animate-pop);
-  }
-
+@layer utilities {
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation: none !important;
@@ -247,139 +86,89 @@
 }
 
 @layer components {
-  /* Core surface & control primitives */
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    padding: 22px;
-    box-shadow: var(--shadow);
-    min-width: 0;
+  .astryx-app-shell-sidenav {
+    border-inline-end: 1px solid var(--color-border);
   }
 
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 0 18px;
-    border-radius: var(--r);
-    border: 1px solid var(--line);
-    background: var(--card);
-    color: var(--ink);
-    font: 500 15px var(--font);
-    text-decoration: none;
-    cursor: pointer;
-    transition: background .15s, border-color .15s, transform .1s;
-  }
-
-  .btn:hover {
-    background: #f4f7f8;
-    border-color: #c9d4d9;
-  }
-
-  .btn:active {
-    transform: translateY(1px) scale(.98);
-  }
-
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  .btn.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-
-  .btn.primary:hover {
-    background: var(--accent-2);
-    border-color: var(--accent-2);
-  }
-
-  .btn.danger {
-    color: var(--down);
-  }
-
-  .btn.danger:hover {
-    background: #fdf1f0;
-    border-color: #f2c8c4;
-  }
-
-  .btn.same {
-    justify-self: start;
-    min-height: 36px;
+  /* Scoped ledger tables (never overrides Astryx Table internals) */
+  .payday-table {
+    width: 100%;
+    border-collapse: collapse;
     font-size: 14px;
-    padding: 0 12px;
-    background: var(--accent-soft);
-    border-color: transparent;
-    color: var(--accent-2);
   }
 
-  .btn.same:hover {
-    background: #d2e8ea;
-    border-color: transparent;
+  .payday-table th,
+  .payday-table td {
+    padding: 12px 18px;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border);
   }
 
-  .link {
+  .payday-table thead th {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  .payday-table tfoot th,
+  .payday-table tfoot td {
+    font-weight: 600;
+    border-bottom: 0;
+  }
+
+  @media (max-width: 720px) {
+    .payday-table th,
+    .payday-table td {
+      padding: 10px 12px;
+    }
+  }
+
+  /* Always-visible subtle scrollbar when a container overflows (including macOS overlay mode) */
+  .payday-scroll::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+
+  .payday-scroll::-webkit-scrollbar-track {
+    background: var(--color-background-muted);
+    border-radius: 99px;
+  }
+
+  .payday-scroll::-webkit-scrollbar-thumb {
+    background: var(--color-border-emphasized);
+    border-radius: 99px;
+  }
+
+  .payday-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--color-text-secondary);
+  }
+
+  .payday-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    .payday-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-border-emphasized) transparent;
+    }
+  }
+
+  .payday-link {
     all: unset;
     cursor: pointer;
     font-weight: 500;
+    color: var(--color-text-primary);
     background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
     transition: background-size .2s;
   }
 
-  .link:hover,
-  .link:focus-visible {
+  .payday-link:hover,
+  .payday-link:focus-visible {
     background-size: 100% 1px;
   }
 
-  .pill-reserve {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-family: var(--mono);
-    background: #fef3c7;
-    color: #92400e;
-    border: 1px solid #fcd34d;
-  }
-
-  /* Hero radial wash & dynamic source color-mix */
-  .hero {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: stretch;
-    gap: 24px;
-    padding: 28px 30px;
-    background: radial-gradient(620px 260px at 86% 115%, rgb(13 116 128 / .5), transparent), var(--ink);
-    color: #fff;
-    border-radius: 20px;
-    position: relative;
-  }
-
-  .src-hero {
-    background: radial-gradient(640px 270px at 86% 115%, color-mix(in srgb, var(--c) 62%, transparent), transparent), var(--ink);
-  }
-
-  @media (max-width: 720px) {
-    .hero {
-      grid-template-columns: 1fr;
-      padding: 24px 22px;
-    }
-  }
-
-  /* Dynamic --c color-mix hover & checked states */
-  .src.clickable:hover {
-    border-color: color-mix(in srgb, var(--c) 45%, var(--line));
-    box-shadow: 0 4px 12px rgb(31 48 56 / .07), 0 12px 28px rgb(31 48 56 / .06);
-  }
-
+  /* Quick-select radio chips with dynamic user source color */
   .chip {
     position: relative;
     display: inline-flex;
@@ -398,19 +187,20 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
-    padding: 0 16px;
-    border: 1px solid var(--line);
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--color-border);
     border-radius: 99px;
-    font: 500 15px var(--font);
-    background: #fff;
-    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+    background: var(--color-background-surface);
+    color: var(--color-text-primary);
     cursor: pointer;
     transition: background .15s, border-color .15s, box-shadow .15s, transform .1s;
   }
 
   .chip span:hover {
-    border-color: #c4cfd5;
+    border-color: var(--color-border-emphasized);
   }
 
   .chip span:active {
@@ -419,12 +209,12 @@
 
   .chip input:checked + span {
     border-color: var(--c);
-    background: color-mix(in srgb, var(--c) 9%, #fff);
+    background: color-mix(in srgb, var(--c) 11%, var(--color-background-surface));
     box-shadow: inset 0 0 0 1px var(--c);
   }
 
   .chip input:focus-visible + span {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 
@@ -437,11 +227,12 @@
     translate: -50% 4px;
     padding: 4px 8px;
     border-radius: 6px;
-    background: var(--ink);
-    color: #fff;
-    font: 500 12px/1.2 var(--mono);
+    background: var(--color-background-inverted);
+    color: var(--color-on-dark);
+    font: 500 12px/1.2 var(--font);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    box-shadow: 0 6px 16px rgb(31 48 56 / .2);
+    box-shadow: 0 6px 16px rgb(0 0 0 / .18);
     opacity: 0;
     pointer-events: none;
     transition: opacity .12s, translate .12s;
