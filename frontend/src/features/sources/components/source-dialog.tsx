@@ -1,7 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { SOURCE_COLORS } from '@/lib/utils';
 import { deleteSourceAction } from '../actions/delete-source';
@@ -19,10 +29,28 @@ interface SourceFormState {
   pay_schedule: PaySchedule;
 }
 
+const KIND_OPTIONS = [
+  { value: 'job', label: 'Job' },
+  { value: 'government', label: 'Government' },
+  { value: 'other', label: 'Other' },
+];
+
+const SCHEDULE_OPTIONS = [
+  { value: 'auto', label: 'Auto-detect from paycheques' },
+  { value: 'weekly', label: 'Weekly (every 7 days)' },
+  { value: 'biweekly', label: 'Bi-weekly (every 14 days)' },
+  { value: 'semimonthly', label: 'Semi-monthly (1st & 15th / 15th & month-end)' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'irregular', label: 'Irregular / Ad-hoc' },
+];
+
+const TAX_TREATMENT_OPTIONS = [
+  { value: 'withheld', label: 'Taxes withheld at source (T4 / W-2 / Government)' },
+  { value: 'untaxed', label: 'Untaxed / Self-employed / Contractor (T4A / 1099)' },
+];
+
 export function SourceDialog({ sources }: { sources: Source[] }) {
-  const { sourceRequest, toast } = useDialogs();
-  const dlgRef = useRef<HTMLDialogElement | null>(null);
-  const srcNameRef = useRef<HTMLInputElement | null>(null);
+  const { sourceRequest, closeSourceDialog, toast } = useDialogs();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -66,10 +94,6 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
       tax_reserve_percent: isWithheld ? '0' : reservePct,
       pay_schedule: s?.pay_schedule ?? 'auto',
     });
-    if (!dlgRef.current?.open) {
-      dlgRef.current?.showModal();
-    }
-    requestAnimationFrame(() => srcNameRef.current?.focus());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceRequest]);
 
@@ -83,10 +107,11 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
         setSrcErr(res.error);
         return;
       }
-      dlgRef.current?.close();
+      const onCreated = sourceRequest?.onCreated;
+      closeSourceDialog();
       toast(srcForm.id ? 'Source saved' : `Added ${srcForm.name}`);
-      if (res.data?.id && sourceRequest?.onCreated) {
-        sourceRequest.onCreated(res.data.id);
+      if (res.data?.id && onCreated) {
+        onCreated(res.data.id);
       }
     } finally {
       setPending(null);
@@ -108,7 +133,7 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
         setConfirmDelete(false);
         return;
       }
-      dlgRef.current?.close();
+      closeSourceDialog();
       toast('Source deleted');
       if (pathname === `/sources/${deletedId}`) {
         router.push('/sources');
@@ -119,76 +144,88 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
   }
 
   return (
-    <dialog
-      ref={dlgRef}
-      aria-labelledby="srcTitle"
-      onClose={() => setConfirmDelete(false)}
+    <Dialog
+      isOpen={Boolean(sourceRequest)}
+      onOpenChange={(open) => {
+        if (!open && pending === null) {
+          setConfirmDelete(false);
+          closeSourceDialog();
+        }
+      }}
+      width={520}
+      maxHeight="88dvh"
+      purpose="form"
+      padding={5}
     >
-      <form className="grid gap-[18px] p-[26px]" onSubmit={submitSrc}>
-        <h2 id="srcTitle" className="text-[22px] font-medium tracking-[-0.02em]">
-          {srcForm.id ? `Edit ${srcForm.name || 'source'}` : 'Add a source'}
-        </h2>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Name
-          <input
-            ref={srcNameRef}
-            name="name"
-            maxLength={60}
-            required
+      <form onSubmit={submitSrc} className="flex flex-col flex-1 min-h-0 gap-4">
+        <DialogHeader
+          title={srcForm.id ? `Edit ${srcForm.name || 'source'}` : 'Add income source'}
+          onOpenChange={(open) => {
+            if (!open && pending === null) {
+              setConfirmDelete(false);
+              closeSourceDialog();
+            }
+          }}
+        />
+
+        <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 py-0.5">
+          <VStack gap={4}>
+
+          <TextInput
+            label="Name"
+            htmlName="name"
             autoComplete="off"
             placeholder="Employer or payer…"
             value={srcForm.name}
-            onChange={(e) => setSrcForm((f) => ({ ...f, name: e.target.value }))}
+            onChange={(val) => setSrcForm((f) => ({ ...f, name: val.slice(0, 60) }))}
+            isRequired
+            hasAutoFocus
           />
-        </label>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="grid gap-1.5 text-sm font-medium">
-            Kind
-            <select
-              name="kind"
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <Selector
+              label="Kind"
+              htmlName="kind"
+              options={KIND_OPTIONS}
               value={srcForm.kind}
-              onChange={(e) => setSrcForm((f) => ({ ...f, kind: e.target.value as SourceKind }))}
-            >
-              <option value="job">Job</option>
-              <option value="government">Government</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Colour
-            <input
-              name="color"
-              type="color"
-              className="p-1 cursor-pointer"
-              value={srcForm.color}
-              onChange={(e) => setSrcForm((f) => ({ ...f, color: e.target.value }))}
+              onChange={(val) => {
+                if (val) setSrcForm((f) => ({ ...f, kind: val as SourceKind }));
+              }}
             />
-          </label>
-        </div>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Pay Schedule
-          <select
-            name="pay_schedule"
+            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)]">
+              <span>Colour</span>
+              <span className="flex items-center gap-2.5 h-[40px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)]">
+                <input
+                  name="color"
+                  type="color"
+                  value={srcForm.color}
+                  onChange={(e) => setSrcForm((f) => ({ ...f, color: e.target.value }))}
+                  className="size-6 border-0 bg-transparent p-0 cursor-pointer"
+                />
+                <span className="num text-[13px] text-[var(--color-text-secondary)] uppercase">
+                  {srcForm.color}
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <Selector
+            label="Pay schedule"
+            htmlName="pay_schedule"
+            options={SCHEDULE_OPTIONS}
             value={srcForm.pay_schedule}
-            onChange={(e) =>
-              setSrcForm((f) => ({ ...f, pay_schedule: e.target.value as PaySchedule }))
-            }
-          >
-            <option value="auto">Auto-detect from paycheques</option>
-            <option value="weekly">Weekly (every 7 days)</option>
-            <option value="biweekly">Bi-weekly (every 14 days)</option>
-            <option value="semimonthly">Semi-monthly (1st &amp; 15th / 15th &amp; month-end)</option>
-            <option value="monthly">Monthly</option>
-            <option value="irregular">Irregular / Ad-hoc</option>
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Tax Treatment
-          <select
-            name="tax_treatment"
+            onChange={(val) => {
+              if (val) setSrcForm((f) => ({ ...f, pay_schedule: val as PaySchedule }));
+            }}
+          />
+
+          <Selector
+            label="Tax treatment"
+            htmlName="tax_treatment"
+            options={TAX_TREATMENT_OPTIONS}
             value={srcForm.is_tax_withheld ? 'withheld' : 'untaxed'}
-            onChange={(e) => {
-              const withheld = e.target.value === 'withheld';
+            onChange={(val) => {
+              const withheld = val === 'withheld';
               setSrcForm((f) => ({
                 ...f,
                 is_tax_withheld: withheld,
@@ -198,97 +235,96 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
                     : f.tax_reserve_percent,
               }));
             }}
-          >
-            <option value="withheld">Taxes withheld at source (T4 / W-2 / Government)</option>
-            <option value="untaxed">Untaxed / Self-Employed / Contractor (T4A / 1099)</option>
-          </select>
-        </label>
-        {!srcForm.is_tax_withheld ? (
-          <div className="mt-2 p-3.5 rounded-2xl bg-bg border border-line grid gap-3">
-            <label className="grid gap-1.5 text-sm font-medium">
-              Recommended Tax Reserve (%)
-              <input
-                name="tax_reserve_percent"
-                type="number"
-                step="0.5"
-                min="0"
-                max="60"
-                autoComplete="off"
-                className="num"
-                value={srcForm.tax_reserve_percent}
-                onChange={(e) =>
-                  setSrcForm((f) => ({ ...f, tax_reserve_percent: e.target.value }))
-                }
-              />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {[15, 20, 25, 30].map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  className="btn same"
-                  onClick={() =>
-                    setSrcForm((f) => ({ ...f, tax_reserve_percent: String(pct) }))
-                  }
-                >
-                  {pct}%
-                </button>
-              ))}
-            </div>
-            <p className="block text-xs text-muted font-mono mt-0.5">
-              Payday will automatically calculate your recommended tax set-aside and True Spendable
-              Net on deposits from this source.
-            </p>
-          </div>
-        ) : null}
-        <label className="flex items-center gap-2.5 text-[15px] min-h-[44px] cursor-pointer">
-          <input
-            name="archived"
-            type="checkbox"
-            className="size-5 min-h-5 accent-accent"
-            checked={srcForm.archived}
-            onChange={(e) => setSrcForm((f) => ({ ...f, archived: e.target.checked }))}
           />
-          Archived (finished job, hidden from quick add)
-        </label>
-        {srcErr ? (
-          <p className="text-down text-sm" role="alert">
-            {srcErr}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {srcForm.id ? (
-            <button
-              type="button"
-              disabled={pending !== null}
-              className="btn danger flex-1 sm:flex-initial"
-              onClick={() => void deleteSrc()}
+
+          {!srcForm.is_tax_withheld ? (
+            <VStack
+              gap={3}
+              padding={3}
+              className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
             >
-              {pending === 'delete'
-                ? 'Deleting…'
-                : confirmDelete
-                  ? 'Confirm delete?'
-                  : 'Delete source'}
-            </button>
+              <TextInput
+                label="Recommended tax reserve (%)"
+                htmlName="tax_reserve_percent"
+                inputMode="decimal"
+                autoComplete="off"
+                value={srcForm.tax_reserve_percent}
+                onChange={(val) => setSrcForm((f) => ({ ...f, tax_reserve_percent: val }))}
+              />
+              <HStack gap={1.5} wrap="wrap">
+                {[15, 20, 25, 30].map((pct) => (
+                  <Button
+                    key={pct}
+                    type="button"
+                    size="sm"
+                    variant={srcForm.tax_reserve_percent === String(pct) ? 'primary' : 'secondary'}
+                    label={`${pct}%`}
+                    onClick={() =>
+                      setSrcForm((f) => ({ ...f, tax_reserve_percent: String(pct) }))
+                    }
+                  />
+                ))}
+              </HStack>
+              <Text as="p" type="supporting" color="secondary">
+                Payday automatically calculates recommended tax set-aside and True Spendable Net on
+                deposits from this source.
+              </Text>
+            </VStack>
           ) : null}
-          <span className="hidden sm:block sm:flex-1" />
-          <button
-            type="button"
-            disabled={pending !== null}
-            className="btn flex-1 sm:flex-initial"
-            onClick={() => dlgRef.current?.close()}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={pending !== null}
-            className="btn primary flex-1 sm:flex-initial"
-          >
-            {pending === 'save' ? 'Saving…' : 'Save source'}
-          </button>
+
+          <CheckboxInput
+            label="Archived (finished job, hidden from quick add)"
+            htmlName="archived"
+            value={srcForm.archived}
+            onChange={(checked) => setSrcForm((f) => ({ ...f, archived: checked }))}
+          />
+
+          {srcErr ? <Banner status="error" title={srcErr} /> : null}
+          </VStack>
         </div>
+
+        <Divider />
+
+        <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+          {srcForm.id ? (
+            <Button
+              type="button"
+              variant="destructive"
+              label={
+                pending === 'delete'
+                  ? 'Deleting…'
+                  : confirmDelete
+                    ? 'Confirm delete?'
+                    : 'Delete source'
+              }
+              isLoading={pending === 'delete'}
+              isDisabled={pending !== null && pending !== 'delete'}
+              onClick={() => void deleteSrc()}
+            />
+          ) : (
+            <span />
+          )}
+          <HStack gap={2} wrap="wrap">
+            <Button
+              type="button"
+              variant="secondary"
+              label="Cancel"
+              isDisabled={pending !== null}
+              onClick={() => {
+                setConfirmDelete(false);
+                closeSourceDialog();
+              }}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              label={pending === 'save' ? 'Saving…' : 'Save source'}
+              isLoading={pending === 'save'}
+              isDisabled={pending !== null && pending !== 'save'}
+            />
+          </HStack>
+        </HStack>
       </form>
-    </dialog>
+    </Dialog>
   );
 }

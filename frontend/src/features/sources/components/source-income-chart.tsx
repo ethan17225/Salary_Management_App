@@ -2,6 +2,7 @@
 
 import { Chart } from 'chart.js';
 import { useEffect, useRef } from 'react';
+import { useThemeMode } from '@/app/providers';
 import {
   configureChartDefaults,
   getChartMonths,
@@ -25,6 +26,7 @@ export function SourceIncomeChart({
   srcTimeline,
 }: SourceIncomeChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { mode } = useThemeMode();
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -69,12 +71,11 @@ export function SourceIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [source, srcPs, srcIsAll, srcYear, srcTimeline]);
+  }, [source, srcPs, srcIsAll, srcYear, srcTimeline, mode]);
 
   return (
-    <div className="relative h-[330px]">
+    <div className="relative h-[320px]">
       <canvas ref={canvasRef} role="img" aria-label={`Monthly income chart for ${source.name}`} />
     </div>
   );
 }
-

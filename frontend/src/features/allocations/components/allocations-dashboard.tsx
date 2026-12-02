@@ -3,12 +3,27 @@
 import {
   useEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
 } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { PlusIcon } from '@heroicons/react/24/outline';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
+import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
+import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { YearDropdown } from '@/components/ui/year-dropdown';
 import {
@@ -32,6 +47,13 @@ const CATEGORY_LABELS: Record<AllocationCategory, string> = {
   lifestyle: 'Lifestyle',
 };
 
+const CATEGORY_OPTIONS = [
+  { value: 'essentials', label: 'Essentials' },
+  { value: 'investments', label: 'Investments' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'lifestyle', label: 'Lifestyle' },
+];
+
 const PRESET_CARDS = [
   {
     id: '50-30-20',
@@ -50,6 +72,12 @@ const PRESET_CARDS = [
   },
 ] as const;
 
+const PRESET_OPTIONS = PRESET_CARDS.map((p) => ({
+  value: p.id,
+  label: p.title,
+  description: p.desc,
+}));
+
 interface AllocationsDashboardProps {
   rules: AllocationRule[];
   paycheques: Paycheque[];
@@ -66,8 +94,6 @@ export function AllocationsDashboard({
   today,
 }: AllocationsDashboardProps) {
   const { toast } = useDialogs();
-  const dlgRef = useRef<HTMLDialogElement | null>(null);
-  const nameRef = useRef<HTMLInputElement | null>(null);
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year') ?? initialYear;
 
@@ -86,6 +112,7 @@ export function AllocationsDashboard({
     [inY, rules, sourcesById]
   );
 
+  const [isRuleModalOpen, setIsRuleModalOpen] = useState(false);
   const [formState, setFormState] = useState<{
     id?: number;
     name: string;
@@ -105,7 +132,6 @@ export function AllocationsDashboard({
   const [formErr, setFormErr] = useState('');
   const [pending, setPending] = useState<'save' | 'preset' | number | null>(null);
 
-  // Simulator state
   const latestAmount = (inY[0] ?? paycheques[0])?.amount_cents
     ? ((inY[0] ?? paycheques[0]).amount_cents / 100).toFixed(2)
     : '1500.00';
@@ -170,10 +196,7 @@ export function AllocationsDashboard({
         active: availBps > 0,
       });
     }
-    if (!dlgRef.current?.open) {
-      dlgRef.current?.showModal();
-    }
-    requestAnimationFrame(() => nameRef.current?.focus());
+    setIsRuleModalOpen(true);
   }
 
   async function handleSaveRule(e: FormEvent) {
@@ -189,7 +212,7 @@ export function AllocationsDashboard({
         setFormErr(res.error);
         return;
       }
-      dlgRef.current?.close();
+      setIsRuleModalOpen(false);
       toast(formState.id ? 'Bucket updated' : `Added ${formState.name}`);
     } finally {
       setPending(null);
@@ -280,82 +303,80 @@ export function AllocationsDashboard({
 
   return (
     <section>
-      <div className="hero animate-enter">
-        <div>
-          <h1 className="text-[15px] font-medium text-[#b9c8ce]">
-            {activeYear === 'all'
-              ? 'Allocated across all years'
-              : `Allocated in ${activeYear}`}
-          </h1>
-          <p className="num text-[clamp(2.75rem,7vw,5.25rem)] leading-[1.05] tracking-[-0.04em] mt-1.5 mb-2.5">
-            {fmt(report.totalAllocatedCents)}
-          </p>
-          <p className="text-[#b9c8ce] text-[15px]">
-            <b className="font-medium text-[#6fe0b0]">
-              {(report.totalActiveBps / 100).toFixed(1)}% configured
-            </b>{' '}
-            · {fmt(report.totalUnallocatedCents)} unallocated cash buffer across{' '}
-            {plural(report.paychequeCount, 'paycheque')}
-            {report.totalTaxReserveCents > 0
-              ? ` (after ${fmt(report.totalTaxReserveCents)} tax reserve)`
-              : ''}
-          </p>
-        </div>
-        <div className="flex flex-row md:flex-col justify-between items-center md:items-end gap-4 w-full md:w-auto flex-wrap">
-          <YearDropdown activeYear={activeYear} options={yearOptions} />
-        </div>
-      </div>
+      <PageHeader
+        title="Allocations"
+        subtitle="Pay yourself first — split each deposit down to the exact cent"
+        actions={
+          <>
+            <YearDropdown activeYear={activeYear} options={yearOptions} />
+            <Button
+              type="button"
+              variant="primary"
+              icon={<PlusIcon className="size-4" aria-hidden="true" />}
+              label="Add bucket"
+              isDisabled={pending !== null}
+              onClick={() => openRuleModal()}
+            />
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
-        <article className="card md:col-span-12">
+      <Card padding={6}>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="min-w-0">
+            <Text as="p" type="supporting" weight="medium" color="secondary">
+              {activeYear === 'all'
+                ? 'Allocated across all years'
+                : `Allocated in ${activeYear}`}
+            </Text>
+            <p className="num text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.03em] mt-1 mb-2">
+              {fmt(report.totalAllocatedCents)}
+            </p>
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Badge
+                variant="success"
+                label={`${(report.totalActiveBps / 100).toFixed(1)}% configured`}
+              />
+              <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+                {fmt(report.totalUnallocatedCents)} unallocated cash buffer across{' '}
+                {plural(report.paychequeCount, 'paycheque')}
+                {report.totalTaxReserveCents > 0
+                  ? ` (after ${fmt(report.totalTaxReserveCents)} tax reserve)`
+                  : ''}
+              </Text>
+            </HStack>
+          </div>
+        </div>
+      </Card>
+
+      <div className="mt-4">
+        <Card padding={5}>
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
             <div>
-              <h2 className="text-base font-medium tracking-[-0.01em]">Pay yourself first</h2>
-              <p className="text-sm text-muted">
-                Each paycheque is split into these buckets, down to the cent.
-              </p>
+              <Heading level={3} weight="semibold">
+                Pay yourself first
+              </Heading>
+              <Text as="p" type="supporting" color="secondary">
+                Each paycheque is split across these buckets using the Largest Remainder Method.
+              </Text>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <select
-                name="preset"
-                aria-label="Replace buckets with a preset"
-                disabled={pending !== null}
-                value=""
-                onChange={(e) => {
-                  if (e.target.value) void handleApplyPreset(e.target.value);
+            <div className="min-w-[230px]">
+              <Selector
+                label="Replace buckets with a preset"
+                isLabelHidden
+                placeholder={pending === 'preset' ? 'Applying…' : 'Replace with a preset…'}
+                options={PRESET_OPTIONS}
+                value={undefined}
+                isDisabled={pending !== null}
+                onChange={(val) => {
+                  if (val) void handleApplyPreset(val);
                 }}
-                className="w-auto"
-              >
-                <option value="" disabled>
-                  {pending === 'preset' ? 'Applying…' : 'Replace with a preset…'}
-                </option>
-                {PRESET_CARDS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={pending !== null}
-                onClick={() => openRuleModal()}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M8 3v10M3 8h10"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                Add bucket
-              </button>
+              />
             </div>
           </div>
 
           <div
-            className="w-full h-3 rounded-full bg-surface overflow-hidden flex gap-0.5 my-3.5"
+            className="w-full h-3 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex gap-0.5 my-3.5"
             role="img"
             aria-label="Allocation proportion bar"
           >
@@ -372,7 +393,7 @@ export function AllocationsDashboard({
             ))}
             {report.unallocatedBps > 0 ? (
               <span
-                className="h-full transition-[width] duration-200 ease-out bg-line"
+                className="h-full transition-[width] duration-200 ease-out bg-[var(--color-border-emphasized)]"
                 style={{
                   width: `${report.unallocatedBps / 100}%`,
                 }}
@@ -383,20 +404,20 @@ export function AllocationsDashboard({
 
           {rules.length === 0 ? (
             <div>
-              <p className="text-muted mb-2">
+              <Text as="p" type="supporting" color="secondary" className="mb-3">
                 No allocation buckets yet. Start with a proven template in one click:
-              </p>
+              </Text>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-3">
                 {PRESET_CARDS.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     disabled={pending !== null}
-                    className="p-[18px] rounded-xl bg-bg border border-line flex flex-col gap-2.5 text-left cursor-pointer hover:border-[#c9d4d9] transition-colors"
+                    className="p-4 rounded-[var(--radius-container,12px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] flex flex-col gap-2 text-left cursor-pointer hover:border-[var(--color-border-emphasized)] transition-colors"
                     onClick={() => void handleApplyPreset(p.id)}
                   >
-                    <b className="text-base font-medium">{p.title}</b>
-                    <span className="text-sm text-muted">{p.desc}</span>
+                    <strong className="text-[15px] font-semibold">{p.title}</strong>
+                    <span className="text-[13px] text-[var(--color-text-secondary)]">{p.desc}</span>
                   </button>
                 ))}
               </div>
@@ -411,173 +432,148 @@ export function AllocationsDashboard({
                   <div
                     key={rule.id}
                     className={cn(
-                      'p-[18px] rounded-xl bg-bg border border-line flex flex-col gap-2.5',
-                      !isActive && 'opacity-55'
+                      'p-4 rounded-[var(--radius-container,12px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] flex flex-col gap-2.5',
+                      !isActive && 'opacity-60'
                     )}
                   >
-                    <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span
                         className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
                         style={{ '--c': rule.color } as CSSProperties}
                       />
-                      <b className="mr-auto text-base font-medium">{rule.name}</b>
-                      <span className="text-xs font-medium py-[3px] px-[9px] rounded-full bg-surface text-muted">
-                        {CATEGORY_LABELS[rule.category]}
-                      </span>
+                      <strong className="mr-auto text-[15px] font-semibold">{rule.name}</strong>
+                      <Badge label={CATEGORY_LABELS[rule.category]} />
                     </div>
                     <div>
-                      <p className="my-1">
-                        <span className="num text-2xl leading-[1.25] tracking-[-0.03em]">
-                          {isActive ? fmt(summary?.total_allocated_cents ?? 0) : 'Paused'}
-                        </span>
+                      <p className="num text-[22px] font-semibold leading-[1.25] tracking-[-0.02em] my-1">
+                        {isActive ? fmt(summary?.total_allocated_cents ?? 0) : 'Paused'}
                       </p>
-                      <p className="text-[13px] text-muted">
+                      <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
                         Target {(rule.weight_bps / 100).toFixed(2).replace(/\.00$/, '')}% ·{' '}
                         {isActive
                           ? `${fmt(summary?.average_per_cheque_cents ?? 0)} / cheque`
                           : 'Excluded from splits'}
-                      </p>
+                      </Text>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2.5 mt-auto pt-2">
-                      <button
+                    <HStack gap={1.5} wrap="wrap" className="mt-auto pt-2">
+                      <Button
                         type="button"
-                        disabled={pending !== null}
-                        className="btn min-h-[40px] px-3 text-[13px]"
+                        size="sm"
+                        variant="secondary"
+                        label="Edit"
+                        isDisabled={pending !== null}
                         onClick={() => openRuleModal(rule)}
-                      >
-                        Edit
-                      </button>
-                      <button
+                      />
+                      <Button
                         type="button"
-                        disabled={pending !== null}
-                        className="btn min-h-[40px] px-3 text-[13px]"
+                        size="sm"
+                        variant="secondary"
+                        label={busy ? 'Saving…' : isActive ? 'Pause' : 'Activate'}
+                        isLoading={busy}
+                        isDisabled={pending !== null}
                         onClick={() => void handleToggleActive(rule)}
-                      >
-                        {busy ? 'Saving…' : isActive ? 'Pause' : 'Activate'}
-                      </button>
-                      <button
+                      />
+                      <Button
                         type="button"
-                        disabled={pending !== null}
-                        className="btn danger min-h-[40px] px-3 text-[13px]"
+                        size="sm"
+                        variant="ghost"
+                        label="Delete"
+                        isDisabled={pending !== null}
                         onClick={() => void handleDeleteRule(rule)}
-                      >
-                        Delete
-                      </button>
-                    </div>
+                      />
+                    </HStack>
                   </div>
                 );
               })}
             </div>
           )}
-        </article>
+        </Card>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
-        <article className="card md:col-span-12">
-          <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
+      <div className="mt-4">
+        <Card padding={5}>
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
             <div>
-              <h2 className="text-base font-medium tracking-[-0.01em]">Try a split</h2>
-              <p className="text-sm text-muted">
+              <Heading level={3} weight="semibold">
+                Try a split
+              </Heading>
+              <Text as="p" type="supporting" color="secondary">
                 Preview how a paycheque or hourly shift splits across your active buckets.
-              </p>
+              </Text>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={cn(
-                  'btn min-h-[40px] px-3.5 text-sm',
-                  simMode === 'direct' && 'primary'
-                )}
-                aria-pressed={simMode === 'direct'}
-                onClick={() => setSimMode('direct')}
-              >
-                Deposit amount
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  'btn min-h-[40px] px-3.5 text-sm',
-                  simMode === 'hourly' && 'primary'
-                )}
-                aria-pressed={simMode === 'hourly'}
-                onClick={() => setSimMode('hourly')}
-              >
-                Hourly wage
-              </button>
-            </div>
+            <SegmentedControl
+              label="Split preview mode"
+              value={simMode}
+              onChange={(v) => setSimMode(v as 'direct' | 'hourly')}
+              size="sm"
+            >
+              <SegmentedControlItem value="direct" label="Deposit amount" />
+              <SegmentedControlItem value="hourly" label="Hourly wage" />
+            </SegmentedControl>
           </div>
 
           {simMode === 'direct' ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
-              <label className="grid gap-1.5 text-sm font-medium">
-                Net deposit ($)
-                <input
-                  name="simDirect"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  autoComplete="off"
-                  className="num"
-                  value={simDirect}
-                  onChange={(e) => setSimDirect(e.target.value)}
-                />
-              </label>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 items-end">
+              <TextInput
+                label="Net deposit ($)"
+                htmlName="simDirect"
+                inputMode="decimal"
+                autoComplete="off"
+                value={simDirect}
+                onChange={setSimDirect}
+              />
               <div>
-                <p className="text-sm text-muted">Into buckets</p>
-                <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
+                <Text as="p" type="supporting" color="secondary">
+                  Into buckets
+                </Text>
+                <p className="num text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] mt-1 mb-0.5 truncate">
                   {fmt(simSplit.allocatedTotalCents)}
                 </p>
-                <p className="text-sm text-muted">
+                <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
                   {(report.totalActiveBps / 100).toFixed(1)}% of deposit
-                </p>
+                </Text>
               </div>
               <div>
-                <p className="text-sm text-muted">Left unallocated</p>
-                <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
+                <Text as="p" type="supporting" color="secondary">
+                  Left unallocated
+                </Text>
+                <p className="num text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] mt-1 mb-0.5 truncate">
                   {fmt(simSplit.unallocatedCents)}
                 </p>
-                <p className="text-sm text-muted">
+                <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
                   {(report.unallocatedBps / 100).toFixed(1)}% remaining
-                </p>
+                </Text>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
-              <label className="grid gap-1.5 text-sm font-medium">
-                Net hourly wage ($)
-                <input
-                  name="simHourly"
-                  type="number"
-                  step="0.25"
-                  min="0"
-                  autoComplete="off"
-                  className="num"
-                  value={simHourly}
-                  onChange={(e) => setSimHourly(e.target.value)}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm font-medium">
-                Hours per pay period
-                <input
-                  name="simHours"
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  autoComplete="off"
-                  className="num"
-                  value={simHours}
-                  onChange={(e) => setSimHours(e.target.value)}
-                />
-              </label>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 items-end">
+              <TextInput
+                label="Net hourly wage ($)"
+                htmlName="simHourly"
+                inputMode="decimal"
+                autoComplete="off"
+                value={simHourly}
+                onChange={setSimHourly}
+              />
+              <TextInput
+                label="Hours per pay period"
+                htmlName="simHours"
+                inputMode="decimal"
+                autoComplete="off"
+                value={simHours}
+                onChange={setSimHours}
+              />
               <div>
-                <p className="text-sm text-muted">Net paycheque</p>
-                <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
+                <Text as="p" type="supporting" color="secondary">
+                  Net paycheque
+                </Text>
+                <p className="num text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] mt-1 mb-0.5 truncate">
                   {fmt(simCents)}
                 </p>
-                <p className="text-sm text-muted">
+                <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
                   Allocated {fmt(simSplit.allocatedTotalCents)} · Buffer{' '}
                   {fmt(simSplit.unallocatedCents)}
-                </p>
+                </Text>
               </div>
             </div>
           )}
@@ -586,143 +582,139 @@ export function AllocationsDashboard({
             {simSplit.buckets.map((b) => (
               <div
                 key={b.rule_id}
-                className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-lg bg-bg border border-line"
+                className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]"
               >
                 <span className="inline-flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
                   <span
                     className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
                     style={{ '--c': b.color } as CSSProperties}
                   />
-                  <b className="font-medium">{b.name}</b>
-                  <span className="text-xs font-medium py-[3px] px-[9px] rounded-full bg-surface text-muted">
-                    {CATEGORY_LABELS[b.category]}
-                  </span>
-                  <span className="text-[13px] text-muted">
+                  <strong className="font-medium text-[14px]">{b.name}</strong>
+                  <Badge label={CATEGORY_LABELS[b.category]} />
+                  <span className="num text-[13px] text-[var(--color-text-secondary)]">
                     {(b.weight_bps / 100).toFixed(2).replace(/\.00$/, '')}%
                   </span>
                 </span>
-                <span className="num font-medium">{fmt(b.allocated_cents)}</span>
+                <span className="num font-semibold text-[14px]">{fmt(b.allocated_cents)}</span>
               </div>
             ))}
             {simSplit.unallocatedCents > 0 ? (
-              <div className="flex items-center justify-between py-2.5 px-3 rounded-lg bg-bg border border-line">
+              <div className="flex items-center justify-between py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
                   <span className="size-2.5 rounded-full bg-[#94a3b8] shrink-0 inline-block" />
-                  <span className="text-muted">Left unallocated</span>
+                  <span className="text-[14px] text-[var(--color-text-secondary)]">
+                    Left unallocated
+                  </span>
                 </span>
-                <span className="num text-muted">{fmt(simSplit.unallocatedCents)}</span>
+                <span className="num text-[14px] text-[var(--color-text-secondary)]">
+                  {fmt(simSplit.unallocatedCents)}
+                </span>
               </div>
             ) : null}
           </div>
-        </article>
+        </Card>
       </div>
 
-      <dialog ref={dlgRef} aria-labelledby="allocTitle">
-        <form className="grid gap-[18px] p-[26px]" onSubmit={handleSaveRule}>
-          <h2 id="allocTitle" className="text-[22px] font-medium tracking-[-0.02em]">
-            {formState.id ? `Edit ${formState.name || 'bucket'}` : 'Add a bucket'}
-          </h2>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Bucket name
-            <input
-              ref={nameRef}
-              name="name"
-              maxLength={50}
-              required
+      <Dialog
+        isOpen={isRuleModalOpen}
+        onOpenChange={(open) => {
+          if (!open && pending === null) setIsRuleModalOpen(false);
+        }}
+        width={480}
+        maxHeight="88dvh"
+        purpose="form"
+        padding={5}
+      >
+        <form onSubmit={handleSaveRule} className="flex flex-col flex-1 min-h-0 gap-4">
+          <DialogHeader
+            title={formState.id ? `Edit ${formState.name || 'bucket'}` : 'Add allocation bucket'}
+            onOpenChange={(open) => {
+              if (!open && pending === null) setIsRuleModalOpen(false);
+            }}
+          />
+
+          <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 py-0.5">
+            <VStack gap={4}>
+
+            <TextInput
+              label="Bucket name"
+              htmlName="name"
               autoComplete="off"
               placeholder="TFSA / Index Funds…"
               value={formState.name}
-              onChange={(e) => setFormState((f) => ({ ...f, name: e.target.value }))}
+              onChange={(val) => setFormState((f) => ({ ...f, name: val.slice(0, 50) }))}
+              isRequired
+              hasAutoFocus
             />
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-sm font-medium">
-              Category
-              <select
-                name="category"
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <Selector
+                label="Category"
+                htmlName="category"
+                options={CATEGORY_OPTIONS}
                 value={formState.category}
-                onChange={(e) =>
-                  setFormState((f) => ({
-                    ...f,
-                    category: e.target.value as AllocationCategory,
-                  }))
-                }
-              >
-                <option value="essentials">Essentials</option>
-                <option value="investments">Investments</option>
-                <option value="savings">Savings</option>
-                <option value="lifestyle">Lifestyle</option>
-              </select>
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              <span>
-                Share of each paycheque (%) ·{' '}
-                <span className="font-normal text-muted">{remainingPct.toFixed(1)}% available</span>
-              </span>
-              <input
-                name="percentage"
-                type="number"
-                step="0.01"
-                min="0.01"
-                max="100"
-                required
-                autoComplete="off"
-                className="num"
-                value={formState.percentage}
-                onChange={(e) =>
-                  setFormState((f) => ({ ...f, percentage: e.target.value }))
-                }
+                onChange={(val) => {
+                  if (val) setFormState((f) => ({ ...f, category: val as AllocationCategory }));
+                }}
               />
+              <TextInput
+                label={`Share (%) · ${remainingPct.toFixed(1)}% left`}
+                htmlName="percentage"
+                inputMode="decimal"
+                autoComplete="off"
+                value={formState.percentage}
+                onChange={(val) => setFormState((f) => ({ ...f, percentage: val }))}
+                isRequired
+              />
+            </div>
+
+            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)]">
+              <span>Colour</span>
+              <span className="flex items-center gap-2.5 h-[40px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)]">
+                <input
+                  name="color"
+                  type="color"
+                  value={formState.color}
+                  onChange={(e) => setFormState((f) => ({ ...f, color: e.target.value }))}
+                  className="size-6 border-0 bg-transparent p-0 cursor-pointer"
+                />
+                <span className="num text-[13px] text-[var(--color-text-secondary)] uppercase">
+                  {formState.color}
+                </span>
+              </span>
             </label>
+
+            <CheckboxInput
+              label="Active in paycheque splits"
+              htmlName="active"
+              value={formState.active}
+              onChange={(checked) => setFormState((f) => ({ ...f, active: checked }))}
+            />
+
+            {formErr ? <Banner status="error" title={formErr} /> : null}
+            </VStack>
           </div>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Colour
-            <input
-              name="color"
-              type="color"
-              value={formState.color}
-              onChange={(e) => setFormState((f) => ({ ...f, color: e.target.value }))}
-              className="p-1 cursor-pointer"
-            />
-          </label>
-          <label className="flex items-center gap-2.5 text-[15px] min-h-[44px] cursor-pointer">
-            <input
-              name="active"
-              type="checkbox"
-              className="size-5 min-h-5 accent-accent"
-              checked={formState.active}
-              onChange={(e) =>
-                setFormState((f) => ({ ...f, active: e.target.checked }))
-              }
-            />
-            Active in paycheque splits
-          </label>
-          {formErr ? (
-            <p className="text-down text-sm" role="alert">
-              {formErr}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="hidden sm:block sm:flex-1" />
-            <button
+
+          <Divider />
+
+          <HStack gap={2} hAlign="end" wrap="wrap">
+            <Button
               type="button"
-              disabled={pending !== null}
-              className="btn flex-1 sm:flex-initial"
-              onClick={() => dlgRef.current?.close()}
-            >
-              Cancel
-            </button>
-            <button
+              variant="secondary"
+              label="Cancel"
+              isDisabled={pending !== null}
+              onClick={() => setIsRuleModalOpen(false)}
+            />
+            <Button
               type="submit"
-              disabled={pending !== null}
-              className="btn primary flex-1 sm:flex-initial"
-            >
-              {pending === 'save' ? 'Saving…' : 'Save bucket'}
-            </button>
-          </div>
+              variant="primary"
+              label={pending === 'save' ? 'Saving…' : 'Save bucket'}
+              isLoading={pending === 'save'}
+              isDisabled={pending !== null}
+            />
+          </HStack>
         </form>
-      </dialog>
+      </Dialog>
     </section>
   );
 }
-
