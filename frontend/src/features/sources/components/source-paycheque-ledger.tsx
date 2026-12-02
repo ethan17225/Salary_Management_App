@@ -79,13 +79,13 @@ export function SourcePaychequeLedger({
           <tr>
             <th scope="col">Date</th>
             <th scope="col">Note</th>
-            <th scope="col" className="num text-right">
+            <th scope="col" className="text-right whitespace-nowrap">
               Hours
             </th>
-            <th scope="col" className="num text-right">
+            <th scope="col" className="text-right whitespace-nowrap">
               vs. Avg
             </th>
-            <th scope="col" className="num text-right">
+            <th scope="col" className="text-right whitespace-nowrap">
               Amount
             </th>
           </tr>

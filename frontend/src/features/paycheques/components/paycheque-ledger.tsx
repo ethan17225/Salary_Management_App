@@ -123,15 +123,15 @@ export function PaychequeLedger({
             Every deposit, by month
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2.5">
           <ImportDialog sources={sources} />
           <Link
-            className="btn w-full sm:w-auto"
+            className="btn"
             href={fYear ? `/paycheques/logs?year=${encodeURIComponent(fYear)}` : '/paycheques/logs'}
           >
             Import logs
           </Link>
-          <a className="btn w-full sm:w-auto" href={exportHref} download>
+          <a className="btn" href={exportHref} download>
             {isFiltered ? `Export filtered CSV (${filteredRows.length})` : 'Export to CSV'}
           </a>
         </div>
@@ -186,10 +186,10 @@ export function PaychequeLedger({
               <th scope="col">Date</th>
               <th scope="col">Source</th>
               <th scope="col">Note</th>
-              <th scope="col" className="num text-right">
+              <th scope="col" className="text-right whitespace-nowrap">
                 Hours
               </th>
-              <th scope="col" className="num text-right">
+              <th scope="col" className="text-right whitespace-nowrap">
                 Amount
               </th>
             </tr>
@@ -213,7 +213,7 @@ export function PaychequeLedger({
                       key={p.id}
                       className="transition-colors duration-150 hover:bg-[#f4f8f9]"
                     >
-                      <td>
+                      <td className="whitespace-nowrap">
                         <button
                           className="link"
                           type="button"
@@ -239,7 +239,21 @@ export function PaychequeLedger({
                       <td className="text-muted">{p.note}</td>
                       <td className="num text-right text-muted">{p.hours ? `${p.hours} h` : ''}</td>
                       <td className="num text-right">
-                        {fmt(p.amount_cents)}
+                        <div className="flex items-center justify-end gap-2.5">
+                          {canShowSplit ? (
+                            <button
+                              type="button"
+                              className="inline-flex items-center min-h-[40px] py-1 px-3 rounded-full font-[family-name:var(--font)] text-[13px] font-medium bg-accent-soft text-accent-2 border border-transparent cursor-pointer transition-colors duration-150 hover:bg-[#d2e8ea]"
+                              aria-expanded={expandedSplitId === p.id}
+                              onClick={() =>
+                                setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
+                              }
+                            >
+                              {expandedSplitId === p.id ? 'Hide split' : 'Split'}
+                            </button>
+                          ) : null}
+                          {fmt(p.amount_cents)}
+                        </div>
                         {b.hasGrossBreakdown ? (
                           <span className="block text-xs text-muted font-mono mt-0.5">
                             Gross {fmt(b.effectiveGrossCents)} · -
@@ -253,16 +267,6 @@ export function PaychequeLedger({
                         ) : null}
                         {canShowSplit ? (
                           <div className="mt-1">
-                            <button
-                              type="button"
-                              className="inline-flex items-center min-h-[40px] py-1 px-3 rounded-full text-xs font-mono bg-accent-soft text-accent-2 border border-transparent cursor-pointer"
-                              aria-expanded={expandedSplitId === p.id}
-                              onClick={() =>
-                                setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
-                              }
-                            >
-                              {expandedSplitId === p.id ? 'Hide split' : 'Split'}
-                            </button>
                             {expandedSplitId === p.id ? (
                               <div className="mt-1.5 grid gap-1 text-xs text-right">
                                 {b.contractorTaxReserveCents > 0 ? (

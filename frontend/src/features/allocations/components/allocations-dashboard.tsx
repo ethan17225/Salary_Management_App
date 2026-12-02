@@ -310,18 +310,15 @@ export function AllocationsDashboard({
         <article className="card md:col-span-12">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
             <div>
-              <h2 className="text-base font-medium tracking-[-0.01em]">
-                Pay Yourself First Rules
-              </h2>
+              <h2 className="text-base font-medium tracking-[-0.01em]">Pay yourself first</h2>
               <p className="text-sm text-muted">
-                Automatically divide each paycheque into your savings, investment, and spending
-                buckets down to the exact cent.
+                Each paycheque is split into these buckets, down to the cent.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <select
                 name="preset"
-                aria-label="Reset with preset"
+                aria-label="Replace buckets with a preset"
                 disabled={pending !== null}
                 value=""
                 onChange={(e) => {
@@ -330,7 +327,7 @@ export function AllocationsDashboard({
                 className="w-auto"
               >
                 <option value="" disabled>
-                  {pending === 'preset' ? 'Applying…' : 'Reset with Preset…'}
+                  {pending === 'preset' ? 'Applying…' : 'Replace with a preset…'}
                 </option>
                 {PRESET_CARDS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -344,7 +341,15 @@ export function AllocationsDashboard({
                 disabled={pending !== null}
                 onClick={() => openRuleModal()}
               >
-                + New Bucket
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 3v10M3 8h10"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                Add bucket
               </button>
             </div>
           </div>
@@ -471,9 +476,7 @@ export function AllocationsDashboard({
         <article className="card md:col-span-12">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
             <div>
-              <h2 className="text-base font-medium tracking-[-0.01em]">
-                Paycheque Split &amp; Hourly Wage Simulator
-              </h2>
+              <h2 className="text-base font-medium tracking-[-0.01em]">Try a split</h2>
               <p className="text-sm text-muted">
                 Preview how a paycheque or hourly shift splits across your active buckets.
               </p>
@@ -485,9 +488,10 @@ export function AllocationsDashboard({
                   'btn min-h-[40px] px-3.5 text-sm',
                   simMode === 'direct' && 'primary'
                 )}
+                aria-pressed={simMode === 'direct'}
                 onClick={() => setSimMode('direct')}
               >
-                Direct Deposit ($)
+                Deposit amount
               </button>
               <button
                 type="button"
@@ -495,9 +499,10 @@ export function AllocationsDashboard({
                   'btn min-h-[40px] px-3.5 text-sm',
                   simMode === 'hourly' && 'primary'
                 )}
+                aria-pressed={simMode === 'hourly'}
                 onClick={() => setSimMode('hourly')}
               >
-                Hourly Wage ($/h × Hours)
+                Hourly wage
               </button>
             </div>
           </div>
@@ -505,7 +510,7 @@ export function AllocationsDashboard({
           {simMode === 'direct' ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
               <label className="grid gap-1.5 text-sm font-medium">
-                Net Deposit Amount ($)
+                Net deposit ($)
                 <input
                   name="simDirect"
                   type="number"
@@ -518,7 +523,7 @@ export function AllocationsDashboard({
                 />
               </label>
               <div>
-                <p className="text-sm text-muted">Allocated to Buckets</p>
+                <p className="text-sm text-muted">Into buckets</p>
                 <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
                   {fmt(simSplit.allocatedTotalCents)}
                 </p>
@@ -527,7 +532,7 @@ export function AllocationsDashboard({
                 </p>
               </div>
               <div>
-                <p className="text-sm text-muted">Unallocated Cash Buffer</p>
+                <p className="text-sm text-muted">Left unallocated</p>
                 <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
                   {fmt(simSplit.unallocatedCents)}
                 </p>
@@ -539,7 +544,7 @@ export function AllocationsDashboard({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
               <label className="grid gap-1.5 text-sm font-medium">
-                Net Hourly Wage ($/h)
+                Net hourly wage ($)
                 <input
                   name="simHourly"
                   type="number"
@@ -552,7 +557,7 @@ export function AllocationsDashboard({
                 />
               </label>
               <label className="grid gap-1.5 text-sm font-medium">
-                Hours per Pay Period
+                Hours per pay period
                 <input
                   name="simHours"
                   type="number"
@@ -565,7 +570,7 @@ export function AllocationsDashboard({
                 />
               </label>
               <div>
-                <p className="text-sm text-muted">Simulated Net Paycheque</p>
+                <p className="text-sm text-muted">Net paycheque</p>
                 <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
                   {fmt(simCents)}
                 </p>
@@ -581,9 +586,9 @@ export function AllocationsDashboard({
             {simSplit.buckets.map((b) => (
               <div
                 key={b.rule_id}
-                className="flex items-center justify-between py-2.5 px-3 rounded-lg bg-bg border border-line"
+                className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-lg bg-bg border border-line"
               >
-                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                <span className="inline-flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
                   <span
                     className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
                     style={{ '--c': b.color } as CSSProperties}
@@ -603,7 +608,7 @@ export function AllocationsDashboard({
               <div className="flex items-center justify-between py-2.5 px-3 rounded-lg bg-bg border border-line">
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
                   <span className="size-2.5 rounded-full bg-[#94a3b8] shrink-0 inline-block" />
-                  <span className="text-muted">Unallocated Cash Buffer</span>
+                  <span className="text-muted">Left unallocated</span>
                 </span>
                 <span className="num text-muted">{fmt(simSplit.unallocatedCents)}</span>
               </div>
@@ -615,10 +620,10 @@ export function AllocationsDashboard({
       <dialog ref={dlgRef} aria-labelledby="allocTitle">
         <form className="grid gap-[18px] p-[26px]" onSubmit={handleSaveRule}>
           <h2 id="allocTitle" className="text-[22px] font-medium tracking-[-0.02em]">
-            {formState.id ? `Edit ${formState.name || 'bucket'}` : 'New Allocation Bucket'}
+            {formState.id ? `Edit ${formState.name || 'bucket'}` : 'Add a bucket'}
           </h2>
           <label className="grid gap-1.5 text-sm font-medium">
-            Bucket Name
+            Bucket name
             <input
               ref={nameRef}
               name="name"
@@ -651,7 +656,7 @@ export function AllocationsDashboard({
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
               <span>
-                Target Share (%) ·{' '}
+                Share of each paycheque (%) ·{' '}
                 <span className="font-normal text-muted">{remainingPct.toFixed(1)}% available</span>
               </span>
               <input
@@ -671,11 +676,10 @@ export function AllocationsDashboard({
             </label>
           </div>
           <label className="grid gap-1.5 text-sm font-medium">
-            Accent Colour
+            Colour
             <input
               name="color"
               type="color"
-              aria-label="Accent colour"
               value={formState.color}
               onChange={(e) => setFormState((f) => ({ ...f, color: e.target.value }))}
               className="p-1 cursor-pointer"

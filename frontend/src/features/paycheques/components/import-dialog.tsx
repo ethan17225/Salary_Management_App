@@ -281,7 +281,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     <>
       <button
         type="button"
-        className="btn w-full sm:w-auto"
+        className="btn"
         onClick={() => {
           reset();
           dlgRef.current?.showModal();

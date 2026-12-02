@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDialogs } from '@/components/ui/dialog-provider';
@@ -49,10 +49,19 @@ function NavLinks({
   pathname: string;
   yearParam: string | null;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    navRef.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [pathname]);
+
   return (
     // ponytail: CSS horizontal scroll on <md; switch to fixed bottom tab bar if mobile usage dominates.
     <nav
-      className="order-3 md:order-none w-full md:w-auto flex gap-1 overflow-x-auto whitespace-nowrap -mx-4 px-4 md:mx-0 md:px-0 md:overflow-visible"
+      ref={navRef}
+      className="order-3 md:order-none w-full md:w-auto flex gap-1 overflow-x-auto [scrollbar-width:none] whitespace-nowrap -mx-4 px-4 md:mx-0 md:px-0 md:overflow-visible"
       aria-label="Sections"
     >
       {NAV_ITEMS.map((item) => {

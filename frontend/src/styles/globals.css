@@ -117,6 +117,15 @@
     outline-offset: 2px;
   }
 
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  input, textarea {
+    caret-color: var(--accent);
+  }
+
   /* Native form controls & number spin resets */
   input:not([type="checkbox"]):not([type="radio"]),
   select {

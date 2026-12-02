@@ -87,8 +87,8 @@ export function TaxesDashboard({
         <div>
           <h1 className="text-[15px] font-medium text-[#b9c8ce]">
             {activeYear === 'all'
-              ? 'True spendable net across all years'
-              : `True spendable net in ${activeYear}`}
+              ? 'Spendable across all years'
+              : `Spendable in ${activeYear}`}
           </h1>
           <p className="num text-[clamp(2.75rem,7vw,5.25rem)] leading-[1.05] tracking-[-0.04em] mt-1.5 mb-2.5">
             {fmt(taxSummary.totalTrueSpendableNetCents)}
@@ -116,7 +116,7 @@ export function TaxesDashboard({
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
         <article className="card md:col-span-6 lg:col-span-3">
-          <p className="text-sm text-muted">Total Gross Income</p>
+          <p className="text-sm text-muted">Gross income</p>
           <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
             {fmt(taxSummary.totalEffectiveGrossCents)}
           </p>
@@ -127,17 +127,17 @@ export function TaxesDashboard({
           </p>
         </article>
         <article className="card md:col-span-6 lg:col-span-3">
-          <p className="text-sm text-muted">Withheld at Source</p>
+          <p className="text-sm text-muted">Withheld at source</p>
           <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
             {fmt(taxSummary.totalWithheldCents)}
           </p>
           <p className="text-sm text-muted">
-            Tax {fmt(taxSummary.totalExplicitTaxCents)} · Ded.{' '}
+            Tax {fmt(taxSummary.totalExplicitTaxCents)} · Deductions{' '}
             {fmt(taxSummary.totalExplicitDeductionsCents)}
           </p>
         </article>
         <article className="card md:col-span-6 lg:col-span-3">
-          <p className="text-sm text-muted">Net Retention Rate</p>
+          <p className="text-sm text-muted">Kept after deductions</p>
           <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
             {(taxSummary.netRetentionRateBps / 100).toFixed(1)}%
           </p>
@@ -148,7 +148,7 @@ export function TaxesDashboard({
           </p>
         </article>
         <article className="card md:col-span-6 lg:col-span-3">
-          <p className="text-sm text-muted">Tax Set-Aside Needed</p>
+          <p className="text-sm text-muted">Tax to set aside</p>
           <p className="num text-[25px] leading-[1.25] tracking-[-0.03em] mt-1.5 mb-0.5 truncate">
             {fmt(taxSummary.totalContractorTaxReserveCents)}{' '}
             {taxSummary.totalContractorTaxReserveCents > 0 ? (
@@ -166,12 +166,12 @@ export function TaxesDashboard({
           <div className="flex items-center justify-between gap-3 mb-3.5">
             <div>
               <h2 className="text-base font-medium tracking-[-0.01em]">
-                Gross-to-Net &amp; Tax Retention Bar
+                Where your gross pay went
               </h2>
               <p className="text-sm text-muted">
                 {partialCoverage
                   ? `Based on ${taxSummary.breakdownCoverageCount} of ${taxSummary.totalPaychequeCount} paycheques with gross pay logged.`
-                  : 'Proportion of gross earnings kept as spendable take-home vs. contractor tax reserve and payroll deductions.'}
+                  : 'How much you keep, how much to set aside for tax, and how much was withheld.'}
               </p>
             </div>
             {taxSummary.breakdownCoverageCount > 0 ? (
@@ -181,7 +181,7 @@ export function TaxesDashboard({
                     Math.max(taxSummary.totalPaychequeCount, 1)) *
                   100
                 )}
-                % stubs tracked
+                % of paystubs tracked
               </span>
             ) : null}
           </div>
@@ -193,39 +193,39 @@ export function TaxesDashboard({
             <span
               className="bg-up h-full"
               style={{ width: `${segNetPct}%` }}
-              title={`${partialCoverage ? 'Tracked Net' : 'True Spendable Net'}: ${fmt(barNetCents)} (${segNetPct.toFixed(1)}%)`}
+              title={`${partialCoverage ? 'Net (tracked)' : 'Spendable'}: ${fmt(barNetCents)} (${segNetPct.toFixed(1)}%)`}
             />
             {barResCents > 0 ? (
               <span
                 className="bg-warn h-full"
                 style={{ width: `${segResPct}%` }}
-                title={`Contractor Tax Reserve: ${fmt(barResCents)} (${segResPct.toFixed(1)}%)`}
+                title={`Tax to set aside: ${fmt(barResCents)} (${segResPct.toFixed(1)}%)`}
               />
             ) : null}
             {barWithheldCents > 0 ? (
               <span
                 className="bg-down h-full"
                 style={{ width: `${segWithheldPct}%` }}
-                title={`Withheld at Source: ${fmt(barWithheldCents)} (${segWithheldPct.toFixed(1)}%)`}
+                title={`Withheld at source: ${fmt(barWithheldCents)} (${segWithheldPct.toFixed(1)}%)`}
               />
             ) : null}
           </div>
           <div className="flex flex-wrap gap-[18px] mt-2">
-            <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm">
+            <span className="inline-flex items-center gap-2 text-sm">
               <span className="size-2.5 rounded-full bg-up shrink-0 inline-block" />
-              {partialCoverage ? 'Tracked Net' : 'True Spendable Net'}:{' '}
+              {partialCoverage ? 'Net (tracked)' : 'Spendable'}:{' '}
               <b className="num font-medium">{fmt(barNetCents)}</b> ({segNetPct.toFixed(1)}%)
             </span>
             {!partialCoverage ? (
-              <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm">
+              <span className="inline-flex items-center gap-2 text-sm">
                 <span className="size-2.5 rounded-full bg-warn shrink-0 inline-block" />
-                Contractor Tax Reserve:{' '}
+                Tax to set aside:{' '}
                 <b className="num font-medium">{fmt(barResCents)}</b> ({segResPct.toFixed(1)}%)
               </span>
             ) : null}
-            <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm">
+            <span className="inline-flex items-center gap-2 text-sm">
               <span className="size-2.5 rounded-full bg-down shrink-0 inline-block" />
-              Withheld Taxes &amp; Deductions:{' '}
+              Withheld tax and deductions:{' '}
               <b className="num font-medium">{fmt(barWithheldCents)}</b> (
               {segWithheldPct.toFixed(1)}%)
             </span>
@@ -237,12 +237,10 @@ export function TaxesDashboard({
         <article className="card overflow-x-auto p-0 md:col-span-12">
           <div className="flex items-center justify-between gap-4 flex-wrap pt-5 px-[22px] pb-4 border-b border-line">
             <div>
-              <h2 className="text-[17px] font-medium tracking-[-0.01em]">
-                Tax Treatment &amp; Withholding by Source
-              </h2>
+              <h2 className="text-[17px] font-medium tracking-[-0.01em]">Tax by source</h2>
               <p className="text-sm text-muted mt-0.5">
-                Click any source to configure W-2 / T4 withholding vs. 1099 / T4A contractor tax
-                reserve rates.
+                Select a source to set whether its payer withholds tax or you set some aside
+                yourself.
               </p>
             </div>
           </div>
@@ -250,18 +248,18 @@ export function TaxesDashboard({
             <thead>
               <tr>
                 <th scope="col">Source</th>
-                <th scope="col">Tax Treatment</th>
-                <th scope="col" className="num text-right">
-                  Total Gross
+                <th scope="col">Tax handling</th>
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Gross
                 </th>
-                <th scope="col" className="num text-right">
+                <th scope="col" className="text-right whitespace-nowrap">
                   Withheld
                 </th>
-                <th scope="col" className="num text-right">
-                  Tax Reserve
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Set aside
                 </th>
-                <th scope="col" className="num text-right">
-                  Spendable Net
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Spendable
                 </th>
               </tr>
             </thead>
@@ -332,12 +330,10 @@ export function TaxesDashboard({
         <article className="card overflow-x-auto p-0 md:col-span-12">
           <div className="flex items-center justify-between gap-4 flex-wrap pt-5 px-[22px] pb-4 border-b border-line">
             <div>
-              <h2 className="text-[17px] font-medium tracking-[-0.01em]">
-                Paystub Breakdowns &amp; Reserve Ledger
-              </h2>
+              <h2 className="text-[17px] font-medium tracking-[-0.01em]">Paystub details</h2>
               <p className="text-sm text-muted mt-0.5">
-                Paycheques with logged gross pay, tax withholdings, deductions, or contractor tax
-                reserves. Click any date to edit.
+                Paycheques with gross pay, tax, deductions, or a tax set-aside logged. Select a
+                date to edit.
               </p>
             </div>
           </div>
@@ -346,20 +342,20 @@ export function TaxesDashboard({
               <tr>
                 <th scope="col">Date</th>
                 <th scope="col">Source</th>
-                <th scope="col" className="num text-right">
-                  Gross Pay
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Gross
                 </th>
-                <th scope="col" className="num text-right">
-                  Tax Withheld
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Tax
                 </th>
-                <th scope="col" className="num text-right">
+                <th scope="col" className="text-right whitespace-nowrap">
                   Deductions
                 </th>
-                <th scope="col" className="num text-right">
-                  Reserve Set-Aside
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Set aside
                 </th>
-                <th scope="col" className="num text-right">
-                  Take-Home Net
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Take-home
                 </th>
               </tr>
             </thead>
@@ -427,9 +423,8 @@ export function TaxesDashboard({
               <tbody>
                 <tr>
                   <td colSpan={7} className="text-center text-muted py-12 px-4">
-                    No paycheques have paystub breakdowns or contractor tax reserves in this period
-                    yet. Click any paycheque and expand &ldquo;+ Add paystub breakdown&rdquo; to log
-                    gross pay, taxes, and deductions.
+                    No paystub details in this period yet. Open a paycheque and choose &ldquo;+ Add
+                    paystub breakdown&rdquo; to log gross pay, tax, and deductions.
                   </td>
                 </tr>
               </tbody>
