@@ -9,17 +9,19 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en">
-      <body className="m-0 bg-bg text-ink font-sans text-base leading-normal antialiased">
-        <main className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-16">
-          <div className="card py-12 px-4 text-center text-muted">
-            <h1 className="text-base font-medium tracking-[-0.01em] text-ink">
-              Could not reach the Payday server
-            </h1>
-            <p className="mt-2 text-muted">
+      <body className="m-0 bg-[#eff1f2] text-[#000000] font-sans text-base leading-normal antialiased">
+        <main className="mx-auto max-w-[720px] px-4 sm:px-6 lg:px-8 py-16">
+          <div className="rounded-[12px] border border-[#cfd6d8] bg-white p-10 text-center">
+            <h1 className="text-lg font-semibold">Could not reach the Payday server</h1>
+            <p className="mt-2 text-sm text-[#3c494f]">
               {error.message || 'An unexpected error occurred.'}
             </p>
-            <p className="mt-4">
-              <button type="button" className="btn primary" onClick={() => reset()}>
+            <p className="mt-5">
+              <button
+                type="button"
+                className="inline-flex items-center justify-center h-9 px-4 rounded-[10px] bg-[#0d7480] text-white text-sm font-medium cursor-pointer"
+                onClick={() => reset()}
+              >
                 Try again
               </button>
             </p>
@@ -29,4 +31,3 @@ export default function GlobalError({
     </html>
   );
 }
-

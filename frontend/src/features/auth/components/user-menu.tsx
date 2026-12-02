@@ -1,22 +1,25 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
+import { HStack } from '@astryxdesign/core/HStack';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
+import { useThemeMode, type ThemeMode } from '@/app/providers';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import type { UserProfile } from '@/types/payday';
 import { logoutAction, updateProfileAction } from '../actions/auth-actions';
 
-function userInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 export function UserMenu({ user }: { user: UserProfile | null }) {
   const router = useRouter();
-  const { toast } = useDialogs();
-  const dlgRef = useRef<HTMLDialogElement | null>(null);
+  const { accountDialogOpen, closeAccountDialog, toast } = useDialogs();
+  const { mode, setMode } = useThemeMode();
 
   const [name, setName] = useState(user?.name ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -24,17 +27,16 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState<'save' | 'logout' | null>(null);
 
-  if (!user) return null;
-
-  function openAccountDialog() {
-    if (!user) return;
+  useEffect(() => {
+    if (!accountDialogOpen || !user) return;
     setName(user.name);
     setCurrentPassword('');
     setNewPassword('');
     setError('');
     setPending(null);
-    dlgRef.current?.showModal();
-  }
+  }, [accountDialogOpen, user]);
+
+  if (!user) return null;
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -54,7 +56,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
     }
 
     setPending(null);
-    dlgRef.current?.close();
+    closeAccountDialog();
     toast('Account updated');
     router.refresh();
   }
@@ -63,132 +65,122 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
     if (pending) return;
     setPending('logout');
     await logoutAction();
-    dlgRef.current?.close();
+    closeAccountDialog();
     router.push('/login');
     router.refresh();
   }
 
   return (
-    <>
-      <button
-        type="button"
-        className="btn px-2.5 sm:px-3.5"
-        aria-label={`Account settings for ${user.name}`}
-        onClick={openAccountDialog}
-      >
-        <span
-          className="size-6 rounded-full bg-accent-soft text-accent-2 text-[12px] font-semibold grid place-items-center shrink-0"
-          aria-hidden="true"
-        >
-          {userInitials(user.name)}
-        </span>
-        <span className="hidden sm:inline max-w-[140px] truncate text-[14px] font-medium">
-          {user.name}
-        </span>
-      </button>
+    <Dialog
+      isOpen={accountDialogOpen}
+      onOpenChange={(open) => {
+        if (!open && pending === null) closeAccountDialog();
+      }}
+      width={480}
+      maxHeight="88dvh"
+      purpose="form"
+      padding={5}
+    >
+      <form onSubmit={handleSave} noValidate className="flex flex-col flex-1 min-h-0 gap-4">
+        <DialogHeader
+          title="Account & settings"
+          subtitle={user.email}
+          onOpenChange={(open) => {
+            if (!open && pending === null) closeAccountDialog();
+          }}
+        />
 
-      <dialog
-        ref={dlgRef}
-        aria-labelledby="account-dialog-title"
-        onClick={(e) => {
-          if (e.target === dlgRef.current && pending === null) dlgRef.current.close();
-        }}
-      >
-        <form onSubmit={handleSave} className="p-6 grid gap-4" noValidate>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 id="account-dialog-title" className="text-[20px] font-semibold tracking-[-0.02em]">
-                Account
-              </h2>
-              <p className="text-[14px] text-muted mt-0.5 num">{user.email}</p>
-            </div>
-            <button
-              type="button"
-              className="btn px-3 min-h-[40px]"
-              disabled={pending !== null}
-              onClick={() => dlgRef.current?.close()}
-            >
-              Close
-            </button>
-          </div>
+        <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 py-0.5">
+          <VStack gap={4}>
+            <VStack gap={2}>
+              <Text as="span" type="label" weight="medium">
+                Appearance
+              </Text>
+              <SegmentedControl
+                label="Theme appearance"
+                value={mode}
+                onChange={(val) => setMode(val as ThemeMode)}
+                layout="fill"
+                size="sm"
+              >
+                <SegmentedControlItem value="light" label="Light" />
+                <SegmentedControlItem value="dark" label="Dark" />
+                <SegmentedControlItem value="system" label="System" />
+              </SegmentedControl>
+            </VStack>
 
-          <div>
-            <label className="block text-[14px] font-medium text-ink mb-1.5" htmlFor="acct-name">
-              Display name
-            </label>
-            <input
-              id="acct-name"
-              name="name"
-              type="text"
+            <Divider />
+
+            <TextInput
+              label="Display name"
+              htmlName="name"
               autoComplete="name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
+              onChange={setName}
+              isRequired
             />
-          </div>
 
-          <fieldset className="rounded-2xl border border-line bg-surface/60 p-4 grid gap-3">
-            <legend className="text-[13px] font-medium text-muted px-1">
-              Change password (optional)
-            </legend>
-            <div>
-              <label
-                className="block text-[14px] font-medium text-ink mb-1"
-                htmlFor="acct-curr-pass"
-              >
-                Current password
-              </label>
-              <input
-                id="acct-curr-pass"
-                name="current_password"
+            <VStack
+              gap={3}
+              padding={4}
+              className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+            >
+              <Text as="span" type="label" weight="semibold" color="secondary">
+                Change password
+              </Text>
+              <TextInput
                 type="password"
+                label="Current password"
+                htmlName="current_password"
                 autoComplete="current-password"
                 value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
+                onChange={setCurrentPassword}
+                isOptional
               />
-            </div>
-            <div>
-              <label
-                className="block text-[14px] font-medium text-ink mb-1"
-                htmlFor="acct-new-pass"
-              >
-                New password
-              </label>
-              <input
-                id="acct-new-pass"
-                name="new_password"
+              <TextInput
                 type="password"
+                label="New password"
+                htmlName="new_password"
                 autoComplete="new-password"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
+                onChange={setNewPassword}
+                isOptional
               />
-            </div>
-          </fieldset>
+            </VStack>
 
-          {error ? (
-            <div
-              role="alert"
-              className="rounded-lg bg-[#fdf1f0] border border-[#f2c8c4] px-3.5 py-2.5 text-[14px] text-down"
-            >
-              {error}
-            </div>
-          ) : null}
+            {error ? <Banner status="error" title={error} /> : null}
+          </VStack>
+        </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line">
-            <button
+        <Divider />
+
+        <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+          <Button
+            type="button"
+            variant="destructive"
+            label={pending === 'logout' ? 'Signing out…' : 'Sign out'}
+            isLoading={pending === 'logout'}
+            isDisabled={pending !== null && pending !== 'logout'}
+            onClick={() => void handleLogout()}
+          />
+          <HStack gap={2} wrap="wrap">
+            <Button
               type="button"
-              className="btn danger"
-              disabled={pending !== null}
-              onClick={handleLogout}
-            >
-              {pending === 'logout' ? 'Signing out…' : 'Sign out'}
-            </button>
-            <button type="submit" className="btn primary" disabled={pending !== null}>
-              {pending === 'save' ? 'Saving…' : 'Save account'}
-            </button>
-          </div>
-        </form>
-      </dialog>
-    </>
+              variant="secondary"
+              label="Cancel"
+              isDisabled={pending !== null}
+              onClick={closeAccountDialog}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              label={pending === 'save' ? 'Saving…' : 'Save account'}
+              isLoading={pending === 'save'}
+              isDisabled={pending !== null && pending !== 'save'}
+            />
+          </HStack>
+        </HStack>
+      </form>
+    </Dialog>
   );
 }

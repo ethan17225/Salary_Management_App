@@ -5,12 +5,12 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { Button } from '@astryxdesign/core/Button';
+import { useToast } from '@astryxdesign/core/Toast';
 import type { Paycheque, Source } from '@/types/payday';
-import { cn } from '@/lib/utils';
 
 export interface PaychequePrefill {
   sourceId?: number;
@@ -29,36 +29,54 @@ interface SourceDialogRequest {
   onCreated?: (newSourceId: number) => void;
 }
 
-interface ToastState {
-  msg: string;
-  undo?: () => Promise<void>;
-}
-
 interface DialogContextValue {
   paychequeRequest: PaychequeDialogRequest | null;
   sourceRequest: SourceDialogRequest | null;
+  accountDialogOpen: boolean;
   openPaychequeDialog: (
     paycheque?: Paycheque | null,
     forceSourceId?: number | null,
     prefill?: PaychequePrefill | null
   ) => void;
+  closePaychequeDialog: () => void;
   openSourceDialog: (source?: Source | null, onCreated?: (newSourceId: number) => void) => void;
+  closeSourceDialog: () => void;
+  openAccountDialog: () => void;
+  closeAccountDialog: () => void;
   toast: (msg: string, undo?: () => Promise<void>) => void;
 }
 
 const DialogContext = createContext<DialogContextValue | null>(null);
 
 export function DialogProvider({ children }: { children: ReactNode }) {
+  const showToast = useToast();
   const [paychequeRequest, setPaychequeRequest] = useState<PaychequeDialogRequest | null>(null);
   const [sourceRequest, setSourceRequest] = useState<SourceDialogRequest | null>(null);
-  const [toastState, setToastState] = useState<ToastState | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false);
 
-  const toast = useCallback((msg: string, undo?: () => Promise<void>) => {
-    setToastState({ msg, undo });
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToastState(null), undo ? 7000 : 3000);
-  }, []);
+  const toast = useCallback(
+    (msg: string, undo?: () => Promise<void>) => {
+      let dismiss: (() => void) | undefined;
+      dismiss = showToast({
+        body: msg,
+        autoHideDuration: undo ? 7000 : 3500,
+        endContent: undo ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            label="Undo"
+            onClick={() => {
+              dismiss?.();
+              undo().catch((err: Error) => {
+                showToast({ body: err.message, type: 'error' });
+              });
+            }}
+          />
+        ) : undefined,
+      });
+    },
+    [showToast]
+  );
 
   const openPaychequeDialog = useCallback(
     (
@@ -71,12 +89,28 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const closePaychequeDialog = useCallback(() => {
+    setPaychequeRequest(null);
+  }, []);
+
   const openSourceDialog = useCallback(
     (source: Source | null = null, onCreated?: (newSourceId: number) => void) => {
       setSourceRequest({ source, onCreated });
     },
     []
   );
+
+  const closeSourceDialog = useCallback(() => {
+    setSourceRequest(null);
+  }, []);
+
+  const openAccountDialog = useCallback(() => {
+    setAccountDialogOpen(true);
+  }, []);
+
+  const closeAccountDialog = useCallback(() => {
+    setAccountDialogOpen(false);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -86,8 +120,8 @@ export function DialogProvider({ children }: { children: ReactNode }) {
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        !document.querySelector('dialog[open]') &&
-        !target?.closest('input, select, textarea')
+        !document.querySelector('dialog[open], [role="dialog"]') &&
+        !target?.closest('input, select, textarea, [contenteditable="true"]')
       ) {
         e.preventDefault();
         openPaychequeDialog();
@@ -102,42 +136,17 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       value={{
         paychequeRequest,
         sourceRequest,
+        accountDialogOpen,
         openPaychequeDialog,
+        closePaychequeDialog,
         openSourceDialog,
+        closeSourceDialog,
+        openAccountDialog,
+        closeAccountDialog,
         toast,
       }}
     >
       {children}
-      <div
-        id="toast"
-        className={cn(
-          'fixed left-1/2 bottom-6 z-60 -translate-x-1/2 flex items-center gap-2 max-w-[calc(100%-32px)] bg-ink text-white py-2 pr-2 pl-[18px] rounded-xl shadow-[0_12px_30px_rgb(31_48_56/.3)] transition-[opacity,transform] duration-200 min-h-[52px]',
-          toastState
-            ? 'opacity-100 translate-y-0 pointer-events-auto'
-            : 'opacity-0 translate-y-4 pointer-events-none'
-        )}
-        role="status"
-        aria-live="polite"
-      >
-        {toastState ? (
-          <>
-            <span>{toastState.msg}</span>
-            {toastState.undo ? (
-              <button
-                type="button"
-                className="cursor-pointer text-[#7fd6dd] font-medium px-3 min-h-[44px] inline-flex items-center rounded-lg hover:bg-white/10 transition-colors"
-                onClick={() => {
-                  const fn = toastState.undo;
-                  setToastState(null);
-                  fn?.().catch((err: Error) => toast(err.message));
-                }}
-              >
-                Undo
-              </button>
-            ) : null}
-          </>
-        ) : null}
-      </div>
     </DialogContext.Provider>
   );
 }

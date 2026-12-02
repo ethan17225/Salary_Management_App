@@ -3,6 +3,15 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Divider } from '@astryxdesign/core/Divider';
+import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
 import { demoLoginAction, loginAction, registerAction } from '../actions/auth-actions';
 
 interface AuthCardProps {
@@ -66,167 +75,139 @@ export function AuthCard({ mode, demoEnabled = false }: AuthCardProps) {
   const passwordError = fieldErrors.password?.[0];
 
   return (
-    <div className="w-full max-w-[440px]">
-      <div className="flex items-center gap-2.5 mb-6 justify-center">
+    <div className="w-full max-w-[420px]">
+      <HStack gap={3} hAlign="center" vAlign="center" className="mb-6">
         <span
-          className="size-8 rounded-lg bg-accent text-white grid place-items-center text-[16px] font-semibold"
+          className="size-9 rounded-[10px] bg-[var(--color-accent)] text-[var(--color-on-accent)] grid place-items-center text-[17px] font-bold"
           aria-hidden="true"
         >
           P
         </span>
-        <span className="font-semibold text-[22px] tracking-[-0.02em] text-ink">Payday</span>
-      </div>
+        <span className="font-semibold text-[22px] tracking-[-0.02em]">Payday</span>
+      </HStack>
 
-      <section className="card">
-        <header className="mb-5">
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">
-            {isRegister ? 'Create your account' : 'Sign in to Payday'}
-          </h1>
-          <p className="text-muted text-[15px] mt-1">
-            {isRegister
-              ? 'Keep your income sources, paystubs, and allocation buckets private to your account.'
-              : 'Track take-home pay, tax reserves, and pay-yourself-first allocations.'}
-          </p>
-        </header>
+      <Card padding={6}>
+        <VStack gap={5}>
+          <div>
+            <Heading level={1} weight="semibold">
+              {isRegister ? 'Create your account' : 'Sign in to Payday'}
+            </Heading>
+            <Text as="p" type="supporting" color="secondary" className="mt-1">
+              {isRegister
+                ? 'Keep your income sources, paystubs, and allocation buckets private to your account.'
+                : 'Track take-home pay, tax reserves, and pay-yourself-first allocations.'}
+            </Text>
+          </div>
 
-        <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
-          {isRegister ? (
-            <div>
-              <label className="block text-[14px] font-medium text-ink mb-1.5" htmlFor="auth-name">
-                Full name
-              </label>
-              <input
-                id="auth-name"
-                name="name"
-                type="text"
-                autoComplete="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                aria-invalid={Boolean(nameError)}
-                aria-describedby={nameError ? 'auth-name-err' : undefined}
-                placeholder="Alex Rivera"
-                required
-              />
-              {nameError ? (
-                <p id="auth-name-err" className="text-down text-[13px] mt-1">
-                  {nameError}
-                </p>
+          <form onSubmit={handleSubmit} noValidate>
+            <VStack gap={4}>
+              {isRegister ? (
+                <TextInput
+                  label="Full name"
+                  htmlName="name"
+                  autoComplete="name"
+                  placeholder="Alex Rivera"
+                  value={name}
+                  onChange={setName}
+                  status={nameError ? { type: 'error', message: nameError } : undefined}
+                  isRequired
+                  hasAutoFocus
+                />
               ) : null}
-            </div>
+
+              <TextInput
+                type="email"
+                label="Email address"
+                htmlName="email"
+                autoComplete="email"
+                placeholder="alex@example.com"
+                value={email}
+                onChange={setEmail}
+                status={emailError ? { type: 'error', message: emailError } : undefined}
+                isRequired
+                hasAutoFocus={!isRegister}
+              />
+
+              <TextInput
+                type="password"
+                label="Password"
+                htmlName="password"
+                autoComplete={isRegister ? 'new-password' : 'current-password'}
+                description={isRegister && !passwordError ? 'At least 8 characters.' : undefined}
+                value={password}
+                onChange={setPassword}
+                status={passwordError ? { type: 'error', message: passwordError } : undefined}
+                isRequired
+              />
+
+              {error ? <Banner status="error" title={error} /> : null}
+
+              <Button
+                type="submit"
+                variant="primary"
+                width="100%"
+                label={
+                  pending === 'submit'
+                    ? isRegister
+                      ? 'Creating account…'
+                      : 'Signing in…'
+                    : isRegister
+                      ? 'Create account'
+                      : 'Sign in'
+                }
+                isLoading={pending === 'submit'}
+                isDisabled={pending !== null && pending !== 'submit'}
+              />
+            </VStack>
+          </form>
+
+          {!isRegister && demoEnabled ? (
+            <>
+              <Divider />
+              <VStack gap={2} hAlign="center">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  width="100%"
+                  label={pending === 'demo' ? 'Opening demo…' : 'Try demo account'}
+                  isLoading={pending === 'demo'}
+                  isDisabled={pending !== null && pending !== 'demo'}
+                  onClick={() => void handleDemoLogin()}
+                />
+                <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                  Explores sample paycheques with demo@payday.local
+                </Text>
+              </VStack>
+            </>
           ) : null}
 
-          <div>
-            <label className="block text-[14px] font-medium text-ink mb-1.5" htmlFor="auth-email">
-              Email address
-            </label>
-            <input
-              id="auth-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={Boolean(emailError)}
-              aria-describedby={emailError ? 'auth-email-err' : undefined}
-              placeholder="alex@example.com"
-              required
-            />
-            {emailError ? (
-              <p id="auth-email-err" className="text-down text-[13px] mt-1">
-                {emailError}
-              </p>
-            ) : null}
+          <Divider />
+
+          <div className="text-center text-[14px] text-[var(--color-text-secondary)]">
+            {isRegister ? (
+              <>
+                Already have an account?{' '}
+                <Link
+                  href="/login"
+                  className="font-medium text-[var(--color-text-accent)] hover:underline"
+                >
+                  Sign in
+                </Link>
+              </>
+            ) : (
+              <>
+                New to Payday?{' '}
+                <Link
+                  href="/register"
+                  className="font-medium text-[var(--color-text-accent)] hover:underline"
+                >
+                  Create an account
+                </Link>
+              </>
+            )}
           </div>
-
-          <div>
-            <label
-              className="block text-[14px] font-medium text-ink mb-1.5"
-              htmlFor="auth-password"
-            >
-              Password
-            </label>
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              autoComplete={isRegister ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              aria-invalid={Boolean(passwordError)}
-              aria-describedby={
-                passwordError
-                  ? 'auth-password-err'
-                  : isRegister
-                    ? 'auth-password-hint'
-                    : undefined
-              }
-              required
-            />
-            {passwordError ? (
-              <p id="auth-password-err" className="text-down text-[13px] mt-1">
-                {passwordError}
-              </p>
-            ) : isRegister ? (
-              <p id="auth-password-hint" className="text-muted text-[13px] mt-1">
-                At least 8 characters.
-              </p>
-            ) : null}
-          </div>
-
-          {error ? (
-            <div
-              role="alert"
-              className="rounded-lg bg-[#fdf1f0] border border-[#f2c8c4] px-3.5 py-2.5 text-[14px] text-down"
-            >
-              {error}
-            </div>
-          ) : null}
-
-          <button className="btn primary w-full mt-1" type="submit" disabled={pending !== null}>
-            {pending === 'submit'
-              ? isRegister
-                ? 'Creating account…'
-                : 'Signing in…'
-              : isRegister
-                ? 'Create account'
-                : 'Sign in'}
-          </button>
-        </form>
-
-        {!isRegister && demoEnabled ? (
-          <div className="mt-4 pt-4 border-t border-line grid gap-2.5">
-            <button
-              className="btn w-full"
-              type="button"
-              disabled={pending !== null}
-              onClick={handleDemoLogin}
-            >
-              {pending === 'demo' ? 'Opening demo…' : 'Try demo account'}
-            </button>
-            <p className="text-[13px] text-muted text-center">
-              Explores sample paycheques with <span className="num">demo@payday.local</span>
-            </p>
-          </div>
-        ) : null}
-
-        <footer className="mt-5 pt-4 border-t border-line text-center text-[14px] text-muted">
-          {isRegister ? (
-            <>
-              Already have an account?{' '}
-              <Link href="/login" className="link text-accent-2">
-                Sign in
-              </Link>
-            </>
-          ) : (
-            <>
-              New to Payday?{' '}
-              <Link href="/register" className="link text-accent-2">
-                Create an account
-              </Link>
-            </>
-          )}
-        </footer>
-      </section>
+        </VStack>
+      </Card>
     </div>
   );
 }

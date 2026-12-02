@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { CalendarIcon, CheckIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 import { cn, fmt } from '@/lib/utils';
 
 export type YearOption = [value: string | number, label: string, totalCents: number];
@@ -91,15 +92,15 @@ export function YearDropdown({
   };
 
   return (
-    <div className="relative w-full sm:w-auto min-w-[232px]" ref={rootRef} onKeyDown={handleKeyDown}>
+    <div className="relative" ref={rootRef} onKeyDown={handleKeyDown}>
       <button
         ref={triggerRef}
         type="button"
         className={cn(
-          'w-full inline-flex items-center gap-2.5 min-h-[44px] pl-4 pr-3.5 rounded-full border text-white font-sans font-medium text-[15px] cursor-pointer transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]',
+          'inline-flex items-center gap-2 min-h-[36px] px-3 rounded-[var(--radius-element,10px)] border bg-[var(--color-background-surface)] text-[var(--color-text-primary)] font-medium text-[14px] cursor-pointer transition-colors duration-150 whitespace-nowrap',
           open
-            ? 'bg-white/16 border-white/40'
-            : 'bg-white/9 border-white/20 hover:bg-white/15 hover:border-white/35'
+            ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/15'
+            : 'border-[var(--color-border-emphasized)] hover:bg-[var(--color-background-muted)]'
         )}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -107,32 +108,20 @@ export function YearDropdown({
         aria-label={`Year: ${activeSummary}`}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="text-[13px] font-normal text-[#b9c8ce] pr-2.5 border-r border-white/16">
-          Year
-        </span>
-        <span className="font-mono text-sm text-left whitespace-nowrap">{activeSummary}</span>
-        <svg
+        <CalendarIcon className="size-4 text-[var(--color-icon-secondary)] shrink-0" aria-hidden="true" />
+        <span className="num">{displayValue}</span>
+        <ChevronDownIcon
           className={cn(
-            'size-4 ml-auto transition-transform duration-150',
-            open ? 'rotate-180 text-white' : 'text-[#b9c8ce]'
+            'size-3.5 text-[var(--color-icon-secondary)] shrink-0 transition-transform duration-150',
+            open && 'rotate-180'
           )}
-          viewBox="0 0 16 16"
-          fill="none"
           aria-hidden="true"
-        >
-          <path
-            d="M4 6l4 4 4-4"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        />
       </button>
       {open ? (
         <ul
           id={listboxId}
-          className="absolute top-[calc(100%+8px)] left-0 w-full z-25 m-0 p-1.5 list-none bg-card text-ink border border-line rounded-[14px] shadow-[0_16px_40px_rgb(31_48_56/.22)] origin-top animate-pop"
+          className="absolute top-[calc(100%+6px)] right-0 min-w-[232px] z-30 m-0 p-1.5 list-none bg-[var(--color-background-popover)] text-[var(--color-text-primary)] border border-[var(--color-border-emphasized)] rounded-[var(--radius-container,12px)] shadow-lg origin-top animate-pop"
           role="listbox"
           aria-label={ariaLabel}
         >
@@ -148,33 +137,27 @@ export function YearDropdown({
                   role="option"
                   aria-selected={selected}
                   className={cn(
-                    'w-full min-h-[42px] py-2 px-3 rounded-[9px] flex items-center gap-2.5 cursor-pointer font-sans font-medium text-[15px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2',
-                    selected ? 'bg-accent-soft text-accent-2' : 'text-ink hover:bg-surface'
+                    'w-full min-h-[38px] py-1.5 px-2.5 rounded-[8px] flex items-center gap-2 cursor-pointer font-medium text-[14px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:-outline-offset-2',
+                    selected
+                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-text-accent)]'
+                      : 'text-[var(--color-text-primary)] hover:bg-[var(--color-background-muted)]'
                   )}
                   onClick={() => handleSelect(val)}
                 >
-                  <svg
+                  <CheckIcon
                     className={cn(
-                      'size-4 text-accent shrink-0',
+                      'size-4 text-[var(--color-text-accent)] shrink-0',
                       selected ? 'opacity-100' : 'opacity-0'
                     )}
-                    viewBox="0 0 16 16"
-                    fill="none"
                     aria-hidden="true"
-                  >
-                    <path
-                      d="M3.5 8.5 6.5 11.5 12.5 5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  />
                   <span>{label}</span>
                   <span
                     className={cn(
                       'num ml-auto text-[13px] font-normal',
-                      selected ? 'text-accent-2' : 'text-muted'
+                      selected
+                        ? 'text-[var(--color-text-accent)]'
+                        : 'text-[var(--color-text-secondary)]'
                     )}
                   >
                     Net {fmt(tot)}
