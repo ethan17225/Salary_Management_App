@@ -99,6 +99,7 @@ async def save_import_log(
     row_count: int = 0,
     warning_count: int = 0,
     error_message: str | None = None,
+    benchmark_run_id: int | None = None,
 ) -> int | None:
     """Persist a pipeline log row on the injected session; never raises to callers."""
     try:
@@ -137,6 +138,7 @@ async def save_import_log(
                 if response_data is not None
                 else None
             ),
+            benchmark_run_id=benchmark_run_id,
         )
         db.add(entry)
         await db.commit()
@@ -224,6 +226,7 @@ def serialize_log_summary(entry: ImportPipelineLog) -> ImportPipelineLogSummary:
         stage=entry.stage,  # type: ignore[arg-type]
         status=entry.status,  # type: ignore[arg-type]
         parse_log_id=entry.parse_log_id,
+        benchmark_run_id=entry.benchmark_run_id,
         filename=entry.filename,
         file_size_bytes=entry.file_size_bytes,
         file_sha256=entry.file_sha256,

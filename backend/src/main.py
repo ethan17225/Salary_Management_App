@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.allocations import router as allocations_router
 from src.auth.router import router as auth_router
+from src.benchmarks.router import router as benchmarks_router
 from src.config import settings
 from src.database import init_db
 from src.exceptions import register_exception_handlers
@@ -62,6 +63,7 @@ app.include_router(paycheques_router)
 app.include_router(paycheques_export_router)
 app.include_router(settings_router)
 app.include_router(allocations_router)
+app.include_router(benchmarks_router)
 
 
 @app.get(

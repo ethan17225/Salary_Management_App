@@ -390,6 +390,32 @@ def ensure_schema_migrations(conn: Any) -> None:
         """,
     )
 
+    _exec_sql(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS benchmark_runs (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at    TEXT NOT NULL,
+            finished_at   TEXT NULL,
+            status        TEXT NOT NULL CHECK (status IN ('running', 'ok', 'error')),
+            label         TEXT NULL,
+            ocr_runtime   TEXT NULL,
+            vision_model  TEXT NULL,
+            prompt_sha256 TEXT NULL,
+            sample_count  INTEGER NOT NULL DEFAULT 0,
+            docs_clean    INTEGER NOT NULL DEFAULT 0
+                          CHECK (docs_clean >= 0 AND docs_clean <= sample_count),
+            field_total   INTEGER NOT NULL DEFAULT 0,
+            field_correct INTEGER NOT NULL DEFAULT 0
+                          CHECK (field_correct >= 0 AND field_correct <= field_total),
+            duration_ms   INTEGER NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
+            error_message TEXT NULL,
+            results_json  TEXT NOT NULL DEFAULT '[]'
+        )
+        """,
+    )
+
     source_cols = _table_columns(conn, "sources")
     paycheque_cols = _table_columns(conn, "paycheques")
     settings_cols = _table_columns(conn, "settings")
@@ -592,6 +618,12 @@ def ensure_schema_migrations(conn: Any) -> None:
             "ALTER TABLE import_pipeline_logs "
             f"ADD COLUMN user_id INTEGER NOT NULL DEFAULT {owner_id}",
         )
+    if log_cols and "benchmark_run_id" not in log_cols:
+        _exec_sql(
+            conn,
+            "ALTER TABLE import_pipeline_logs ADD COLUMN benchmark_run_id INTEGER NULL "
+            "REFERENCES benchmark_runs(id) ON DELETE CASCADE",
+        )
 
     if _table_exists(conn, "sources"):
         _exec_sql(
@@ -643,6 +675,15 @@ def ensure_schema_migrations(conn: Any) -> None:
         conn,
         "CREATE INDEX IF NOT EXISTS idx_import_pipeline_logs_parse_log_id "
         "ON import_pipeline_logs (parse_log_id) WHERE parse_log_id IS NOT NULL",
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_import_pipeline_logs_benchmark_run_id "
+        "ON import_pipeline_logs (benchmark_run_id) WHERE benchmark_run_id IS NOT NULL",
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_benchmark_runs_user_id_id ON benchmark_runs (user_id, id)",
     )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):

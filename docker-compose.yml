@@ -45,6 +45,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - payday-data:/data:ro   # Legacy SQLite volume kept read-only for burn-in rollback
+      - ./benchmarks:/benchmarks:ro   # Private labelled samples for scripts.run_benchmark (gitignored)
     depends_on:
       postgres:
         condition: service_healthy

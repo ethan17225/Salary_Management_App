@@ -4,6 +4,7 @@ import io
 import json
 import math
 import re
+import time
 from datetime import date
 from typing import Any
 
@@ -11,11 +12,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import settings
 from src.exceptions import BadRequestError, is_fk_violation
+from src.paycheques import import_logs
 from src.paycheques.constants import MAX_HOURS, MAX_NOTE_LENGTH, ErrorCode
 from src.paycheques.exceptions import InvalidSourceReference
+from src.paycheques.import_logs import PipelineTrace
 from src.paycheques.models import ImportPipelineLog, Paycheque
+from src.paycheques.parsers import detect_mime, parse_upload
 from src.paycheques.schemas import (
+    ParseResponse,
     PaychequeCreate,
     PaychequeImportPayload,
     PaychequeImportResponse,
@@ -42,6 +48,82 @@ _IMPORT_COLORS = (
 
 def _safe_csv_cell(text: str) -> str:
     return f"'{text}" if text.startswith(_CSV_FORMULA_PREFIXES) else text
+
+
+async def parse_and_log(
+    db: AsyncSession,
+    user_id: int,
+    content: bytes,
+    filename: str,
+    *,
+    benchmark_run_id: int | None = None,
+) -> tuple[ParseResponse | None, int | None, Exception | None]:
+    """Parse a file with the user's sources and save its step trace.
+
+    Returns (result, log_id, error); exactly one of result/error is set."""
+    t0 = time.monotonic()
+    trace = PipelineTrace()
+    file_sha256 = hashlib.sha256(content).hexdigest()
+    log_meta: dict[str, Any] = {
+        "user_id": user_id,
+        "stage": "parse",
+        "filename": filename,
+        "file_size_bytes": len(content),
+        "file_sha256": file_sha256,
+        "ocr_runtime": settings.OCR_RUNTIME,
+        "vision_model": (
+            settings.VISION_MODEL_NAME if settings.effective_vision_base_url else None
+        ),
+        "benchmark_run_id": benchmark_run_id,
+    }
+    try:
+        res = await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
+        source_rows = res.all()
+        sources_by_id = {sid: name for sid, name in source_rows}
+        alias_res = await db.execute(
+            select(SourceAlias.raw_name, SourceAlias.source_id).where(
+                SourceAlias.user_id == user_id
+            )
+        )
+        source_aliases = {
+            raw.strip().lower(): sources_by_id[sid]
+            for raw, sid in alias_res.all()
+            if raw and raw.strip() and sid in sources_by_id
+        }
+        result = await parse_upload(
+            content,
+            filename,
+            known_sources=[name for _, name in source_rows],
+            source_aliases=source_aliases,
+            trace=trace,
+        )
+        log_id = await import_logs.save_import_log(
+            db,
+            **log_meta,
+            status="ok",
+            duration_ms=int((time.monotonic() - t0) * 1000),
+            detected_mime=result.detected_mime,
+            parser_used=result.parser_used,
+            used_llm_fallback=result.used_llm_fallback,
+            row_count=len(result.rows),
+            warning_count=sum(len(r.warnings) for r in result.rows),
+            steps=trace.steps,
+            response_data=import_logs.compact_parse_response(result),
+        )
+        result.parse_log_id = log_id
+        return result, log_id, None
+    except Exception as exc:
+        await db.rollback()
+        log_id = await import_logs.save_import_log(
+            db,
+            **log_meta,
+            status="error",
+            duration_ms=int((time.monotonic() - t0) * 1000),
+            detected_mime=detect_mime(content, filename),
+            error_message=getattr(exc, "detail", None) or str(exc),
+            steps=trace.steps,
+        )
+        return None, log_id, exc
 
 
 def compute_paycheque_import_hash(source_id: int, paid_on: str, amount_cents: int) -> str:

@@ -1,11 +1,9 @@
-import hashlib
 import re
 import time
 from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response, UploadFile, status
-from sqlalchemy import select
 
 from src.auth.dependencies import CurrentUserDep
 from src.config import settings
@@ -16,8 +14,6 @@ from src.paycheques import import_logs, service
 from src.paycheques.constants import MAX_UPLOAD_BYTES
 from src.paycheques.dependencies import ValidPaychequeDep
 from src.paycheques.exceptions import FileTooLarge
-from src.paycheques.import_logs import PipelineTrace
-from src.paycheques.parsers import detect_mime, parse_upload
 from src.paycheques.schemas import (
     ImportPipelineLogDetail,
     ImportPipelineLogSummary,
@@ -28,7 +24,6 @@ from src.paycheques.schemas import (
     PaychequeResponse,
     PaychequeUpdate,
 )
-from src.sources.models import Source, SourceAlias
 
 router = APIRouter(
     prefix="/api/paycheques",
@@ -223,7 +218,6 @@ async def parse_paycheque_file(
 ) -> ParseResponse:
     user_id = current_user.id
     t0 = time.monotonic()
-    trace = PipelineTrace()
     filename = file.filename or "upload"
     ocr_runtime = settings.OCR_RUNTIME
     vision_model = settings.VISION_MODEL_NAME if settings.effective_vision_base_url else None
@@ -260,68 +254,11 @@ async def parse_paycheque_file(
         )
         raise err_empty
 
-    file_sha256 = hashlib.sha256(content).hexdigest()
-    try:
-        res = await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
-        source_rows = res.all()
-        sources_by_id = {sid: name for sid, name in source_rows}
-        source_names = [name for _, name in source_rows]
-        alias_res = await db.execute(
-            select(SourceAlias.raw_name, SourceAlias.source_id).where(
-                SourceAlias.user_id == user_id
-            )
-        )
-        source_aliases = {
-            raw.strip().lower(): sources_by_id[sid]
-            for raw, sid in alias_res.all()
-            if raw and raw.strip() and sid in sources_by_id
-        }
-        result = await parse_upload(
-            content,
-            filename,
-            known_sources=source_names,
-            source_aliases=source_aliases,
-            trace=trace,
-        )
-        log_id = await import_logs.save_import_log(
-            db,
-            user_id=user_id,
-            stage="parse",
-            status="ok",
-            duration_ms=int((time.monotonic() - t0) * 1000),
-            filename=filename,
-            file_size_bytes=len(content),
-            file_sha256=file_sha256,
-            detected_mime=result.detected_mime,
-            ocr_runtime=ocr_runtime,
-            vision_model=vision_model,
-            parser_used=result.parser_used,
-            used_llm_fallback=result.used_llm_fallback,
-            row_count=len(result.rows),
-            warning_count=sum(len(r.warnings) for r in result.rows),
-            steps=trace.steps,
-            response_data=import_logs.compact_parse_response(result),
-        )
-        result.parse_log_id = log_id
-        return result
-    except Exception as exc:
-        await db.rollback()
-        await import_logs.save_import_log(
-            db,
-            user_id=user_id,
-            stage="parse",
-            status="error",
-            duration_ms=int((time.monotonic() - t0) * 1000),
-            filename=filename,
-            file_size_bytes=len(content),
-            file_sha256=file_sha256,
-            detected_mime=detect_mime(content, filename),
-            ocr_runtime=ocr_runtime,
-            vision_model=vision_model,
-            error_message=getattr(exc, "detail", None) or str(exc),
-            steps=trace.steps,
-        )
-        raise
+    result, _, exc = await service.parse_and_log(db, user_id, content, filename)
+    if exc is not None:
+        raise exc
+    assert result is not None
+    return result
 
 
 @router.get(

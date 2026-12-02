@@ -66,8 +66,9 @@ async def db_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]
             else:
                 await conn.execute(
                     text(
-                        "TRUNCATE TABLE import_pipeline_logs, paycheques, source_aliases, "
-                        "sources, allocation_rules, settings, users RESTART IDENTITY CASCADE"
+                        "TRUNCATE TABLE import_pipeline_logs, benchmark_runs, paycheques, "
+                        "source_aliases, sources, allocation_rules, settings, users "
+                        "RESTART IDENTITY CASCADE"
                     )
                 )
     else:
@@ -2501,6 +2502,104 @@ async def test_database_url_ssl_and_seed_guard(monkeypatch: pytest.MonkeyPatch) 
             assert src_count == 0
     finally:
         await mem_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_benchmark_batch_scores_files_and_lists_logs_with_their_batch(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from PIL import Image
+    from pydantic import ValidationError
+
+    from src.benchmarks.schemas import BenchmarkSample
+    from src.benchmarks.service import run_benchmark, score_row
+    from src.paycheques.schemas import ParsedPaychequeRow
+
+    # Scoring: exact cents, empty == 0.00, source ignores case, unlisted fields aren't scored
+    row = ParsedPaychequeRow(source_name="kung fu tea", amount="611.86", tax="12.5", hours=7.0)
+    assert score_row(
+        row, {"source_name": "Kung Fu Tea", "amount": "611.860", "deductions": "0.00"}
+    ) == {}
+    assert score_row(row, {"tax": "12.05", "paid_on": "2026-11-20"}) == {
+        "tax": {"expected": "12.05", "actual": "12.5"},
+        "paid_on": {"expected": "2026-11-20", "actual": None},
+    }
+    with pytest.raises(ValidationError):
+        BenchmarkSample.model_validate({"file": "../secret.pdf", "expected": {}})
+
+    buf = io.BytesIO()
+    Image.new("RGB", (200, 100), "white").save(buf, format="PNG")
+    (tmp_path / "cheque.png").write_bytes(buf.getvalue())
+    (tmp_path / "notes.txt").write_text("not a paystub", encoding="utf-8")
+    (tmp_path / "labels.json").write_text(
+        json.dumps(
+            {
+                "samples": [
+                    {
+                        "file": "cheque.png",
+                        "expected": {
+                            "source_name": "Kung Fu Tea",
+                            "paid_on": "2026-11-20",
+                            "amount": "611.86",
+                            "gross": None,
+                        },
+                    },
+                    {"file": "notes.txt", "expected": {"amount": "1.00"}},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(extractors, "vision_available", lambda: True)
+
+    async def _vision(_images: list, **_kw: object) -> dict:
+        return {
+            "document_type": "cheque",
+            "source_name": "Kung Fu Tea",
+            "paid_on": "2026-11-20",
+            "numeric_amount": "611.86",
+            "written_amount": "Six hundred eleven 86/100",
+        }
+
+    monkeypatch.setattr(extractors, "vision_extract", _vision)
+
+    # The unsupported .txt fails inside the batch (session rollback) without stopping it
+    async with db_session_factory() as session:
+        run = await run_benchmark(session, 1, tmp_path, label="unit")
+    assert (run.status, run.sample_count, run.docs_clean) == ("ok", 2, 1)
+    assert (run.field_correct, run.field_total, run.label) == (4, 5, "unit")
+
+    assert [r["id"] for r in (await client.get("/api/benchmarks")).json()] == [run.id]
+    detail = (await client.get(f"/api/benchmarks/{run.id}")).json()
+    good, bad = detail["results"]
+    assert (good["file"], good["parser_used"], good["misses"], good["error"]) == (
+        "cheque.png",
+        "vision",
+        {},
+        None,
+    )
+    assert bad["error"] and bad["misses"] == {"amount": {"expected": "1.00", "actual": None}}
+
+    # Every file's pipeline log is saved, viewable, and listed with its batch id
+    log = (await client.get(f"/api/paycheques/import-logs/{good['log_id']}")).json()
+    assert (log["filename"], log["parser_used"], log["benchmark_run_id"]) == (
+        "cheque.png",
+        "vision",
+        run.id,
+    )
+    err_log = (await client.get(f"/api/paycheques/import-logs/{bad['log_id']}")).json()
+    assert err_log["status"] == "error"
+    listed = {
+        e["id"]: e["benchmark_run_id"]
+        for e in (await client.get("/api/paycheques/import-logs")).json()
+    }
+    assert listed[good["log_id"]] == listed[bad["log_id"]] == run.id
+    assert (await client.get("/api/benchmarks/999999")).status_code == 404
 
 
 if __name__ == "__main__":

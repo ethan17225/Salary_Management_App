@@ -9,6 +9,7 @@ from sqlalchemy.engine import Connection
 
 import src.allocations  # noqa: F401
 import src.auth.models  # noqa: F401
+import src.benchmarks.models  # noqa: F401
 import src.paycheques.models  # noqa: F401
 import src.settings.models  # noqa: F401
 import src.sources.models  # noqa: F401

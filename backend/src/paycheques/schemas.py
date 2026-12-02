@@ -191,6 +191,7 @@ class ImportPipelineLogSummary(CustomModel):
     stage: Literal["parse", "import"]
     status: Literal["ok", "error"]
     parse_log_id: int | None = None
+    benchmark_run_id: int | None = None
     filename: str | None = None
     file_size_bytes: int | None = None
     file_sha256: str | None = None

@@ -1,6 +1,7 @@
 from sqlalchemy import BigInteger, CheckConstraint, Float, ForeignKey, Index, Integer, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from src.benchmarks.models import BenchmarkRun  # noqa: F401  (FK target must be registered)
 from src.models import Base
 
 
@@ -73,6 +74,12 @@ class ImportPipelineLog(Base):
             sqlite_where=text("parse_log_id IS NOT NULL"),
             postgresql_where=text("parse_log_id IS NOT NULL"),
         ),
+        Index(
+            "idx_import_pipeline_logs_benchmark_run_id",
+            "benchmark_run_id",
+            sqlite_where=text("benchmark_run_id IS NOT NULL"),
+            postgresql_where=text("benchmark_run_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -99,3 +106,6 @@ class ImportPipelineLog(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     steps_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     response_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    benchmark_run_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("benchmark_runs.id", ondelete="CASCADE"), nullable=True
+    )
