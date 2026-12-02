@@ -2,6 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { ArrowUpTrayIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
+import { HStack } from '@astryxdesign/core/HStack';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Source } from '@/types/payday';
@@ -38,14 +51,42 @@ const READ_AS: Record<ParseResponse['parser_used'], string> = {
   vision: 'local vision AI',
   ocr: 'scan (OCR)',
 };
-const TONE_CLASS = { down: 'text-down', warn: 'text-ink', up: 'text-up' } as const;
-const DOT_CLASS = { down: 'bg-down', warn: 'bg-warn', up: 'bg-up' } as const;
+const TONE_CLASS = {
+  down: 'text-[var(--down)]',
+  warn: 'text-[var(--color-text-primary)]',
+  up: 'text-[var(--up)]',
+} as const;
+const DOT_CLASS = {
+  down: 'bg-[var(--down)]',
+  warn: 'bg-[var(--warn)]',
+  up: 'bg-[var(--up)]',
+} as const;
 const SAMPLE_CSV_HREF =
   'data:text/csv;charset=utf-8,' +
   encodeURIComponent(
     'date,source,amount,gross,tax,deductions,hours,note\n' +
       '2026-11-01,Example Employer,1500.00,2000.00,350.00,150.00,80,Biweekly pay\n'
   );
+
+const CORE_MAPPING_FIELDS: ReadonlyArray<{ key: SheetColumnField; label: string }> = [
+  { key: 'amount', label: 'Take-home' },
+  { key: 'source_name', label: 'Source' },
+  { key: 'paid_on', label: 'Full date' },
+  { key: 'month', label: 'Month' },
+  { key: 'day', label: 'Day / date' },
+  { key: 'year', label: 'Year' },
+];
+
+const OPTIONAL_MAPPING_FIELDS: ReadonlyArray<{ key: SheetColumnField; label: string }> = [
+  { key: 'gross', label: 'Gross' },
+  { key: 'tax', label: 'Tax' },
+  { key: 'deductions', label: 'Deductions' },
+  { key: 'hours', label: 'Hours' },
+  { key: 'note', label: 'Note / type' },
+];
+
+const CONTROL_CLASS =
+  'h-[36px] px-2.5 rounded-[8px] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] text-[13px] text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]';
 
 let nextRowId = 0;
 
@@ -82,10 +123,8 @@ function rowStatus(row: Row): Status {
   return { tone: 'up', text: 'Ready' };
 }
 
-// Two steps: upload -> POST /api/paycheques/parse (saves nothing) -> review & edit -> commit
-// through the existing idempotent /import, so re-importing fixed rows never duplicates.
 export function ImportDialog({ sources }: { sources: Source[] }) {
-  const dlgRef = useRef<HTMLDialogElement | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const { toast } = useDialogs();
@@ -95,6 +134,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   const [activeSheet, setActiveSheet] = useState<string>('__all__');
   const [showMapper, setShowMapper] = useState(false);
   const [mapperSheet, setMapperSheet] = useState<string>('');
+  const [optionalFieldsOpen, setOptionalFieldsOpen] = useState<boolean | null>(null);
   const [sheetOverrides, setSheetOverrides] = useState<Record<string, SheetOverride>>({});
   const [autoCreate, setAutoCreate] = useState(true);
   const [dragOver, setDragOver] = useState(false);
@@ -102,6 +142,9 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   const [pending, setPending] = useState<'' | 'parse' | 'import'>('');
   const [parsingFile, setParsingFile] = useState<ParsingFile | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const [tableScroll, setTableScroll] = useState({ canLeft: false, canRight: false });
 
   const statuses = rows.map(rowStatus);
   const blocked = statuses.filter((s) => s.tone === 'down').length;
@@ -130,6 +173,50 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     return () => window.clearInterval(id);
   }, [pending]);
 
+  useEffect(() => {
+    const el = tableScrollRef.current;
+    if (!el) {
+      setTableScroll((prev) =>
+        prev.canLeft || prev.canRight ? { canLeft: false, canRight: false } : prev
+      );
+      return;
+    }
+
+    const sync = () => {
+      const canLeft = el.scrollLeft > 1;
+      const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setTableScroll((prev) =>
+        prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }
+      );
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const bodyEl = bodyScrollRef.current;
+      const canScrollVertically =
+        el.scrollHeight > el.clientHeight + 1 ||
+        Boolean(bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 1);
+      if (e.shiftKey || !canScrollVertically) {
+        el.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    };
+
+    sync();
+    el.addEventListener('scroll', sync, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: false });
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+
+    return () => {
+      el.removeEventListener('scroll', sync);
+      el.removeEventListener('wheel', onWheel);
+      observer.disconnect();
+    };
+  }, [meta, visibleRowEntries.length, showMapper]);
+
   function reset() {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -141,6 +228,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     setActiveSheet('__all__');
     setShowMapper(false);
     setMapperSheet('');
+    setOptionalFieldsOpen(null);
     setSheetOverrides({});
     setDragOver(false);
     setErr('');
@@ -198,7 +286,6 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     }
   }
 
-  // Any edit means the user has checked the row, so its parser warnings are cleared.
   function updateRow(id: number, patch: Partial<ParsedRow>) {
     setRows((prev) =>
       prev.map((r) => (r._id === id ? { ...r, ...patch, warnings: [], confidence: 1 } : r))
@@ -256,10 +343,10 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
         toast(parts.join(' · '));
       }
       if (data.error_count === 0) {
-        dlgRef.current?.close();
+        reset();
+        setIsOpen(false);
         return;
       }
-      // Keep only the failed rows (errors are 1-based indexes into the rows we sent).
       const failed = new Map(data.errors.map((e) => [e.row, e.error]));
       setRows((prev) =>
         prev.flatMap((r, i) => {
@@ -279,86 +366,93 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
 
   return (
     <>
-      <button
+      <Button
         type="button"
-        className="btn"
+        variant="secondary"
+        icon={<ArrowUpTrayIcon className="size-4" aria-hidden="true" />}
+        label="Import"
         onClick={() => {
           reset();
-          dlgRef.current?.showModal();
+          setIsOpen(true);
         }}
-      >
-        Import paycheques
-      </button>
-      <dialog
-        ref={dlgRef}
-        aria-labelledby="importTitle"
-        onCancel={(e) => {
-          if (pending === 'import') {
-            e.preventDefault();
-            return;
+      />
+      <Dialog
+        isOpen={isOpen}
+        onOpenChange={(open) => {
+          if (!open && pending !== 'import') {
+            reset();
+            setIsOpen(false);
           }
-          reset();
         }}
-        className={meta ? 'w-[min(1040px,calc(100%-24px))]' : undefined}
+        width={meta ? 'min(1120px, calc(100vw - 24px))' : 560}
+        maxHeight="88dvh"
+        purpose="form"
+        padding={5}
       >
-        <div className="grid gap-[18px] p-[26px]">
-          <div>
-            <h2 id="importTitle" className="text-[22px] font-medium tracking-[-0.02em]">
-              Import paycheques
-            </h2>
-            <p className="text-sm text-muted mt-1">
-              {meta
+        <div className="flex flex-col flex-1 min-h-0 min-w-0 gap-4">
+          <DialogHeader
+            title="Import paycheques"
+            subtitle={
+              meta
                 ? 'Check each row and fix anything flagged. Rows already saved are skipped.'
-                : 'Upload a spreadsheet (CSV, TSV, XLSX), a paystub PDF, or a photo of a paystub or cheque. Files are read on this server and never sent anywhere else.'}
-            </p>
-          </div>
+                : 'Upload a spreadsheet (CSV, TSV, XLSX), paystub PDF, or photo. Processed locally.'
+            }
+            onOpenChange={(open) => {
+              if (!open && pending !== 'import') {
+                reset();
+                setIsOpen(false);
+              }
+            }}
+          />
+
+          <div
+            ref={bodyScrollRef}
+            className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden -mx-1 px-1 py-0.5"
+          >
+            <VStack gap={4} className="min-w-0 w-full">
 
           {!meta ? (
             pending === 'parse' && parsingFile ? (
-              <div
+              <VStack
+                gap={3}
+                padding={4}
+                className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
                 role="status"
                 aria-busy="true"
-                className="rounded-xl border border-line bg-bg p-4 grid gap-3"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      aria-hidden
-                      className="size-4 shrink-0 rounded-full border-2 border-accent/25 border-t-accent motion-safe:animate-spin"
-                    />
-                    <span className="text-sm font-medium text-ink truncate">
-                      {parsingFile.name}
-                    </span>
-                    <span className="num text-[13px] text-muted shrink-0">
-                      {formatSize(parsingFile.size)}
-                    </span>
-                  </div>
-                  <span className="num text-[13px] text-muted shrink-0">{elapsedSec}s</span>
-                </div>
+                <HStack gap={3} hAlign="between" vAlign="center">
+                  <Text type="label" weight="semibold" maxLines={1}>
+                    {parsingFile.name} ({formatSize(parsingFile.size)})
+                  </Text>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {elapsedSec}s
+                  </Text>
+                </HStack>
 
-                <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
-                  <div className="h-full w-1/3 rounded-full bg-accent motion-safe:animate-indeterminate" />
-                </div>
+                <ProgressBar
+                  label={parseStageLabel(parsingFile.kind, elapsedSec)}
+                  isIndeterminate
+                />
 
-                <p className="text-sm text-ink">
+                <Text as="p" type="supporting" color="secondary">
                   {parseStageLabel(parsingFile.kind, elapsedSec)}
-                </p>
+                </Text>
 
                 <div className="grid gap-2 pt-1" aria-hidden="true">
                   <div className="grid grid-cols-4 gap-2">
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
                   </div>
                   <div className="grid grid-cols-4 gap-2">
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
                   </div>
                 </div>
-              </div>
+              </VStack>
             ) : (
               <div
                 onDragOver={(e) => {
@@ -373,40 +467,47 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                   setDragOver(false);
                   void handleFile(e.dataTransfer.files?.[0]);
                 }}
-                className={`grid gap-1.5 text-sm font-medium rounded-xl border border-dashed p-4 transition-[border-color,background-color] duration-150 ${
-                  dragOver ? 'border-accent bg-accent-soft' : 'border-line bg-bg'
+                className={`grid gap-2 text-[14px] font-medium rounded-[var(--radius-container,12px)] border border-dashed p-5 transition-colors duration-150 ${
+                  dragOver
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]'
+                    : 'border-[var(--color-border-emphasized)] bg-[var(--color-background-muted)]'
                 }`}
               >
-                <label htmlFor="importFileInput">File</label>
+                <label htmlFor="importFileInput" className="text-[var(--color-text-primary)]">
+                  Choose a paystub, cheque, or spreadsheet
+                </label>
                 <input
                   id="importFileInput"
                   ref={fileRef}
                   type="file"
                   accept={ACCEPT}
-                  className="py-2 cursor-pointer bg-card"
+                  className="py-2 px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-surface)] text-[14px] cursor-pointer"
                   onChange={(e) => void handleFile(e.target.files?.[0])}
                 />
-                <p className="text-[13px] font-normal text-muted">
-                  Drop a file here or browse (up to 10 MB). You can review every row before anything
-                  is saved.
-                </p>
-                <a
-                  href={SAMPLE_CSV_HREF}
-                  download="payday-template.csv"
-                  className="text-[13px] font-medium text-accent hover:underline justify-self-start"
-                >
-                  Download sample CSV template
-                </a>
+                <Text as="p" type="supporting" color="secondary">
+                  Drop a file here or browse (up to 10 MB). Review every parsed row before saving.
+                </Text>
+                <div>
+                  <a
+                    href={SAMPLE_CSV_HREF}
+                    download="payday-template.csv"
+                    className="text-[13px] font-medium text-[var(--color-text-accent)] hover:underline"
+                  >
+                    Download sample CSV template
+                  </a>
+                </div>
               </div>
             )
           ) : (
             <>
               <div className="flex flex-wrap items-end justify-between gap-3">
-                <p className="text-sm text-muted">
-                  <span className="font-medium text-ink">{meta.filename}</span> ·{' '}
-                  <span className="num">{rows.length}</span> row{rows.length === 1 ? '' : 's'} ·
+                <div className="text-[13px] text-[var(--color-text-secondary)]">
+                  <span className="font-semibold text-[var(--color-text-primary)]">
+                    {meta.filename}
+                  </span>{' '}
+                  · <span className="num">{rows.length}</span> row{rows.length === 1 ? '' : 's'} ·
                   read as {READ_AS[meta.parser_used]}
-                  {meta.used_llm_fallback ? ' with the local AI model' : ''}
+                  {meta.used_llm_fallback ? ' with local AI' : ''}
                   {meta.parse_log_id ? (
                     <>
                       {' '}
@@ -415,57 +516,59 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                         href={`/paycheques/logs/${meta.parse_log_id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-accent font-medium hover:underline"
+                        className="text-[var(--color-text-accent)] font-medium hover:underline"
                       >
                         Inspect log #{meta.parse_log_id}
                       </Link>
                     </>
                   ) : null}
                   {meta.unmapped_columns.length > 0 ? (
-                    <span className="block">Ignored columns: {meta.unmapped_columns.join(', ')}</span>
-                  ) : null}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {sheets.length > 0 ? (
-                    <button
-                      type="button"
-                      className="btn min-h-[40px]"
-                      aria-expanded={showMapper}
-                      onClick={() => setShowMapper((prev) => !prev)}
-                    >
-                      {showMapper ? 'Hide column mapping' : 'Map columns & start row'}
-                    </button>
-                  ) : null}
-                  {missingSource && sources.length > 0 ? (
-                    <label className="grid gap-1.5 text-sm font-medium min-w-[220px]">
-                      Source for rows without one
-                      <select value="" onChange={(e) => fillMissingSource(e.target.value)}>
-                        <option value="" disabled>
-                          Pick a source
-                        </option>
-                        {sources.map((s) => (
-                          <option key={s.id} value={s.name}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <span className="block mt-0.5">
+                      Ignored columns: {meta.unmapped_columns.join(', ')}
+                    </span>
                   ) : null}
                 </div>
+                <HStack gap={2} vAlign="end" wrap="wrap">
+                  {sheets.length > 0 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      label={showMapper ? 'Hide column mapping' : 'Map columns & start row'}
+                      onClick={() => setShowMapper((prev) => !prev)}
+                    />
+                  ) : null}
+                  {missingSource && sources.length > 0 ? (
+                    <div className="min-w-[190px]">
+                      <Selector
+                        size="sm"
+                        width="100%"
+                        label="Fill missing source"
+                        isLabelHidden
+                        placeholder="Fill missing source…"
+                        options={sources.map((s) => ({ value: s.name, label: s.name }))}
+                        value={undefined}
+                        onChange={(val) => {
+                          if (val) fillMissingSource(val);
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </HStack>
               </div>
 
               {sheetTabs.length > 1 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
                   <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Sheets">
                     <button
                       type="button"
                       role="tab"
                       aria-selected={activeSheet === '__all__'}
                       onClick={() => setActiveSheet('__all__')}
-                      className={`min-h-[36px] px-3 rounded-full text-[13px] font-medium border transition-colors ${
+                      className={`h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
                         activeSheet === '__all__'
-                          ? 'bg-accent text-white border-accent'
-                          : 'bg-bg text-ink border-line hover:bg-surface'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] border-[var(--color-accent)]'
+                          : 'bg-[var(--color-background-surface)] text-[var(--color-text-primary)] border-[var(--color-border)] hover:bg-[var(--color-background-muted)]'
                       }`}
                     >
                       All (<span className="num">{rows.length}</span>)
@@ -481,11 +584,12 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                           onClick={() => {
                             setActiveSheet(tab.name);
                             setMapperSheet(tab.name);
+                            setOptionalFieldsOpen(null);
                           }}
-                          className={`min-h-[36px] px-3 rounded-full text-[13px] font-medium border transition-colors ${
+                          className={`h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
                             selected
-                              ? 'bg-accent text-white border-accent'
-                              : 'bg-bg text-ink border-line hover:bg-surface'
+                              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] border-[var(--color-accent)]'
+                              : 'bg-[var(--color-background-surface)] text-[var(--color-text-primary)] border-[var(--color-border)] hover:bg-[var(--color-background-muted)]'
                           }`}
                         >
                           {tab.name} (<span className="num">{tab.count}</span>)
@@ -493,172 +597,281 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                       );
                     })}
                   </div>
-                  <label className="flex items-center gap-2 text-[13px] font-medium text-muted shrink-0">
-                    Sheet
-                    <select
-                      aria-label="Filter by sheet"
-                      value={activeSheet}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setActiveSheet(val);
-                        if (val !== '__all__') setMapperSheet(val);
-                      }}
-                      className="min-h-[38px] w-auto max-w-[240px] text-[13px]"
-                    >
-                      <option value="__all__">All sheets ({rows.length})</option>
-                      {sheetTabs.map((tab) => (
-                        <option key={tab.name} value={tab.name}>
-                          {tab.name} ({tab.count})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                 </div>
               ) : null}
 
               {showMapper && activeMapperSheet && activeOverride ? (
-                <div className="rounded-xl border border-line bg-bg p-4 grid gap-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    {sheets.length > 1 ? (
-                      <label className="grid gap-1 text-[13px] font-medium">
-                        Sheet to configure
-                        <select
-                          value={activeMapperSheet.name}
-                          onChange={(e) => {
-                            setMapperSheet(e.target.value);
-                            if (activeSheet !== '__all__') setActiveSheet(e.target.value);
+                (() => {
+                  const headerRow =
+                    activeOverride.headerRowIndex >= 0
+                      ? activeMapperSheet.raw_rows[activeOverride.headerRowIndex] ?? []
+                      : [];
+                  const sampleRow =
+                    activeMapperSheet.raw_rows[
+                      activeOverride.headerRowIndex >= 0
+                        ? activeOverride.headerRowIndex + 1
+                        : 0
+                    ] ?? [];
+                  const colCount = Math.max(
+                    headerRow.length,
+                    sampleRow.length,
+                    ...activeMapperSheet.raw_rows.slice(0, 10).map((r) => r.length)
+                  );
+                  const columnOptions = Array.from({ length: colCount }, (_, cIdx) => {
+                    const hdr = (headerRow[cIdx] ?? '').trim();
+                    const sample = (sampleRow[cIdx] ?? '').trim();
+                    return {
+                      value: String(cIdx),
+                      label: hdr ? `Col ${colLetter(cIdx)} · ${hdr}` : `Col ${colLetter(cIdx)}`,
+                      description: sample && sample !== hdr ? `e.g. "${sample}"` : undefined,
+                    };
+                  });
+                  const headerRowOptions = [
+                    {
+                      value: '-1',
+                      label: 'No header row',
+                      description: 'Start importing at row 1',
+                    },
+                    ...activeMapperSheet.raw_rows.slice(0, 20).map((r, rIdx) => {
+                      const preview = r
+                        .filter((c): c is string => Boolean(c && c.trim()))
+                        .slice(0, 4)
+                        .join(' · ');
+                      return {
+                        value: String(rIdx),
+                        label: `Row ${rIdx + 1}`,
+                        description: preview || 'Blank row',
+                      };
+                    }),
+                  ];
+
+                  const totalMapped = MAPPING_FIELDS.filter(
+                    ({ key }) =>
+                      activeOverride.mapping[key] !== null &&
+                      activeOverride.mapping[key] !== undefined
+                  ).length;
+                  const optionalMappedCount = OPTIONAL_MAPPING_FIELDS.filter(
+                    ({ key }) =>
+                      activeOverride.mapping[key] !== null &&
+                      activeOverride.mapping[key] !== undefined
+                  ).length;
+                  const hasRequiredMappings =
+                    activeOverride.mapping.amount != null &&
+                    (activeOverride.mapping.paid_on != null || activeOverride.mapping.day != null);
+                  const showOptional = optionalFieldsOpen ?? optionalMappedCount > 0;
+
+                  const renderMappingSelector = ({
+                    key,
+                    label,
+                  }: {
+                    key: SheetColumnField;
+                    label: string;
+                  }) => {
+                    const selectedIdx = activeOverride.mapping[key];
+                    const sampleVal =
+                      selectedIdx !== null && selectedIdx !== undefined
+                        ? (sampleRow[selectedIdx] ?? '').trim()
+                        : '';
+                    return (
+                      <div key={key} className="min-w-0">
+                        <Selector
+                          size="sm"
+                          width="100%"
+                          hasClear
+                          label={label}
+                          placeholder="Not mapped"
+                          description={sampleVal ? `e.g. "${sampleVal}"` : undefined}
+                          options={columnOptions}
+                          value={
+                            selectedIdx === null || selectedIdx === undefined
+                              ? null
+                              : String(selectedIdx)
+                          }
+                          onChange={(val) => {
+                            const idx = val === null ? null : Number(val);
+                            applySheetOverride(activeMapperSheet, {
+                              ...activeOverride,
+                              mapping: {
+                                ...activeOverride.mapping,
+                                [key]: idx,
+                              } as Partial<Record<SheetColumnField, number | null>>,
+                            });
                           }}
-                          className="min-h-[40px] text-sm"
-                        >
-                          {sheets.map((s) => (
-                            <option key={s.name} value={s.name}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : null}
+                        />
+                      </div>
+                    );
+                  };
 
-                    <label className="grid gap-1 text-[13px] font-medium">
-                      Header / start row
-                      <select
-                        value={activeOverride.headerRowIndex}
-                        onChange={(e) =>
-                          applySheetOverride(activeMapperSheet, {
-                            ...activeOverride,
-                            headerRowIndex: Number(e.target.value),
-                          })
-                        }
-                        className="min-h-[40px] text-sm"
-                      >
-                        <option value={-1}>No header row (start at row 1)</option>
-                        {activeMapperSheet.raw_rows.slice(0, 20).map((r, rIdx) => {
-                          const preview = r
-                            .filter((c): c is string => Boolean(c && c.trim()))
-                            .slice(0, 4)
-                            .join(' · ');
-                          return (
-                            <option key={rIdx} value={rIdx}>
-                              Row {rIdx + 1}: {preview || '(blank)'}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </label>
+                  return (
+                    <div className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4 grid gap-4 min-w-0">
+                      <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+                        <HStack vAlign="center" gap={2} wrap="wrap">
+                          <Text type="label" weight="semibold">
+                            Column mapping
+                          </Text>
+                          <Badge
+                            variant={hasRequiredMappings ? 'success' : 'warning'}
+                            label={`${totalMapped} mapped`}
+                          />
+                        </HStack>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          label="Reset to auto"
+                          onClick={() => {
+                            setOptionalFieldsOpen(null);
+                            applySheetOverride(
+                              activeMapperSheet,
+                              initialSheetOverride(activeMapperSheet)
+                            );
+                          }}
+                        />
+                      </HStack>
 
-                    <label className="grid gap-1 text-[13px] font-medium">
-                      Default source
-                      <input
-                        list="importSourceNames"
-                        value={activeOverride.defaultSource}
-                        placeholder="e.g. Kung Fu Tea"
-                        onChange={(e) =>
-                          applySheetOverride(activeMapperSheet, {
-                            ...activeOverride,
-                            defaultSource: e.target.value,
-                          })
-                        }
-                        className="min-h-[40px] text-sm"
-                      />
-                    </label>
-
-                    <label className="grid gap-1 text-[13px] font-medium">
-                      Default year (for split Month/Day)
-                      <input
-                        type="number"
-                        min={1900}
-                        max={2100}
-                        value={activeOverride.defaultYear}
-                        placeholder="2026"
-                        onChange={(e) =>
-                          applySheetOverride(activeMapperSheet, {
-                            ...activeOverride,
-                            defaultYear: e.target.value,
-                          })
-                        }
-                        className="num min-h-[40px] text-sm"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                    {(() => {
-                      const headerRow =
-                        activeOverride.headerRowIndex >= 0
-                          ? activeMapperSheet.raw_rows[activeOverride.headerRowIndex] ?? []
-                          : [];
-                      const sampleRow =
-                        activeMapperSheet.raw_rows[
-                          activeOverride.headerRowIndex >= 0
-                            ? activeOverride.headerRowIndex + 1
-                            : 0
-                        ] ?? [];
-                      const colCount = Math.max(
-                        headerRow.length,
-                        sampleRow.length,
-                        ...activeMapperSheet.raw_rows.slice(0, 10).map((r) => r.length)
-                      );
-                      return MAPPING_FIELDS.map(({ key, label }) => {
-                        const selectedIdx = activeOverride.mapping[key];
-                        return (
-                          <label key={key} className="grid gap-1 text-[12px] font-medium text-muted">
-                            {label}
-                            <select
-                              value={selectedIdx === null || selectedIdx === undefined ? '' : String(selectedIdx)}
-                              onChange={(e) => {
-                                const val = e.target.value === '' ? null : Number(e.target.value);
-                                applySheetOverride(activeMapperSheet, {
-                                  ...activeOverride,
-                                  mapping: {
-                                    ...activeOverride.mapping,
-                                    [key]: val,
-                                  } as Partial<Record<SheetColumnField, number | null>>,
-                                });
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        {sheets.length > 1 ? (
+                          <div className="sm:col-span-6 min-w-0">
+                            <Selector
+                              size="sm"
+                              width="100%"
+                              label="Sheet to configure"
+                              options={sheets.map((s) => ({ value: s.name, label: s.name }))}
+                              value={activeMapperSheet.name}
+                              onChange={(val) => {
+                                if (!val) return;
+                                setMapperSheet(val);
+                                setOptionalFieldsOpen(null);
+                                if (activeSheet !== '__all__') setActiveSheet(val);
                               }}
-                              className="min-h-[38px] text-[13px]"
-                            >
-                              <option value="">— Ignore —</option>
-                              {Array.from({ length: colCount }, (_, cIdx) => {
-                                const hdrText = headerRow[cIdx] ?? sampleRow[cIdx] ?? '';
-                                return (
-                                  <option key={cIdx} value={String(cIdx)}>
-                                    Col {colLetter(cIdx)}
-                                    {hdrText ? `: ${hdrText}` : ''}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </label>
-                        );
-                      });
-                    })()}
-                  </div>
+                            />
+                          </div>
+                        ) : null}
+
+                        <div
+                          className={
+                            sheets.length > 1 ? 'sm:col-span-6 min-w-0' : 'sm:col-span-12 min-w-0'
+                          }
+                        >
+                          <Selector
+                            size="sm"
+                            width="100%"
+                            label="Header / start row"
+                            options={headerRowOptions}
+                            value={String(activeOverride.headerRowIndex)}
+                            onChange={(val) => {
+                              if (val === null) return;
+                              applySheetOverride(activeMapperSheet, {
+                                ...activeOverride,
+                                headerRowIndex: Number(val),
+                              });
+                            }}
+                          />
+                        </div>
+
+                        <div className="sm:col-span-8 min-w-0">
+                          <TextInput
+                            size="sm"
+                            width="100%"
+                            label="Default source"
+                            placeholder="e.g. Acme Corp"
+                            value={activeOverride.defaultSource}
+                            onChange={(val) =>
+                              applySheetOverride(activeMapperSheet, {
+                                ...activeOverride,
+                                defaultSource: val,
+                              })
+                            }
+                          />
+                        </div>
+
+                        <div className="sm:col-span-4 min-w-0">
+                          <TextInput
+                            size="sm"
+                            width="100%"
+                            label="Default year"
+                            inputMode="numeric"
+                            placeholder="2026"
+                            value={activeOverride.defaultYear}
+                            onChange={(val) =>
+                              applySheetOverride(activeMapperSheet, {
+                                ...activeOverride,
+                                defaultYear: val,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="bg-[var(--color-background-surface)] border border-[var(--color-border)] rounded-[10px] p-3.5 grid gap-3 min-w-0">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {CORE_MAPPING_FIELDS.map(renderMappingSelector)}
+                        </div>
+
+                        <Divider />
+
+                        <div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            icon={
+                              <ChevronDownIcon
+                                className={`size-4 transition-transform duration-150 ${
+                                  showOptional ? 'rotate-180' : ''
+                                }`}
+                                aria-hidden="true"
+                              />
+                            }
+                            endContent={<Badge label={`${optionalMappedCount} mapped`} />}
+                            label="Optional paystub fields (Gross, Tax, Deductions, Hours, Note)"
+                            onClick={() => setOptionalFieldsOpen(!showOptional)}
+                          />
+                        </div>
+
+                        {showOptional ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {OPTIONAL_MAPPING_FIELDS.map(renderMappingSelector)}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : null}
+
+              {tableScroll.canLeft || tableScroll.canRight ? (
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--color-text-secondary)]">
+                  <span>Scroll sideways using the bar below, Shift + wheel, or buttons</span>
+                  <HStack gap={1.5}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      label="Left"
+                      icon={<ChevronLeftIcon className="size-3.5" aria-hidden="true" />}
+                      isDisabled={!tableScroll.canLeft}
+                      onClick={() => tableScrollRef.current?.scrollBy({ left: -260, behavior: 'smooth' })}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      label="Right"
+                      endContent={<ChevronRightIcon className="size-3.5" aria-hidden="true" />}
+                      isDisabled={!tableScroll.canRight}
+                      onClick={() => tableScrollRef.current?.scrollBy({ left: 260, behavior: 'smooth' })}
+                    />
+                  </HStack>
                 </div>
               ) : null}
 
-              <div className="max-h-[50vh] overflow-auto rounded-xl border border-line">
-                <table className="text-sm">
-                  <thead className="sticky top-0 z-10 bg-card">
+              <div
+                ref={tableScrollRef}
+                className="w-full min-w-0 max-h-[46vh] overflow-auto payday-scroll rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-surface)]"
+              >
+                <table className="payday-table text-sm">
+                  <thead className="sticky top-0 z-10 bg-[var(--color-background-surface)]">
                     <tr>
                       <th className="p-2">Source</th>
                       <th className="p-2">Pay date</th>
@@ -674,80 +887,79 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleRowEntries.map(({ row, idx: i, status }) => {
-                      return (
-                        <tr
-                          key={row._id}
-                          className={
-                            status.tone === 'down'
-                              ? 'bg-down/5'
-                              : status.tone === 'warn'
-                                ? 'bg-warn/10'
-                                : undefined
-                          }
-                        >
-                          <td className="p-1.5">
+                    {visibleRowEntries.map(({ row, idx: i, status }) => (
+                      <tr
+                        key={row._id}
+                        className={
+                          status.tone === 'down'
+                            ? 'bg-red-500/5'
+                            : status.tone === 'warn'
+                              ? 'bg-amber-500/10'
+                              : undefined
+                        }
+                      >
+                        <td className="p-1.5">
+                          <input
+                            list="importSourceNames"
+                            aria-label={`Source, row ${i + 1}`}
+                            value={row.source_name ?? ''}
+                            onChange={(e) => updateRow(row._id, { source_name: e.target.value })}
+                            className={`min-w-[155px] w-full ${CONTROL_CLASS}`}
+                          />
+                        </td>
+                        <td className="p-1.5">
+                          <input
+                            type="date"
+                            aria-label={`Pay date, row ${i + 1}`}
+                            value={row.paid_on ?? ''}
+                            onChange={(e) =>
+                              updateRow(row._id, { paid_on: e.target.value || null })
+                            }
+                            className={`num min-w-[132px] ${CONTROL_CLASS}`}
+                          />
+                        </td>
+                        {MONEY_FIELDS.map(([field, label]) => (
+                          <td key={field} className="p-1.5">
                             <input
-                              list="importSourceNames"
-                              aria-label={`Source, row ${i + 1}`}
-                              value={row.source_name ?? ''}
-                              onChange={(e) => updateRow(row._id, { source_name: e.target.value })}
-                              className="min-h-[40px] min-w-[185px]"
-                            />
-                          </td>
-                          <td className="p-1.5">
-                            <input
-                              type="date"
-                              aria-label={`Pay date, row ${i + 1}`}
-                              value={row.paid_on ?? ''}
-                              onChange={(e) =>
-                                updateRow(row._id, { paid_on: e.target.value || null })
+                              inputMode="decimal"
+                              aria-label={`${label}, row ${i + 1}`}
+                              value={row[field] ?? ''}
+                              placeholder={
+                                (row.document_type === 'cheque' ||
+                                  row.document_type === 'deposit') &&
+                                field !== 'amount'
+                                  ? '—'
+                                  : undefined
                               }
-                              className="num min-h-[40px] min-w-[150px]"
+                              onChange={(e) =>
+                                updateRow(row._id, { [field]: e.target.value.trim() || null })
+                              }
+                              className={`num min-w-[88px] w-[92px] text-right ${CONTROL_CLASS}`}
                             />
                           </td>
-                          {MONEY_FIELDS.map(([field, label]) => (
-                            <td key={field} className="p-1.5">
-                              <input
-                                inputMode="decimal"
-                                aria-label={`${label}, row ${i + 1}`}
-                                value={row[field] ?? ''}
-                                placeholder={
-                                  (row.document_type === 'cheque' ||
-                                    row.document_type === 'deposit') &&
-                                  field !== 'amount'
-                                    ? '—'
-                                    : undefined
-                                }
-                                onChange={(e) =>
-                                  updateRow(row._id, { [field]: e.target.value.trim() || null })
-                                }
-                                className="num min-h-[40px] min-w-[110px] text-right"
-                              />
-                            </td>
-                          ))}
-                          <td className={`p-2 text-[13px] ${TONE_CLASS[status.tone]}`}>
-                            <span className="inline-flex items-center gap-1.5 min-w-[200px] whitespace-normal leading-snug">
-                              <i
-                                aria-hidden
-                                className={`size-2 shrink-0 rounded-full ${DOT_CLASS[status.tone]}`}
-                              />
-                              {status.text}
-                            </span>
-                          </td>
-                          <td className="p-1.5">
-                            <button
-                              type="button"
-                              className="btn min-h-[40px]"
-                              aria-label={`Remove row ${i + 1}`}
-                              onClick={() => setRows((prev) => prev.filter((r) => r._id !== row._id))}
-                            >
-                              Remove
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                        ))}
+                        <td className={`p-2 text-[13px] ${TONE_CLASS[status.tone]}`}>
+                          <span className="inline-flex items-center gap-1.5 min-w-[155px] whitespace-normal leading-snug">
+                            <i
+                              aria-hidden
+                              className={`size-2 shrink-0 rounded-full ${DOT_CLASS[status.tone]}`}
+                            />
+                            {status.text}
+                          </span>
+                        </td>
+                        <td className="p-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            label="Remove"
+                            onClick={() =>
+                              setRows((prev) => prev.filter((r) => r._id !== row._id))
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
                 <datalist id="importSourceNames">
@@ -757,57 +969,66 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 </datalist>
               </div>
 
-              <label className="flex items-center gap-2.5 text-[15px] min-h-[44px] cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="size-5 min-h-5 accent-accent"
-                  checked={autoCreate}
-                  onChange={(e) => setAutoCreate(e.target.checked)}
+              <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
+                <CheckboxInput
+                  label="Add new income sources for names that don't exist yet"
+                  value={autoCreate}
+                  onChange={setAutoCreate}
                 />
-                Add new income sources for names that don&apos;t exist yet
-              </label>
+                {blocked > 0 ? (
+                  <Badge variant="error" label={`${blocked} need attention`} />
+                ) : null}
+              </HStack>
             </>
           )}
 
-          {err ? (
-            <p className="text-down text-sm" role="alert">
-              {err}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {meta ? (
-              <button type="button" className="btn" disabled={!!pending} onClick={reset}>
-                Choose another file
-              </button>
-            ) : null}
-            <span className="hidden sm:block sm:flex-1" />
-            <button
-              type="button"
-              className="btn flex-1 sm:flex-initial"
-              disabled={pending === 'import'}
-              onClick={() => {
-                reset();
-                dlgRef.current?.close();
-              }}
-            >
-              Cancel
-            </button>
-            {meta ? (
-              <button
-                type="button"
-                className="btn primary flex-1 sm:flex-initial"
-                disabled={!!pending || rows.length === 0 || blocked > 0}
-                onClick={() => void handleImport()}
-              >
-                {pending === 'import'
-                  ? 'Importing…'
-                  : `Import ${rows.length} paycheque${rows.length === 1 ? '' : 's'}`}
-              </button>
-            ) : null}
+          {err ? <Banner status="error" title={err} /> : null}
+            </VStack>
           </div>
+
+          <Divider />
+
+          <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+            {meta ? (
+              <Button
+                type="button"
+                variant="secondary"
+                label="Choose another file"
+                isDisabled={Boolean(pending)}
+                onClick={reset}
+              />
+            ) : (
+              <span />
+            )}
+            <HStack gap={2} wrap="wrap">
+              <Button
+                type="button"
+                variant="secondary"
+                label="Cancel"
+                isDisabled={pending === 'import'}
+                onClick={() => {
+                  reset();
+                  setIsOpen(false);
+                }}
+              />
+              {meta ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  label={
+                    pending === 'import'
+                      ? 'Importing…'
+                      : `Import ${rows.length} paycheque${rows.length === 1 ? '' : 's'}`
+                  }
+                  isLoading={pending === 'import'}
+                  isDisabled={Boolean(pending) || rows.length === 0 || blocked > 0}
+                  onClick={() => void handleImport()}
+                />
+              ) : null}
+            </HStack>
+          </HStack>
         </div>
-      </dialog>
+      </Dialog>
     </>
   );
 }

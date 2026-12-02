@@ -3,32 +3,49 @@
 import { useMemo, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { PageHeader } from '@/components/layout/page-header';
 import { cn, formatDuration, formatUtcTimestamp, plural, withYearQuery } from '@/lib/utils';
 import {
   FIELD_LABELS,
   FIELD_ORDER,
   formatScore,
   formatValue,
-  getRunStatusBadge,
   PARSER_LABELS,
   shortHash,
 } from '../lib/format-benchmark';
-import type { BenchmarkResult, BenchmarkRunDetail } from '../types/benchmark-types';
+import type {
+  BenchmarkResult,
+  BenchmarkRunDetail,
+  BenchmarkRunStatus,
+} from '../types/benchmark-types';
 
-const PILL = 'text-[13px] font-medium py-0.5 px-2.5 rounded-full bg-white/12 text-[#dbe5e9]';
+function runStatusBadge(status: BenchmarkRunStatus) {
+  if (status === 'ok') return { variant: 'success' as const, label: 'Finished' };
+  if (status === 'error') return { variant: 'error' as const, label: 'Failed' };
+  return { variant: 'neutral' as const, label: 'Running' };
+}
 
 function ResultCell({ result, field }: { result: BenchmarkResult; field: string }) {
   if (!(field in result.expected)) {
-    return <span className="text-muted">·</span>;
+    return <span className="text-[var(--color-text-secondary)]">·</span>;
   }
   const miss = result.misses[field];
   if (!miss) {
-    return <span className="num text-ink">{formatValue(result.actual[field])}</span>;
+    return <span className="num">{formatValue(result.actual[field])}</span>;
   }
   return (
     <span className="grid">
-      <span className="num font-medium text-down">{formatValue(miss.actual)}</span>
-      <span className="num text-[12px] text-muted">expected {formatValue(miss.expected)}</span>
+      <span className="num font-medium text-[var(--down)]">{formatValue(miss.actual)}</span>
+      <span className="num text-[12px] text-[var(--color-text-secondary)]">
+        expected {formatValue(miss.expected)}
+      </span>
     </span>
   );
 }
@@ -42,7 +59,7 @@ export function BenchmarkRunDetailView({
 }) {
   const router = useRouter();
   const [isRefreshing, startTransition] = useTransition();
-  const badge = getRunStatusBadge(run.status);
+  const badge = runStatusBadge(run.status);
   const listHref = withYearQuery('/benchmark', yearParam);
 
   const { fields, missesByField } = useMemo(() => {
@@ -68,254 +85,248 @@ export function BenchmarkRunDetailView({
 
   return (
     <section>
-      <div className="flex items-center justify-between gap-4 flex-wrap mb-[18px]">
-        <Link
-          className="inline-flex items-center gap-2 min-h-[44px] pl-2.5 pr-3.5 rounded text-muted no-underline font-medium text-[15px] transition-colors duration-150 hover:text-ink hover:bg-surface"
-          href={listHref}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M12.5 8h-9M7.5 4l-4 4 4 4"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          All batches
-        </Link>
-        <button
-          type="button"
-          className="btn"
-          disabled={isRefreshing}
-          onClick={() => startTransition(() => router.refresh())}
-        >
-          {isRefreshing ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </div>
+      <PageHeader
+        title={run.label ?? `Batch #${run.id}`}
+        backLink={{ href: listHref, label: 'All batches' }}
+        leading={
+          <HStack gap={1.5} wrap="wrap">
+            <Badge label={`Batch #${run.id}`} />
+            <Badge variant={badge.variant} label={badge.label} />
+            {run.ocr_runtime ? <Badge label={run.ocr_runtime} /> : null}
+            {run.vision_model ? <Badge label={run.vision_model} /> : null}
+            {run.prompt_sha256 ? <Badge label={`prompt ${shortHash(run.prompt_sha256)}`} /> : null}
+          </HStack>
+        }
+        subtitle={
+          <span className="inline-flex flex-wrap gap-x-4 gap-y-1 num">
+            <span>Started {formatUtcTimestamp(run.created_at)}</span>
+            {run.finished_at ? <span>Finished {formatUtcTimestamp(run.finished_at)}</span> : null}
+          </span>
+        }
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            label={isRefreshing ? 'Refreshing…' : 'Refresh'}
+            isLoading={isRefreshing}
+            onClick={() => startTransition(() => router.refresh())}
+          />
+        }
+      />
 
-      <div className="hero">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={cn('num', PILL)}>Batch #{run.id}</span>
-            <span
-              className={cn(
-                'inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-medium',
-                badge.className
-              )}
-            >
-              {badge.label}
-            </span>
-            {run.ocr_runtime ? <span className={PILL}>{run.ocr_runtime}</span> : null}
-            {run.vision_model ? <span className={cn('num', PILL)}>{run.vision_model}</span> : null}
-            {run.prompt_sha256 ? (
-              <span className={cn('num', PILL)} title={run.prompt_sha256}>
-                prompt {shortHash(run.prompt_sha256)}
-              </span>
-            ) : null}
+      <Card padding={0}>
+        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
+          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--color-text-secondary)]">Fields right</dt>
+            <dd className="num text-[22px] font-semibold mt-1">{formatScore(run)}</dd>
           </div>
-
-          <h1 className="text-[clamp(1.5rem,3vw,2.25rem)] font-medium tracking-[-0.03em] leading-[1.18] mt-3 break-words">
-            {run.label ?? `Batch #${run.id}`}
-          </h1>
-
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-[#b9c8ce]">
-            <span className="num">Started {formatUtcTimestamp(run.created_at)}</span>
-            {run.finished_at ? (
-              <span className="num">Finished {formatUtcTimestamp(run.finished_at)}</span>
-            ) : null}
-          </div>
-        </div>
-
-        <dl className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-x-6 gap-y-3 border-t md:border-t-0 md:border-l border-white/15 pt-4 md:pt-0 md:pl-6 shrink-0">
-          <div>
-            <dt className="text-[13px] text-[#b9c8ce]">Fields right</dt>
-            <dd className="num text-[22px] font-medium mt-0.5">{formatScore(run)}</dd>
-          </div>
-          <div>
-            <dt className="text-[13px] text-[#b9c8ce]">Fields</dt>
-            <dd className="num text-[22px] font-medium mt-0.5">
+          <div className="p-4">
+            <dt className="text-[13px] text-[var(--color-text-secondary)]">Fields</dt>
+            <dd className="num text-[22px] font-semibold mt-1">
               {run.field_correct}/{run.field_total}
             </dd>
           </div>
-          <div>
-            <dt className="text-[13px] text-[#b9c8ce]">Clean files</dt>
-            <dd className="num text-[22px] font-medium mt-0.5">
+          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--color-text-secondary)]">Clean files</dt>
+            <dd className="num text-[22px] font-semibold mt-1">
               {run.docs_clean}/{run.sample_count}
             </dd>
           </div>
-          <div>
-            <dt className="text-[13px] text-[#b9c8ce]">Duration</dt>
-            <dd className="num text-[22px] font-medium mt-0.5">
+          <div className="p-4">
+            <dt className="text-[13px] text-[var(--color-text-secondary)]">Duration</dt>
+            <dd className="num text-[22px] font-semibold mt-1">
               {formatDuration(run.duration_ms)}
             </dd>
           </div>
         </dl>
-      </div>
+      </Card>
 
       {run.error_message ? (
-        <div
-          role="alert"
-          className="mt-4 rounded-[var(--r-lg)] border border-[#f2c8c4] bg-[#fdf1f0] px-5 py-4 text-down"
-        >
-          <p className="font-medium">Batch stopped early</p>
-          <p className="text-sm mt-1 break-words">{run.error_message}</p>
+        <div className="mt-4">
+          <Banner status="error" title="Batch stopped early" description={run.error_message} />
         </div>
       ) : null}
 
       {run.status === 'running' ? (
-        <p className="mt-4 text-sm text-muted">
-          This batch is still running. Refresh to see files as they finish.
-        </p>
+        <div className="mt-4">
+          <Banner
+            status="info"
+            title="This batch is still running"
+            description="Refresh to see files as they finish."
+          />
+        </div>
       ) : null}
 
-      <section className="card mt-4 grid gap-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <h2 className="text-[17px] font-medium">Misses by field</h2>
-          <span className="num text-[13px] text-muted">
-            {plural(run.results.length, 'file')} · {formatDuration(avgMs)} per file on average
-          </span>
-        </div>
-        {missesByField.length === 0 ? (
-          <p className="text-sm text-up">Every scored field matched.</p>
-        ) : (
-          <ul className="list-none m-0 p-0 flex flex-wrap gap-2 text-[13px]">
-            {missesByField.map(([field, count]) => (
-              <li
-                key={field}
-                className="px-2.5 py-1 rounded-lg bg-[#fdf1f0] text-down border border-[#f2c8c4]"
-              >
-                {FIELD_LABELS[field] ?? field}: <span className="num font-medium">{count}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <div className="mt-4">
+        <Card padding={5}>
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+            <Heading level={3} weight="semibold">
+              Misses by field
+            </Heading>
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {plural(run.results.length, 'file')} · {formatDuration(avgMs)} per file on average
+            </Text>
+          </div>
+          {missesByField.length === 0 ? (
+            <Badge variant="success" label="Every scored field matched" />
+          ) : (
+            <HStack gap={1.5} wrap="wrap">
+              {missesByField.map(([field, count]) => (
+                <Badge
+                  key={field}
+                  variant="error"
+                  label={`${FIELD_LABELS[field] ?? field}: ${count}`}
+                />
+              ))}
+            </HStack>
+          )}
+        </Card>
+      </div>
 
-      <section className="card p-0 overflow-hidden mt-4">
-        <div className="px-[22px] py-4 border-b border-line flex items-center justify-between gap-2">
-          <h2 className="text-[17px] font-medium">Results</h2>
-          <span className="text-[13px] text-muted">
-            Red cells are wrong; <span aria-hidden="true">·</span> means not scored. Open a file
-            for its pipeline log.
-          </span>
-        </div>
+      <div className="mt-4">
+        <Card padding={0}>
+          <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2 flex-wrap">
+            <Heading level={3} weight="semibold">
+              Results
+            </Heading>
+            <Text type="supporting" color="secondary">
+              Red cells are wrong; · means not scored. Open a file for its pipeline log.
+            </Text>
+          </div>
 
-        {run.results.length === 0 ? (
-          <p className="p-[22px] text-sm text-muted">No files finished yet.</p>
-        ) : (
-          <>
-            <div className="hidden lg:block overflow-x-auto">
-              <table className="text-sm [&_td]:px-3 [&_th]:px-3 [&_th]:whitespace-nowrap">
-                <thead>
-                  <tr>
-                    <th>File</th>
-                    <th className="text-right">Right</th>
-                    {fields.map((f) => (
-                      <th key={f}>{FIELD_LABELS[f] ?? f}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {run.results.map((r) => (
-                    <tr key={r.file} className="hover:bg-bg/70 transition-colors duration-150">
-                      <td className="align-top max-w-[220px]">
-                        {r.log_id ? (
-                          <Link
-                            href={logHref(r.log_id)}
-                            className="font-medium text-accent hover:underline break-words block"
-                            title="Open pipeline log"
-                          >
-                            {r.file}
-                          </Link>
-                        ) : (
-                          <span className="font-medium text-ink break-words block">{r.file}</span>
-                        )}
-                        <span className="text-[13px] text-muted">
-                          {r.parser_used ? PARSER_LABELS[r.parser_used] : 'No parser'} ·{' '}
-                          <span className="num">{formatDuration(r.duration_ms)}</span>
-                        </span>
-                        {r.error ? (
-                          <span className="text-[13px] text-down block mt-1 break-words">
-                            {r.error}
-                          </span>
-                        ) : null}
-                        {r.warnings.map((w) => (
-                          <span key={w} className="text-[13px] text-[#92400e] block mt-1">
-                            {w}
-                          </span>
-                        ))}
-                      </td>
-                      <td
-                        className={cn(
-                          'num align-top text-right font-medium',
-                          r.field_correct === r.field_total && !r.error ? 'text-up' : 'text-down'
-                        )}
-                      >
-                        {r.field_correct}/{r.field_total}
-                      </td>
+          {run.results.length === 0 ? (
+            <div className="p-5">
+              <Text as="p" type="supporting" color="secondary">
+                No files finished yet.
+              </Text>
+            </div>
+          ) : (
+            <>
+              <div className="hidden lg:block overflow-x-auto payday-scroll">
+                <table className="payday-table text-sm [&_td]:px-3 [&_th]:px-3 [&_th]:whitespace-nowrap">
+                  <thead>
+                    <tr>
+                      <th>File</th>
+                      <th className="text-right">Right</th>
                       {fields.map((f) => (
-                        <td key={f} className={cn('align-top', r.misses[f] && 'bg-[#fdf1f0]')}>
-                          <ResultCell result={r} field={f} />
-                        </td>
+                        <th key={f}>{FIELD_LABELS[f] ?? f}</th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <ul className="lg:hidden list-none m-0 p-0 divide-y divide-line">
-              {run.results.map((r) => {
-                const misses = Object.entries(r.misses);
-                return (
-                  <li key={r.file} className="p-4 grid gap-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-medium text-ink break-words">{r.file}</p>
-                        <p className="text-[13px] text-muted">
-                          {r.parser_used ? PARSER_LABELS[r.parser_used] : 'No parser'} ·{' '}
-                          <span className="num">{formatDuration(r.duration_ms)}</span>
-                        </p>
-                      </div>
-                      <span
-                        className={cn(
-                          'num font-medium shrink-0',
-                          misses.length === 0 && !r.error ? 'text-up' : 'text-down'
-                        )}
+                  </thead>
+                  <tbody>
+                    {run.results.map((r) => (
+                      <tr
+                        key={r.file}
+                        className="hover:bg-[var(--color-background-muted)]/60 transition-colors duration-150"
                       >
-                        {r.field_correct}/{r.field_total}
-                      </span>
-                    </div>
-                    {r.error ? <p className="text-[13px] text-down break-words">{r.error}</p> : null}
-                    {misses.length > 0 ? (
-                      <ul className="m-0 pl-4 text-[13px] text-down">
-                        {misses.map(([field, miss]) => (
-                          <li key={field}>
-                            {FIELD_LABELS[field] ?? field}:{' '}
-                            <span className="num">{formatValue(miss.actual)}</span>, expected{' '}
-                            <span className="num">{formatValue(miss.expected)}</span>
-                          </li>
+                        <td className="align-top max-w-[220px]">
+                          {r.log_id ? (
+                            <Link
+                              href={logHref(r.log_id)}
+                              className="font-medium text-[var(--color-text-accent)] hover:underline break-words block"
+                              title="Open pipeline log"
+                            >
+                              {r.file}
+                            </Link>
+                          ) : (
+                            <span className="font-medium break-words block">{r.file}</span>
+                          )}
+                          <span className="text-[12px] text-[var(--color-text-secondary)]">
+                            {r.parser_used ? PARSER_LABELS[r.parser_used] : 'No parser'} ·{' '}
+                            <span className="num">{formatDuration(r.duration_ms)}</span>
+                          </span>
+                          {r.error ? (
+                            <span className="text-[12px] text-[var(--down)] block mt-1 break-words">
+                              {r.error}
+                            </span>
+                          ) : null}
+                          {r.warnings.map((w) => (
+                            <span key={w} className="text-[12px] text-[var(--warn)] block mt-1">
+                              {w}
+                            </span>
+                          ))}
+                        </td>
+                        <td
+                          className={cn(
+                            'num align-top text-right font-semibold',
+                            r.field_correct === r.field_total && !r.error
+                              ? 'text-[var(--up)]'
+                              : 'text-[var(--down)]'
+                          )}
+                        >
+                          {r.field_correct}/{r.field_total}
+                        </td>
+                        {fields.map((f) => (
+                          <td key={f} className={cn('align-top', r.misses[f] && 'bg-red-500/5')}>
+                            <ResultCell result={r} field={f} />
+                          </td>
                         ))}
-                      </ul>
-                    ) : null}
-                    {r.warnings.map((w) => (
-                      <p key={w} className="text-[13px] text-[#92400e]">
-                        {w}
-                      </p>
+                      </tr>
                     ))}
-                    {r.log_id ? (
-                      <Link href={logHref(r.log_id)} className="btn min-h-[40px] w-full text-sm">
-                        Open pipeline log
-                      </Link>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </section>
+                  </tbody>
+                </table>
+              </div>
+
+              <ul className="lg:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+                {run.results.map((r) => {
+                  const misses = Object.entries(r.misses);
+                  return (
+                    <li key={r.file} className="p-4 grid gap-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium break-words">{r.file}</p>
+                          <p className="text-[13px] text-[var(--color-text-secondary)]">
+                            {r.parser_used ? PARSER_LABELS[r.parser_used] : 'No parser'} ·{' '}
+                            <span className="num">{formatDuration(r.duration_ms)}</span>
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            'num font-semibold shrink-0',
+                            misses.length === 0 && !r.error
+                              ? 'text-[var(--up)]'
+                              : 'text-[var(--down)]'
+                          )}
+                        >
+                          {r.field_correct}/{r.field_total}
+                        </span>
+                      </div>
+                      {r.error ? (
+                        <p className="text-[13px] text-[var(--down)] break-words">{r.error}</p>
+                      ) : null}
+                      {misses.length > 0 ? (
+                        <ul className="m-0 pl-4 text-[13px] text-[var(--down)]">
+                          {misses.map(([field, miss]) => (
+                            <li key={field}>
+                              {FIELD_LABELS[field] ?? field}:{' '}
+                              <span className="num">{formatValue(miss.actual)}</span>, expected{' '}
+                              <span className="num">{formatValue(miss.expected)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {r.warnings.map((w) => (
+                        <p key={w} className="text-[13px] text-[var(--warn)]">
+                          {w}
+                        </p>
+                      ))}
+                      {r.log_id ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          width="100%"
+                          label="Open pipeline log"
+                          href={logHref(r.log_id)}
+                        />
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </Card>
+      </div>
     </section>
   );
 }

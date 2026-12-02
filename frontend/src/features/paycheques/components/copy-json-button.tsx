@@ -1,13 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { cn } from '@/lib/utils';
 
 export function CopyJsonButton({
   value,
   label = 'Copy JSON',
-  className,
 }: {
   value: unknown;
   label?: string;
@@ -28,12 +27,12 @@ export function CopyJsonButton({
   }
 
   return (
-    <button
+    <Button
       type="button"
-      className={cn('btn min-h-[40px] px-3.5 text-sm', className)}
+      size="sm"
+      variant="secondary"
+      label={copied ? 'Copied' : label}
       onClick={() => void handleCopy()}
-    >
-      {copied ? 'Copied' : label}
-    </button>
+    />
   );
 }

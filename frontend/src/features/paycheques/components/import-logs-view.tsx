@@ -3,12 +3,19 @@
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { cn, plural } from '@/lib/utils';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { PageHeader } from '@/components/layout/page-header';
+import { plural } from '@/lib/utils';
 import {
   formatBytes,
   formatDuration,
   formatUtcTimestamp,
-  getLogStatusBadge,
   PARSER_LABELS,
   STAGE_LABELS,
   STEP_LABELS,
@@ -18,6 +25,43 @@ import type {
   ImportLogFilterParams,
   ImportPipelineLogSummary,
 } from '../types/import-log-types';
+
+const STAGE_OPTIONS = [
+  { value: '', label: 'All stages' },
+  { value: 'parse', label: 'Parse' },
+  { value: 'import', label: 'Import' },
+];
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'ok', label: 'OK' },
+  { value: 'error', label: 'Error' },
+];
+
+const PARSER_OPTIONS = [
+  { value: '', label: 'All parsers' },
+  { value: 'vision', label: 'Vision AI' },
+  { value: 'pdf_text', label: 'PDF text' },
+  { value: 'ocr', label: 'OCR scan' },
+  { value: 'tabular', label: 'Spreadsheet' },
+];
+
+const WARNING_OPTIONS = [
+  { value: '', label: 'Any' },
+  { value: 'yes', label: 'With warnings' },
+  { value: 'no', label: 'No warnings' },
+];
+
+function logBadgeVariant(entry: Pick<ImportPipelineLogSummary, 'status' | 'warning_count'>) {
+  if (entry.status === 'error') return { variant: 'error' as const, label: 'Error' };
+  if (entry.warning_count > 0) {
+    return {
+      variant: 'warning' as const,
+      label: `${entry.warning_count} warning${entry.warning_count === 1 ? '' : 's'}`,
+    };
+  }
+  return { variant: 'success' as const, label: 'OK' };
+}
 
 export function ImportLogsView({
   logs,
@@ -119,329 +163,322 @@ export function ImportLogsView({
 
   return (
     <section>
-      <div className="mb-3">
-        <Link
-          className="inline-flex items-center gap-2 min-h-[44px] pl-2.5 pr-3.5 rounded text-muted no-underline font-medium text-[15px] transition-colors duration-150 hover:text-ink hover:bg-surface"
-          href={paychequesHref}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M12.5 8h-9M7.5 4l-4 4 4 4"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Paycheques
-        </Link>
-      </div>
-
-      <div className="flex items-end justify-between gap-4 flex-wrap mb-5">
-        <div>
-          <p className="text-sm font-medium text-muted">Paycheques</p>
-          <h1 className="text-[clamp(1.75rem,3.4vw,2.5rem)] font-medium tracking-[-0.03em] leading-[1.15]">
-            Import logs
-          </h1>
-          <p className="text-[15px] text-muted mt-1">
-            Inspect parser outputs, AI extractions, warnings, and linked imports saved on this
-            server.
-          </p>
-        </div>
-        <div className="flex gap-2 w-full sm:w-auto">
-          <Link className="btn flex-1 sm:flex-none" href={withYearQuery('/benchmark', yearParam)}>
-            Benchmark runs
-          </Link>
-          <button
-            type="button"
-            className="btn flex-1 sm:flex-none"
-            disabled={isRefreshing}
-            onClick={() => startTransition(() => router.refresh())}
-          >
-            {isRefreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </div>
-      </div>
-
-      <div className="card p-0 overflow-hidden mb-4">
-        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-line">
-          <div className="p-4 border-r border-line lg:border-r-0">
-            <dt className="text-[13px] text-muted">Logged runs</dt>
-            <dd className="num text-[22px] font-medium mt-1">{metrics.total}</dd>
-          </div>
-          <div className="p-4">
-            <dt className="text-[13px] text-muted">Clean</dt>
-            <dd className="num text-[22px] font-medium text-up mt-1">{metrics.clean}</dd>
-          </div>
-          <div className="p-4 border-r border-line lg:border-r-0">
-            <dt className="text-[13px] text-muted">With warnings</dt>
-            <dd className="num text-[22px] font-medium text-warn mt-1">{metrics.withWarnings}</dd>
-          </div>
-          <div className="p-4">
-            <dt className="text-[13px] text-muted">Errors</dt>
-            <dd className="num text-[22px] font-medium text-down mt-1">{metrics.errors}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <div className="card flex flex-wrap gap-3 items-end p-4">
-        <label className="grid gap-1.5 text-sm font-medium flex-[1_1_135px]">
-          Stage
-          <select name="stage" value={fStage} onChange={(e) => setFStage(e.target.value)}>
-            <option value="">All stages</option>
-            <option value="parse">Parse</option>
-            <option value="import">Import</option>
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium flex-[1_1_135px]">
-          Status
-          <select name="status" value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
-            <option value="">All statuses</option>
-            <option value="ok">OK</option>
-            <option value="error">Error</option>
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium flex-[1_1_155px]">
-          Parser
-          <select name="parser" value={fParser} onChange={(e) => setFParser(e.target.value)}>
-            <option value="">All parsers</option>
-            <option value="vision">Vision AI</option>
-            <option value="pdf_text">PDF text</option>
-            <option value="ocr">OCR scan</option>
-            <option value="tabular">Spreadsheet</option>
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium flex-[1_1_155px]">
-          Warnings
-          <select name="warnings" value={fWarnings} onChange={(e) => setFWarnings(e.target.value)}>
-            <option value="">Any</option>
-            <option value="yes">With warnings</option>
-            <option value="no">No warnings</option>
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium flex-[2_1_220px]">
-          Search
-          <input
-            name="q"
-            type="search"
-            autoComplete="off"
-            value={fSearch}
-            onChange={(e) => setFSearch(e.target.value)}
-            placeholder="Filename, model, error, benchmark, or #ID…"
-          />
-        </label>
-        {isFiltered ? (
-          <button type="button" className="btn" onClick={clearFilters}>
-            Clear filters
-          </button>
-        ) : null}
-      </div>
-
-      <div className="card p-0 overflow-hidden mt-4">
-        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2 text-[13px] text-muted">
-          <span>
-            Showing <span className="num text-ink font-medium">{filteredLogs.length}</span> of{' '}
-            <span className="num text-ink font-medium">{plural(logs.length, 'run')}</span>
-          </span>
-        </div>
-
-        {filteredLogs.length === 0 ? (
-          <div className="p-8 text-center grid gap-3 justify-items-center">
-            <p className="text-[15px] text-ink font-medium">
-              {logs.length === 0 ? 'No import runs recorded yet' : 'No matching import logs'}
-            </p>
-            <p className="text-sm text-muted max-w-[44ch]">
-              {logs.length === 0
-                ? 'Upload a paystub PDF, cheque photo, or spreadsheet in Paycheques to start recording step traces.'
-                : 'Try broadening your stage, parser, or search filters.'}
-            </p>
-            {isFiltered ? (
-              <button type="button" className="btn" onClick={clearFilters}>
-                Clear filters
-              </button>
-            ) : (
-              <Link className="btn primary" href={paychequesHref}>
-                Go to paycheques
-              </Link>
-            )}
-          </div>
-        ) : (
+      <PageHeader
+        title="Import logs"
+        subtitle="Inspect parser outputs, AI extractions, warnings, and linked imports saved on this server."
+        backLink={{ href: paychequesHref, label: 'Paycheques' }}
+        actions={
           <>
-            <div className="hidden md:block overflow-x-auto">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Run</th>
-                    <th>Document</th>
-                    <th>Pipeline</th>
-                    <th>Status</th>
-                    <th className="text-right">Rows</th>
-                    <th className="text-right">Duration</th>
-                    <th>Recorded</th>
-                    <th className="text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredLogs.map((entry) => {
-                    const detailHref = withYearQuery(`/paycheques/logs/${entry.id}`, yearParam);
-                    const badge = getLogStatusBadge(entry);
-                    const title =
-                      entry.filename ??
-                      (entry.stage === 'import' ? 'Paycheque import commit' : 'Uploaded file');
+            <Button
+              variant="secondary"
+              label="Benchmark runs"
+              href={withYearQuery('/benchmark', yearParam)}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              label={isRefreshing ? 'Refreshing…' : 'Refresh'}
+              isLoading={isRefreshing}
+              onClick={() => startTransition(() => router.refresh())}
+            />
+          </>
+        }
+      />
 
-                    return (
-                      <tr key={entry.id} className="hover:bg-bg/70 transition-colors duration-150">
-                        <td className="align-top">
-                          <Link
-                            href={detailHref}
-                            className="num text-sm font-medium text-accent hover:underline"
-                          >
-                            #{entry.id}
-                          </Link>
-                          <div className="text-[13px] text-muted mt-0.5">
-                            {STAGE_LABELS[entry.stage]}
-                            {entry.parse_log_id ? (
-                              <span className="num"> · from #{entry.parse_log_id}</span>
-                            ) : null}
-                          </div>
-                          {entry.benchmark_run_id ? (
+      <div className="mb-4">
+        <Card padding={0}>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
+            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--color-text-secondary)]">Logged runs</dt>
+              <dd className="num text-[22px] font-semibold mt-1">{metrics.total}</dd>
+            </div>
+            <div className="p-4">
+              <dt className="text-[13px] text-[var(--color-text-secondary)]">Clean</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--up)] mt-1">
+                {metrics.clean}
+              </dd>
+            </div>
+            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--color-text-secondary)]">With warnings</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--warn)] mt-1">
+                {metrics.withWarnings}
+              </dd>
+            </div>
+            <div className="p-4">
+              <dt className="text-[13px] text-[var(--color-text-secondary)]">Errors</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--down)] mt-1">
+                {metrics.errors}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+      </div>
+
+      <Card padding={4}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+          <div className="lg:col-span-2">
+            <Selector
+              label="Stage"
+              options={STAGE_OPTIONS}
+              value={fStage}
+              onChange={(v) => setFStage(v ?? '')}
+              width="100%"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <Selector
+              label="Status"
+              options={STATUS_OPTIONS}
+              value={fStatus}
+              onChange={(v) => setFStatus(v ?? '')}
+              width="100%"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <Selector
+              label="Parser"
+              options={PARSER_OPTIONS}
+              value={fParser}
+              onChange={(v) => setFParser(v ?? '')}
+              width="100%"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <Selector
+              label="Warnings"
+              options={WARNING_OPTIONS}
+              value={fWarnings}
+              onChange={(v) => setFWarnings(v ?? '')}
+              width="100%"
+            />
+          </div>
+          <div className={isFiltered ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2 lg:col-span-4'}>
+            <TextInput
+              type="search"
+              label="Search"
+              startIcon="search"
+              hasClear
+              autoComplete="off"
+              value={fSearch}
+              onChange={setFSearch}
+              placeholder="Filename, model, error, #ID…"
+              width="100%"
+            />
+          </div>
+          {isFiltered ? (
+            <div className="lg:col-span-1 flex lg:justify-end">
+              <Button variant="ghost" label="Clear" onClick={clearFilters} />
+            </div>
+          ) : null}
+        </div>
+      </Card>
+
+      <div className="mt-4">
+        <Card padding={0}>
+          <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between gap-2 text-[13px] text-[var(--color-text-secondary)]">
+            <span>
+              Showing{' '}
+              <span className="num text-[var(--color-text-primary)] font-medium">
+                {filteredLogs.length}
+              </span>{' '}
+              of{' '}
+              <span className="num text-[var(--color-text-primary)] font-medium">
+                {plural(logs.length, 'run')}
+              </span>
+            </span>
+          </div>
+
+          {filteredLogs.length === 0 ? (
+            <div className="p-8">
+              <EmptyState
+                title={logs.length === 0 ? 'No import runs recorded yet' : 'No matching import logs'}
+                description={
+                  logs.length === 0
+                    ? 'Upload a paystub PDF, cheque photo, or spreadsheet in Paycheques to start recording step traces.'
+                    : 'Try broadening your stage, parser, or search filters.'
+                }
+                actions={
+                  isFiltered ? (
+                    <Button variant="secondary" label="Clear filters" onClick={clearFilters} />
+                  ) : (
+                    <Button variant="primary" label="Go to paycheques" href={paychequesHref} />
+                  )
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block overflow-x-auto payday-scroll">
+                <table className="payday-table">
+                  <thead>
+                    <tr>
+                      <th>Run</th>
+                      <th>Document</th>
+                      <th>Pipeline</th>
+                      <th>Status</th>
+                      <th className="text-right">Rows</th>
+                      <th className="text-right">Duration</th>
+                      <th>Recorded</th>
+                      <th className="text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLogs.map((entry) => {
+                      const detailHref = withYearQuery(`/paycheques/logs/${entry.id}`, yearParam);
+                      const badge = logBadgeVariant(entry);
+                      const title =
+                        entry.filename ??
+                        (entry.stage === 'import' ? 'Paycheque import commit' : 'Uploaded file');
+
+                      return (
+                        <tr
+                          key={entry.id}
+                          className="hover:bg-[var(--color-background-muted)]/60 transition-colors duration-150"
+                        >
+                          <td className="align-top">
                             <Link
-                              href={withYearQuery(`/benchmark/${entry.benchmark_run_id}`, yearParam)}
-                              className="num text-[13px] text-accent hover:underline block mt-0.5"
+                              href={detailHref}
+                              className="num text-sm font-medium text-[var(--color-text-accent)] hover:underline"
                             >
-                              Benchmark #{entry.benchmark_run_id}
+                              #{entry.id}
                             </Link>
-                          ) : null}
-                        </td>
-                        <td className="align-top max-w-[280px]">
+                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                              {STAGE_LABELS[entry.stage]}
+                              {entry.parse_log_id ? (
+                                <span className="num"> · from #{entry.parse_log_id}</span>
+                              ) : null}
+                            </div>
+                            {entry.benchmark_run_id ? (
+                              <Link
+                                href={withYearQuery(`/benchmark/${entry.benchmark_run_id}`, yearParam)}
+                                className="num text-[12px] text-[var(--color-text-accent)] hover:underline block mt-0.5"
+                              >
+                                Benchmark #{entry.benchmark_run_id}
+                              </Link>
+                            ) : null}
+                          </td>
+                          <td className="align-top max-w-[280px]">
+                            <Link
+                              href={detailHref}
+                              className="font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-accent)] hover:underline break-words block"
+                            >
+                              {title}
+                            </Link>
+                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5 truncate">
+                              {entry.error_message
+                                ? entry.error_message
+                                : entry.file_size_bytes !== null
+                                  ? `${formatBytes(entry.file_size_bytes)}${
+                                      entry.detected_mime ? ` · ${entry.detected_mime}` : ''
+                                    }`
+                                  : entry.step_names.map((s) => STEP_LABELS[s] ?? s).join(', ') ||
+                                    'Commit batch'}
+                            </div>
+                          </td>
+                          <td className="align-top">
+                            <div className="text-sm">
+                              {entry.parser_used
+                                ? PARSER_LABELS[entry.parser_used]
+                                : STAGE_LABELS[entry.stage]}
+                              {entry.used_llm_fallback ? ' + LLM' : ''}
+                            </div>
+                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                              {entry.vision_model
+                                ? entry.vision_model
+                                : entry.ocr_runtime
+                                  ? `${entry.ocr_runtime} runtime`
+                                  : `${entry.step_names.length} step${entry.step_names.length === 1 ? '' : 's'}`}
+                            </div>
+                          </td>
+                          <td className="align-top">
+                            <Badge variant={badge.variant} label={badge.label} />
+                          </td>
+                          <td className="num align-top text-right">{entry.row_count}</td>
+                          <td className="num align-top text-right">
+                            {formatDuration(entry.duration_ms)}
+                          </td>
+                          <td className="num align-top text-[12px] text-[var(--color-text-secondary)]">
+                            {formatUtcTimestamp(entry.created_at)}
+                          </td>
+                          <td className="align-top text-right">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              label="Inspect"
+                              href={detailHref}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+                {filteredLogs.map((entry) => {
+                  const detailHref = withYearQuery(`/paycheques/logs/${entry.id}`, yearParam);
+                  const badge = logBadgeVariant(entry);
+                  const title =
+                    entry.filename ??
+                    (entry.stage === 'import' ? 'Paycheque import commit' : 'Uploaded file');
+
+                  return (
+                    <li key={entry.id} className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Link
+                              href={detailHref}
+                              className="num text-sm font-medium text-[var(--color-text-accent)] hover:underline"
+                            >
+                              #{entry.id}
+                            </Link>
+                            <Text as="span" type="supporting" color="secondary" size="sm">
+                              {STAGE_LABELS[entry.stage]}
+                              {entry.parser_used ? ` · ${PARSER_LABELS[entry.parser_used]}` : ''}
+                              {entry.benchmark_run_id ? ` · Benchmark #${entry.benchmark_run_id}` : ''}
+                            </Text>
+                          </div>
                           <Link
                             href={detailHref}
-                            className="font-medium text-ink hover:text-accent hover:underline break-words block"
+                            className="font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-accent)] hover:underline break-words block mt-1"
                           >
                             {title}
                           </Link>
-                          <div className="text-[13px] text-muted mt-0.5 truncate">
-                            {entry.error_message
-                              ? entry.error_message
-                              : entry.file_size_bytes !== null
-                                ? `${formatBytes(entry.file_size_bytes)}${
-                                    entry.detected_mime ? ` · ${entry.detected_mime}` : ''
-                                  }`
-                                : entry.step_names.map((s) => STEP_LABELS[s] ?? s).join(', ') ||
-                                  'Commit batch'}
-                          </div>
-                        </td>
-                        <td className="align-top">
-                          <div className="text-sm text-ink">
-                            {entry.parser_used
-                              ? PARSER_LABELS[entry.parser_used]
-                              : STAGE_LABELS[entry.stage]}
-                            {entry.used_llm_fallback ? ' + LLM' : ''}
-                          </div>
-                          <div className="text-[13px] text-muted mt-0.5">
-                            {entry.vision_model
-                              ? entry.vision_model
-                              : entry.ocr_runtime
-                                ? `${entry.ocr_runtime} runtime`
-                                : `${entry.step_names.length} step${entry.step_names.length === 1 ? '' : 's'}`}
-                          </div>
-                        </td>
-                        <td className="align-top">
-                          <span
-                            className={cn(
-                              'inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-medium whitespace-nowrap',
-                              badge.className
-                            )}
-                          >
-                            {badge.label}
-                          </span>
-                        </td>
-                        <td className="num align-top text-right">{entry.row_count}</td>
-                        <td className="num align-top text-right">
-                          {formatDuration(entry.duration_ms)}
-                        </td>
-                        <td className="num align-top text-[13px] text-muted">
-                          {formatUtcTimestamp(entry.created_at)}
-                        </td>
-                        <td className="align-top text-right">
-                          <Link
-                            href={detailHref}
-                            className="btn min-h-[40px] px-3 text-sm whitespace-nowrap"
-                          >
-                            Inspect
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <ul className="md:hidden list-none m-0 p-0 divide-y divide-line">
-              {filteredLogs.map((entry) => {
-                const detailHref = withYearQuery(`/paycheques/logs/${entry.id}`, yearParam);
-                const badge = getLogStatusBadge(entry);
-                const title =
-                  entry.filename ??
-                  (entry.stage === 'import' ? 'Paycheque import commit' : 'Uploaded file');
-
-                return (
-                  <li key={entry.id} className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Link
-                            href={detailHref}
-                            className="num text-sm font-medium text-accent hover:underline"
-                          >
-                            #{entry.id}
-                          </Link>
-                          <span className="text-[13px] text-muted">
-                            {STAGE_LABELS[entry.stage]}
-                            {entry.parser_used ? ` · ${PARSER_LABELS[entry.parser_used]}` : ''}
-                            {entry.benchmark_run_id ? ` · Benchmark #${entry.benchmark_run_id}` : ''}
-                          </span>
                         </div>
-                        <Link
-                          href={detailHref}
-                          className="font-medium text-ink hover:text-accent hover:underline break-words block mt-1"
-                        >
-                          {title}
-                        </Link>
+                        <Badge variant={badge.variant} label={badge.label} />
                       </div>
-                      <span
-                        className={cn(
-                          'inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-medium shrink-0',
-                          badge.className
-                        )}
-                      >
-                        {badge.label}
-                      </span>
-                    </div>
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-                      <span className="num">{formatDuration(entry.duration_ms)}</span>
-                      <span className="num">{plural(entry.row_count, 'row')}</span>
-                      {entry.vision_model ? <span>{entry.vision_model}</span> : null}
-                      <span className="num">{formatUtcTimestamp(entry.created_at)}</span>
-                    </div>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--color-text-secondary)]">
+                        <span className="num">{formatDuration(entry.duration_ms)}</span>
+                        <span className="num">{plural(entry.row_count, 'row')}</span>
+                        {entry.vision_model ? <span>{entry.vision_model}</span> : null}
+                        <span className="num">{formatUtcTimestamp(entry.created_at)}</span>
+                      </div>
 
-                    {entry.error_message ? (
-                      <p className="text-[13px] text-down mt-2 break-words">{entry.error_message}</p>
-                    ) : null}
+                      {entry.error_message ? (
+                        <p className="text-[13px] text-[var(--down)] mt-2 break-words">
+                          {entry.error_message}
+                        </p>
+                      ) : null}
 
-                    <div className="mt-3">
-                      <Link href={detailHref} className="btn min-h-[40px] w-full text-sm">
-                        Inspect log
-                      </Link>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
+                      <div className="mt-3">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          width="100%"
+                          label="Inspect log"
+                          href={detailHref}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </Card>
       </div>
     </section>
   );

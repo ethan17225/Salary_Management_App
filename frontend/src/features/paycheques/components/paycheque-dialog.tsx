@@ -1,6 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { DateInput } from '@astryxdesign/core/DateInput';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
@@ -30,9 +39,7 @@ export function PaychequeDialog({
   paycheques: Paycheque[];
   allocations?: AllocationRule[];
 }) {
-  const { paychequeRequest, openSourceDialog, toast } = useDialogs();
-  const dlgRef = useRef<HTMLDialogElement | null>(null);
-  const amountRef = useRef<HTMLInputElement | null>(null);
+  const { paychequeRequest, closePaychequeDialog, openSourceDialog, toast } = useDialogs();
 
   const [payForm, setPayForm] = useState<PaychequeFormState>({
     id: null,
@@ -97,10 +104,6 @@ export function PaychequeDialog({
       hours: p?.hours != null ? String(p.hours) : '',
       note: p?.note ?? '',
     });
-    if (!dlgRef.current?.open) {
-      dlgRef.current?.showModal();
-    }
-    requestAnimationFrame(() => amountRef.current?.focus());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paychequeRequest]);
 
@@ -216,9 +219,8 @@ export function PaychequeDialog({
           hours: '',
           note: '',
         }));
-        requestAnimationFrame(() => amountRef.current?.focus());
       } else {
-        dlgRef.current?.close();
+        closePaychequeDialog();
       }
     } finally {
       setPending(null);
@@ -241,7 +243,7 @@ export function PaychequeDialog({
         setPayErr(res.error);
         return;
       }
-      dlgRef.current?.close();
+      closePaychequeDialog();
       toast(`Deleted ${fmt(p.amount_cents)} from ${srcById(p.source_id).name}`, async () => {
         const restore = await savePaychequeAction({
           source_id: p.source_id,
@@ -264,285 +266,282 @@ export function PaychequeDialog({
   }
 
   return (
-    <dialog ref={dlgRef} aria-labelledby="payTitle">
-      <form className="grid gap-[18px] p-[26px]" onSubmit={submitPay}>
-        <h2 id="payTitle" className="text-[22px] font-medium tracking-[-0.02em]">
-          {payForm.id ? 'Edit paycheque' : 'Add paycheque'}
-        </h2>
-        <fieldset className="border-0 p-0 m-0 flex flex-wrap gap-2 min-w-0">
-          <legend className="text-sm font-medium p-0 mb-2">Source</legend>
-          {chipSources.length === 0 ? (
-            <p className="w-full text-sm text-muted mb-1">Add an income source first.</p>
-          ) : null}
-          {chipSources.map((s) => (
-            <label key={s.id} className="chip" style={{ '--c': s.color } as CSSProperties}>
-              <input
-                type="radio"
-                name="source_id"
-                value={s.id}
-                required
-                checked={+payForm.source_id === s.id}
-                onChange={() => setPayForm((f) => ({ ...f, source_id: s.id }))}
-              />
-              <span>
-                <i className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block" />
-                {s.name}
-              </span>
-            </label>
-          ))}
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-dashed border-line rounded-full font-sans font-medium text-[15px] bg-white text-muted cursor-pointer transition-[border-color,background-color,transform] duration-150 hover:border-[#c4cfd5] active:scale-[0.97]"
-            onClick={() =>
-              openSourceDialog(null, (newSourceId) => {
-                if (dlgRef.current?.open) {
+    <Dialog
+      isOpen={Boolean(paychequeRequest)}
+      onOpenChange={(open) => {
+        if (!open && pending === null) closePaychequeDialog();
+      }}
+      width={560}
+      maxHeight="88dvh"
+      purpose="form"
+      padding={5}
+    >
+      <form onSubmit={submitPay} className="flex flex-col flex-1 min-h-0 gap-4">
+        <DialogHeader
+          title={payForm.id ? 'Edit paycheque' : 'Log paycheque'}
+          onOpenChange={(open) => {
+            if (!open && pending === null) closePaychequeDialog();
+          }}
+        />
+
+        <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 py-0.5">
+          <VStack gap={4}>
+
+          <fieldset className="border-0 p-0 m-0 flex flex-wrap gap-2 min-w-0">
+            <legend className="text-[13px] font-medium text-[var(--color-text-primary)] p-0 mb-2">
+              Income source
+            </legend>
+            {chipSources.length === 0 ? (
+              <Text as="p" type="supporting" color="secondary" className="w-full mb-1">
+                Add an income source first.
+              </Text>
+            ) : null}
+            {chipSources.map((s) => (
+              <label key={s.id} className="chip" style={{ '--c': s.color } as CSSProperties}>
+                <input
+                  type="radio"
+                  name="source_id"
+                  value={s.id}
+                  required
+                  checked={+payForm.source_id === s.id}
+                  onChange={() => setPayForm((f) => ({ ...f, source_id: s.id }))}
+                />
+                <span>
+                  <i className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block" />
+                  {s.name}
+                </span>
+              </label>
+            ))}
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 min-h-[40px] px-3.5 border border-dashed border-[var(--color-border-emphasized)] rounded-full font-medium text-[14px] bg-[var(--color-background-surface)] text-[var(--color-text-secondary)] cursor-pointer transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+              onClick={() =>
+                openSourceDialog(null, (newSourceId) => {
                   setPayForm((f) => ({ ...f, source_id: newSourceId }));
-                }
-              })
-            }
-          >
-            + New source
-          </button>
-        </fieldset>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Take-home amount
-          <span className="relative">
-            <span
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted font-mono text-[22px]"
-              aria-hidden="true"
+                })
+              }
             >
-              $
-            </span>
-            <input
-              ref={amountRef}
-              name="amount"
-              type="number"
-              step="0.01"
-              min="0.01"
-              inputMode="decimal"
-              autoComplete="off"
-              required
-              placeholder="0.00…"
-              className="pl-[34px] font-mono text-2xl min-h-[60px] tracking-[-0.02em]"
-              value={payForm.amount}
-              onChange={(e) => {
-                if (showDrawer && payForm.gross !== '') setNetAutoSynced(false);
-                setPayForm((f) => ({ ...f, amount: e.target.value }));
-              }}
+              + New source
+            </button>
+          </fieldset>
+
+          <TextInput
+            label="Take-home amount ($)"
+            htmlName="amount"
+            size="lg"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.00"
+            value={payForm.amount}
+            onChange={(val) => {
+              if (showDrawer && payForm.gross !== '') setNetAutoSynced(false);
+              setPayForm((f) => ({ ...f, amount: val }));
+            }}
+            isRequired
+            hasAutoFocus
+          />
+
+          <div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              label={
+                showDrawer
+                  ? '− Hide paystub breakdown'
+                  : '+ Add paystub breakdown (Gross, Tax, Deductions)'
+              }
+              onClick={() => setShowDrawer((v) => !v)}
             />
-          </span>
-        </label>
-        <div>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-medium text-accent bg-transparent border-0 py-1 px-0 cursor-pointer hover:underline"
-            aria-expanded={showDrawer}
-            onClick={() => setShowDrawer((v) => !v)}
-          >
-            {showDrawer
-              ? '− Hide paystub breakdown'
-              : '+ Add paystub breakdown (Gross, Tax, Deductions)'}
-          </button>
-          {showDrawer ? (
-            <div className="mt-2 p-3.5 rounded-2xl bg-bg border border-line grid gap-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Gross Pay ($)
-                  <input
-                    name="gross"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
+            {showDrawer ? (
+              <VStack
+                gap={3}
+                padding={3}
+                className="mt-2 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <TextInput
+                    label="Gross pay ($)"
+                    htmlName="gross"
                     inputMode="decimal"
                     autoComplete="off"
-                    placeholder="0.00…"
-                    className="num"
+                    placeholder="0.00"
                     value={payForm.gross}
-                    onChange={(e) => updateBreakdownField('gross', e.target.value)}
+                    onChange={(val) => updateBreakdownField('gross', val)}
                   />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Income Tax Withheld ($)
-                  <input
-                    name="tax"
-                    type="number"
-                    step="0.01"
-                    min="0"
+                  <TextInput
+                    label="Tax withheld ($)"
+                    htmlName="tax"
                     inputMode="decimal"
                     autoComplete="off"
-                    placeholder="0.00…"
-                    className="num"
+                    placeholder="0.00"
                     value={payForm.tax}
-                    onChange={(e) => updateBreakdownField('tax', e.target.value)}
+                    onChange={(val) => updateBreakdownField('tax', val)}
                   />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Deductions — CPP / EI / Benefits ($)
-                  <input
-                    name="deductions"
-                    type="number"
-                    step="0.01"
-                    min="0"
+                  <TextInput
+                    label="Deductions ($)"
+                    htmlName="deductions"
                     inputMode="decimal"
                     autoComplete="off"
-                    placeholder="0.00…"
-                    className="num"
+                    placeholder="0.00"
                     value={payForm.deductions}
-                    onChange={(e) => updateBreakdownField('deductions', e.target.value)}
+                    onChange={(val) => updateBreakdownField('deductions', val)}
                   />
-                </label>
-              </div>
-              {hasLiveBalance ? (
-                <p className="block text-xs text-muted font-mono mt-0.5">
-                  Total Withheld: {formatDollars(grossNum - netNum)} (Net Retention:{' '}
-                  {((netNum / grossNum) * 100).toFixed(1)}%)
-                </p>
-              ) : null}
-              {netDiverged && expectedNet !== null ? (
-                <div className="grid gap-1.5">
-                  <p className="text-xs text-warn font-mono">
-                    Net differs from Gross − Tax − Deductions ({formatDollars(expectedNet)}).
-                  </p>
-                  <button
-                    type="button"
-                    className="btn same"
-                    onClick={() => {
-                      setNetAutoSynced(true);
-                      setPayForm((f) => ({
-                        ...f,
-                        amount: expectedNet.toFixed(2),
-                      }));
-                    }}
-                  >
-                    Auto-fill Net ({formatDollars(expectedNet)})
-                  </button>
                 </div>
-              ) : null}
+                {hasLiveBalance ? (
+                  <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                    Total withheld: {formatDollars(grossNum - netNum)} · Net retention:{' '}
+                    {((netNum / grossNum) * 100).toFixed(1)}%
+                  </Text>
+                ) : null}
+                {netDiverged && expectedNet !== null ? (
+                  <HStack gap={2} vAlign="center" wrap="wrap" hAlign="between">
+                    <Text as="p" type="supporting" hasTabularNumbers className="text-[var(--warn)]">
+                      Net differs from Gross − Tax − Deductions ({formatDollars(expectedNet)}).
+                    </Text>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      label={`Auto-fill Net (${formatDollars(expectedNet)})`}
+                      onClick={() => {
+                        setNetAutoSynced(true);
+                        setPayForm((f) => ({
+                          ...f,
+                          amount: expectedNet.toFixed(2),
+                        }));
+                      }}
+                    />
+                  </HStack>
+                ) : null}
+              </VStack>
+            ) : null}
+          </div>
+
+          {lastForSrc ? (
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                label={`Same as last time: ${fmt(lastForSrc.amount_cents)}`}
+                onClick={() => {
+                  setNetAutoSynced(false);
+                  setPayForm((f) => ({
+                    ...f,
+                    amount: (lastForSrc.amount_cents / 100).toFixed(2),
+                    gross:
+                      lastForSrc.gross_cents != null
+                        ? (lastForSrc.gross_cents / 100).toFixed(2)
+                        : f.gross,
+                    tax:
+                      lastForSrc.tax_cents != null
+                        ? (lastForSrc.tax_cents / 100).toFixed(2)
+                        : f.tax,
+                    deductions:
+                      lastForSrc.deductions_cents != null
+                        ? (lastForSrc.deductions_cents / 100).toFixed(2)
+                        : f.deductions,
+                    hours: lastForSrc.hours != null ? String(lastForSrc.hours) : f.hours,
+                  }));
+                  if (lastForSrc.gross_cents != null) setShowDrawer(true);
+                }}
+              />
             </div>
           ) : null}
-        </div>
-        {lastForSrc ? (
-          <button
-            type="button"
-            className="btn same"
-            onClick={() => {
-              setNetAutoSynced(false);
-              setPayForm((f) => ({
-                ...f,
-                amount: (lastForSrc.amount_cents / 100).toFixed(2),
-                gross:
-                  lastForSrc.gross_cents != null
-                    ? (lastForSrc.gross_cents / 100).toFixed(2)
-                    : f.gross,
-                tax:
-                  lastForSrc.tax_cents != null ? (lastForSrc.tax_cents / 100).toFixed(2) : f.tax,
-                deductions:
-                  lastForSrc.deductions_cents != null
-                    ? (lastForSrc.deductions_cents / 100).toFixed(2)
-                    : f.deductions,
-                hours: lastForSrc.hours != null ? String(lastForSrc.hours) : f.hours,
-              }));
-              if (lastForSrc.gross_cents != null) setShowDrawer(true);
-              amountRef.current?.focus();
-            }}
-          >
-            Same as last time: {fmt(lastForSrc.amount_cents)}
-          </button>
-        ) : null}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="grid gap-1.5 text-sm font-medium">
-            Date paid
-            <input
-              name="paid_on"
-              type="date"
-              required
-              autoComplete="off"
-              value={payForm.paid_on}
-              onChange={(e) => setPayForm((f) => ({ ...f, paid_on: e.target.value }))}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <DateInput
+              label="Date paid"
+              value={
+                /^\d{4}-\d{2}-\d{2}$/.test(payForm.paid_on)
+                  ? (payForm.paid_on as ComponentProps<typeof DateInput>['value'])
+                  : undefined
+              }
+              onChange={(val) => setPayForm((f) => ({ ...f, paid_on: val ?? '' }))}
+              isRequired
             />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            <span>
-              Hours worked <span className="font-normal text-muted">(optional)</span>
-            </span>
-            <input
-              name="hours"
-              type="number"
-              step="0.01"
-              min="0.01"
+            <TextInput
+              label="Hours worked"
+              htmlName="hours"
               inputMode="decimal"
               autoComplete="off"
+              placeholder="e.g. 80"
               value={payForm.hours}
-              onChange={(e) => setPayForm((f) => ({ ...f, hours: e.target.value }))}
+              onChange={(val) => setPayForm((f) => ({ ...f, hours: val }))}
+              isOptional
             />
-          </label>
-        </div>
-        {Number.isFinite(hoursNum) && hoursNum > 0 && Number.isFinite(netNum) && netNum > 0 ? (
-          <p className="text-xs font-mono text-muted -mt-2">
-            Effective rate:{' '}
-            <b className="font-medium text-ink">{formatDollars(netNum / hoursNum)}/h net</b>
-            {Number.isFinite(grossNum) && grossNum >= netNum
-              ? ` · ${formatDollars(grossNum / hoursNum)}/h gross`
-              : null}
-          </p>
-        ) : null}
-        <label className="grid gap-1.5 text-sm font-medium">
-          <span>
-            Note <span className="font-normal text-muted">(optional)</span>
-          </span>
-          <input
-            name="note"
-            maxLength={200}
+          </div>
+
+          {Number.isFinite(hoursNum) && hoursNum > 0 && Number.isFinite(netNum) && netNum > 0 ? (
+            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+              Effective rate:{' '}
+              <strong className="font-medium text-[var(--color-text-primary)]">
+                {formatDollars(netNum / hoursNum)}/h net
+              </strong>
+              {Number.isFinite(grossNum) && grossNum >= netNum
+                ? ` · ${formatDollars(grossNum / hoursNum)}/h gross`
+                : null}
+            </Text>
+          ) : null}
+
+          <TextInput
+            label="Note"
+            htmlName="note"
             autoComplete="off"
             placeholder="Holiday pay, bonus, tips…"
             value={payForm.note}
-            onChange={(e) => setPayForm((f) => ({ ...f, note: e.target.value }))}
+            onChange={(val) => setPayForm((f) => ({ ...f, note: val.slice(0, 200) }))}
+            isOptional
           />
-        </label>
-        {payErr ? (
-          <p className="text-down text-sm" role="alert">
-            {payErr}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {payForm.id ? (
-            <button
-              type="button"
-              disabled={pending !== null}
-              className="btn danger flex-1 sm:flex-initial"
-              onClick={() => void deletePay()}
-            >
-              {pending === 'delete' ? 'Deleting…' : 'Delete paycheque'}
-            </button>
-          ) : null}
-          <span className="hidden sm:block sm:flex-1" />
-          <button
-            type="button"
-            disabled={pending !== null}
-            className="btn flex-1 sm:flex-initial"
-            onClick={() => dlgRef.current?.close()}
-          >
-            Cancel
-          </button>
-          {!payForm.id ? (
-            <button
-              type="button"
-              disabled={pending !== null || chipSources.length === 0}
-              className="btn flex-1 sm:flex-initial"
-              onClick={() => void handleSave(true)}
-            >
-              {pending === 'save-another' ? 'Saving…' : 'Save & add another'}
-            </button>
-          ) : null}
-          <button
-            type="submit"
-            disabled={pending !== null || chipSources.length === 0}
-            className="btn primary flex-1 sm:flex-initial"
-          >
-            {pending === 'save' ? 'Saving…' : 'Save paycheque'}
-          </button>
+
+          {payErr ? <Banner status="error" title={payErr} /> : null}
+          </VStack>
         </div>
+
+        <Divider />
+
+        <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+          {payForm.id ? (
+            <Button
+              type="button"
+              variant="destructive"
+              label={pending === 'delete' ? 'Deleting…' : 'Delete paycheque'}
+              isLoading={pending === 'delete'}
+              isDisabled={pending !== null && pending !== 'delete'}
+              onClick={() => void deletePay()}
+            />
+          ) : (
+            <span />
+          )}
+          <HStack gap={2} wrap="wrap">
+            <Button
+              type="button"
+              variant="secondary"
+              label="Cancel"
+              isDisabled={pending !== null}
+              onClick={closePaychequeDialog}
+            />
+            {!payForm.id ? (
+              <Button
+                type="button"
+                variant="secondary"
+                label={pending === 'save-another' ? 'Saving…' : 'Save & add another'}
+                isLoading={pending === 'save-another'}
+                isDisabled={(pending !== null && pending !== 'save-another') || chipSources.length === 0}
+                onClick={() => void handleSave(true)}
+              />
+            ) : null}
+            <Button
+              type="submit"
+              variant="primary"
+              label={pending === 'save' ? 'Saving…' : 'Save paycheque'}
+              isLoading={pending === 'save'}
+              isDisabled={(pending !== null && pending !== 'save') || chipSources.length === 0}
+            />
+          </HStack>
+        </HStack>
       </form>
-    </dialog>
+    </Dialog>
   );
 }
