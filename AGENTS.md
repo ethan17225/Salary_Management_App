@@ -81,6 +81,9 @@ Project (`.agents/skills/`):
 - `design-taste-frontend`: Payday tokens and visual style
 - `frontend-design`: WCAG 2.2 AA and UX
 - `docker-compose-patterns`: containers
+- `animate`, `remove-animations`: CSS motion only. Quiet micro-interactions; honor `prefers-reduced-motion`.
+- `mobile-native`: phone CSS (tap highlight, safe area, viewport height).
+- `break-ui`: worst-case data on a screen.
 
 Global (`~/.gemini/config/skills/`):
 - `ce-compound`: capture solved dev problems and refresh stale learnings
