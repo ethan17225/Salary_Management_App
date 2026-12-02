@@ -180,12 +180,14 @@ def ocr_text(content: bytes, mime: str, images: list | None = None) -> tuple[str
 
 # --- Optional OpenAI-compatible Vision OCR (GLM-OCR / Qwen3.5 / llama-server) -----------
 
+# period_end is a decoy slot: without it 4b returns the Pay End Date as paid_on. Paystub dates
+# are copied as printed because 4b swaps month/day when converting 10/02/2026 to ISO itself.
 VISION_PROMPT = (
     'Classify the image as "cheque" (shows PAY TO THE ORDER OF or /100 DOLLARS), '
     '"deposit" (Interac e-Transfer, banking deposit screenshot, or CRA/government benefit notice), '
     'or "paystub", then extract income fields as ONLY valid JSON:\n'
     '{"document_type":"cheque"|"deposit"|"paystub","source_name":string|null,'
-    '"paid_on":"YYYY-MM-DD"|null,"numeric_amount":"0.00"|null,'
+    '"period_end":string|null,"paid_on":string|null,"numeric_amount":"0.00"|null,'
     '"written_amount":"0.00"|null,"gross":"0.00"|null,"tax":"0.00"|null,'
     '"deductions":"0.00"|null,"withholdings":[{"label":string,"amount":"0.00"}],'
     '"hours":number|null,"cheque_number":string|null}\n'
@@ -193,7 +195,9 @@ VISION_PROMPT = (
     '{"document_type":"cheque"|"deposit"|"paystub","source_name":string|null,"entries":[{...}]} '
     "with one entry object per row using the same fields.\n"
     "- source_name: employer, payer trade/brand name, e-Transfer sender, or 'CRA / Government' "
-    "(ignore numbered corps like '5024721 ONTARIO LIMITED' when a trade name is visible).\n"
+    "(ignore numbered corps like '5024721 ONTARIO LIMITED' when a trade name is visible). "
+    "For cheques, source_name is the payer printed top-left, "
+    "never the bank the cheque is drawn on.\n"
     '- For cheques: numeric_amount = "$" box (superscript cents like 611^86 -> "611.86"); '
     'written_amount = spelled-out legal line ("611.86" or verbatim words); '
     "paid_on = YYYY-MM-DD (Nov 20 / 26 -> 2026-11-20); "
@@ -206,7 +210,9 @@ VISION_PROMPT = (
     "set gross, tax, deductions, hours to null and withholdings to [].\n"
     "- For paystubs: CURRENT PERIOD figures only (ignore YTD, Exemptions/Allowances, "
     "and Deposit Acct / Direct Deposit lines); "
-    "paid_on = Advice Date / Pay Date / Check Date as YYYY-MM-DD (NEVER Pay Begin/End Date); "
+    "period_end = Pay End Date / Period Ending, copied exactly as printed; "
+    "paid_on = Advice Date / Pay Date / Check Date, copied exactly as printed "
+    "(a separate label from period_end); "
     "numeric_amount = Net Pay; written_amount = null; "
     "tax = printed Total Taxes (or null); deductions = printed Total Deductions (or null); "
     "list individual current-period tax/statutory/deduction lines in withholdings "

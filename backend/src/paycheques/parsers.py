@@ -1272,7 +1272,15 @@ _STATUTORY_TAX_RE = re.compile(
     re.I,
 )
 _IGNORED_WITHHOLDING_RE = re.compile(
-    r"\b(?:deposit|net\s+pay|net\s+cheque|net\s+check|employer\s+paid|wsib)\b",
+    r"\b(?:deposit|net\s+pay|net\s+cheque|net\s+check|employer\s+paid|wsib|wcb|worksafe\w*"
+    r"|workplace\s+safety)\b",
+    re.I,
+)
+# The bank a cheque is drawn on, printed beside the payer; small VLMs often return it as payer.
+_DRAWEE_BANK_RE = re.compile(
+    r"\b(?:td\s+canada\s+trust|td\s+bank|royal\s+bank|rbc|bmo|bank\s+of\s+montreal|scotiabank"
+    r"|bank\s+of\s+nova\s+scotia|cibc|national\s+bank|desjardins|tangerine|simplii|hsbc"
+    r"|atb\s+financial|credit\s+union|caisse\s+populaire)\b",
     re.I,
 )
 
@@ -1539,9 +1547,13 @@ def _reconcile_vision_withholdings(
     amount: str | None,
     tax: str | None,
     deductions: str | None,
+    warnings: list[str] | None = None,
 ) -> tuple[str | None, str | None]:
     def cents(value: str | None) -> int | None:
         return parse_cents(value, "Amount", required=False, allow_zero=True)
+
+    def money(c: int) -> str:
+        return f"{c // 100}.{c % 100:02d}"
 
     gross_c, net_c, tax_c, ded_c = cents(gross), cents(amount), cents(tax), cents(deductions)
     if gross_c is None or net_c is None or gross_c < net_c:
@@ -1554,24 +1566,34 @@ def _reconcile_vision_withholdings(
         return tax, deductions
 
     raw_items = data.get("withholdings")
-    if isinstance(raw_items, list):
-        parsed_items: list[tuple[str, int]] = []
-        for item in raw_items:
-            if not isinstance(item, dict):
-                continue
-            label = _clean_text(item.get("label")) or ""
-            if _IGNORED_WITHHOLDING_RE.search(label):
-                continue
-            amt_c = cents(clean_money(item.get("amount")))
-            if amt_c is not None and 0 < amt_c <= expected:
-                parsed_items.append((label, amt_c))
-        if parsed_items and abs(sum(c for _, c in parsed_items) - expected) <= 1:
-            tax_sum = sum(c for lbl, c in parsed_items if _STATUTORY_TAX_RE.search(lbl))
-            ded_sum = sum(c for _, c in parsed_items) - tax_sum
-            return (
-                f"{tax_sum // 100}.{tax_sum % 100:02d}",
-                f"{ded_sum // 100}.{ded_sum % 100:02d}",
+    parsed_items: list[tuple[str, int]] = []
+    for item in raw_items if isinstance(raw_items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        label = _clean_text(item.get("label")) or ""
+        if _IGNORED_WITHHOLDING_RE.search(label):
+            continue
+        amt_c = cents(clean_money(item.get("amount")))
+        if amt_c is not None and 0 < amt_c <= expected:
+            parsed_items.append((label, amt_c))
+    item_tax = sum(c for lbl, c in parsed_items if _STATUTORY_TAX_RE.search(lbl))
+    if parsed_items and abs(sum(c for _, c in parsed_items) - expected) <= 1:
+        return money(item_tax), money(sum(c for _, c in parsed_items) - item_tax)
+
+    # Tax agrees with its own lines but deductions are missing or too big (small VLMs copy the
+    # YTD total): derive them. Warn, since a misread gross or net would also land here.
+    if (
+        item_tax
+        and tax_c is not None
+        and abs(item_tax - tax_c) <= 1
+        and tax_c <= expected
+        and (ded_c is None or ded_c > expected - tax_c)
+    ):
+        if warnings is not None:
+            warnings.append(
+                "Deductions calculated as gross minus tax minus take-home. Check them."
             )
+        return tax, money(expected - tax_c)
 
     if tax_c is not None and ded_c is not None and (tax_c + ded_c) > expected:
         if 0 <= tax_c <= expected < ded_c:
@@ -1630,7 +1652,7 @@ def _row_from_vision(
     tax_val, ded_val = raw_tax_val, raw_ded_val
     if doc_type == "paystub":
         tax_val, ded_val = _reconcile_vision_withholdings(
-            data, gross_val, amount, raw_tax_val, raw_ded_val
+            data, gross_val, amount, raw_tax_val, raw_ded_val, warnings
         )
         if trace is not None:
             raw_wh = data.get("withholdings")
@@ -1646,10 +1668,20 @@ def _row_from_vision(
     src_resolved, src_raw = _resolve_source_name(
         data.get("source_name"), known_sources, source_aliases
     )
+    if (
+        doc_type == "cheque"
+        and src_resolved
+        and _DRAWEE_BANK_RE.search(src_raw or "")
+        and src_resolved.lower() not in {s.strip().lower() for s in known_sources}
+    ):
+        src_resolved = src_raw = None
+        warnings.append("Payer not found. Pick the source.")
     row = ParsedPaychequeRow(
         source_name=src_resolved,
         raw_source_name=src_raw,
-        paid_on=clean_date(data.get("paid_on")),
+        # Cheques/deposits have no pay period, so a date in period_end is the payment date.
+        paid_on=clean_date(data.get("paid_on"))
+        or (clean_date(data.get("period_end")) if net_only else None),
         amount=amount,
         gross=gross_val,
         tax=tax_val,

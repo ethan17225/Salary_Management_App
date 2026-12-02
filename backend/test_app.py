@@ -956,6 +956,21 @@ async def test_vision_ocr_cheque_cross_check_and_rapidocr_fallback(
     )
     assert r1["warnings"] == []
 
+    async def _vision_bank_as_payer(_images: list, **_kw: object) -> dict:
+        return {**(await _vision_match(_images)), "source_name": "TD Canada Trust"}
+
+    monkeypatch.setattr(extractors, "vision_extract", _vision_bank_as_payer)
+    [r_bank] = (await _upload(client, "cheque.png", png_bytes)).json()["rows"]
+    assert r_bank["source_name"] is None and r_bank["amount"] == "611.86"
+    assert r_bank["warnings"] == ["Payer not found. Pick the source."]
+
+    async def _vision_date_in_period_end(_images: list, **_kw: object) -> dict:
+        return {**(await _vision_match(_images)), "paid_on": None, "period_end": "2026-11-20"}
+
+    monkeypatch.setattr(extractors, "vision_extract", _vision_date_in_period_end)
+    [r_date] = (await _upload(client, "cheque.png", png_bytes)).json()["rows"]
+    assert r_date["paid_on"] == "2026-11-20" and r_date["warnings"] == []
+
     async def _vision_mismatch(_images: list, **_kw: object) -> dict:
         return {
             "document_type": "cheque",
@@ -1088,6 +1103,37 @@ async def test_corrupted_adp_pdf_escalates_to_vision_and_reconciles_withholdings
         "190.83",
         None,
     )
+
+    # Case 4: tax matches its own lines but deductions are the YTD total -> derive, and warn
+    notes: list[str] = []
+    sheridan_tax_lines = {
+        "withholdings": [
+            {"label": "CPP", "amount": "19.17"},
+            {"label": "EI", "amount": "7.45"},
+            {"label": "CIT", "amount": "0.00"},
+        ]
+    }
+    assert _reconcile_vision_withholdings(
+        sheridan_tax_lines, "456.90", "421.58", "26.62", "31.01", notes
+    ) == ("26.62", "8.70")
+    assert len(notes) == 1 and "calculated" in notes[0]
+
+    # Case 5: employer-paid workplace insurance isn't withheld, so items reconcile exactly
+    notes = []
+    wsib_items = {
+        "withholdings": [
+            {"label": "CIT", "amount": "87.31"},
+            {"label": "CPP", "amount": "56.44"},
+            {"label": "EI", "amount": "17.65"},
+            {"label": "Union Dues PT Support", "amount": "17.06"},
+            {"label": "Union Dues PT Support", "amount": "1.50"},
+            {"label": "Workplace Safety & Insur Board", "amount": "3.57"},
+        ]
+    }
+    assert _reconcile_vision_withholdings(
+        wsib_items, "1083.18", "903.22", "161.40", "22.31", notes
+    ) == ("161.40", "18.56")
+    assert notes == []
 
 
 @pytest.mark.asyncio

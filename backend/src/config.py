@@ -43,7 +43,8 @@ class AppConfig(BaseSettings):
     VISION_API_BASE_URL: str | None = None
     VISION_MODEL_NAME: str = "qwen3-vl:4b-instruct"
     VISION_API_KEY: str = "ollama"
-    VISION_TIMEOUT_SECONDS: float = 45.0
+    # 8b can take 20-40 s a page on an M1 Pro; a timeout silently falls back to weaker RapidOCR.
+    VISION_TIMEOUT_SECONDS: float = 120.0
 
     # Local LLM fallback for paystub parsing; disabled automatically when the file is absent.
     QWEN_MODEL_PATH: str = "/opt/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
