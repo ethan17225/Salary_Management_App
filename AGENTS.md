@@ -84,6 +84,7 @@ Project (`.agents/skills/`):
 - `animate`, `remove-animations`: CSS motion only. Quiet micro-interactions; honor `prefers-reduced-motion`.
 - `mobile-native`: phone CSS (tap highlight, safe area, viewport height).
 - `break-ui`: worst-case data on a screen.
+- `run-benchmark`: save every test parse to `import_pipeline_logs` and every batch to `benchmark_runs` (`/benchmark`). No throwaway eval scripts.
 
 Global (`~/.gemini/config/skills/`):
 - `ce-compound`: capture solved dev problems and refresh stale learnings

@@ -24,10 +24,12 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [06 — Multi-Format Paycheque Ingestion (v1)](./specs/06-multi-format-paycheque-ingestion.md) | `superseded` | 2026-11-20 |
 | [06 — Multi-Format Paycheque Ingestion (v2)](./specs/06-multi-format-paycheque-ingestion-v2.md) | `shipped` | 2026-11-20 |
 | [07 — Multi-User Authentication & Tenant Isolation](./specs/07-multi-user-authentication-and-tenancy.md) | `shipped` | 2026-11-30 |
+| [08 — Vision Benchmark Runs](./specs/08-vision-benchmark-runs.md) | `shipped` | 2026-12-01 |
 
 ## Active Plans (`plans/`)
 
 - [2026-12 PostgreSQL Migration Plan](./plans/2026-12-postgresql-migration/plan.md) (`active`, 2026-12-01)
+- [2026-12 Vision Parse Latency Plan](./plans/2026-12-vision-latency/plan.md) (`active`, 2026-12-01)
 
 ## Archived Initiatives (`archive/`)
 
@@ -45,3 +47,4 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Universal import extensions: `source_aliases`, `"deposit"` mode, multi-row PDFs & interactive sheet mapper](./decisions/2026-11-23-universal-import-aliases-and-sheet-mapper.md) (`2026-11-23`)
 - [Multi-user authentication & per-user tenant isolation](./decisions/2026-11-30-multi-user-auth-and-tenant-isolation.md) (`2026-11-30`)
 - [PostgreSQL + asyncpg + Alembic migration](./decisions/2026-12-01-postgresql-and-alembic-migration.md) (`2026-12-01`)
+- [Local vision model 4b, made accurate with prompt fixes and reconciliation guards](./decisions/2026-12-01-local-vision-model-4b.md) (`2026-12-01`)
