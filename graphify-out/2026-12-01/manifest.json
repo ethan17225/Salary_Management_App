@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1796154948.4241436,
-    "seen": 1796154988.79157,
-    "ast_hash": "4805fe51d3e1b4dfba7ce37ac9693b4d",
+    "mtime": 1796176042.1008584,
+    "seen": 1796176192.559078,
+    "ast_hash": "448fa7273d3253790410cb2eaeaea568",
     "semantic_hash": ""
   },
   "backend/src/paycheques/extractors.py": {

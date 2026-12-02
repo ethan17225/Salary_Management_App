@@ -13053,7 +13053,7 @@
       "node_kind": "heading",
       "norm_label": "6. capture problems, decisions, and feature specs",
       "source_file": "AGENTS.md",
-      "source_location": "L92"
+      "source_location": "L93"
     },
     {
       "id": "agents_7_verify_before_you_say_done",
@@ -13065,7 +13065,7 @@
       "node_kind": "heading",
       "norm_label": "7. verify before you say \"done\"",
       "source_file": "AGENTS.md",
-      "source_location": "L102"
+      "source_location": "L103"
     },
     {
       "id": "agents_8_git_commits",
@@ -13077,7 +13077,7 @@
       "node_kind": "heading",
       "norm_label": "8. git commits",
       "source_file": "AGENTS.md",
-      "source_location": "L121"
+      "source_location": "L122"
     },
     {
       "id": "agents_agents_md_payday_salary_income_management_app",
@@ -44533,7 +44533,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "AGENTS.md",
-      "source_location": "L102",
+      "source_location": "L103",
       "weight": 1.0
     },
     {
@@ -44544,7 +44544,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "AGENTS.md",
-      "source_location": "L121",
+      "source_location": "L122",
       "weight": 1.0
     },
     {
@@ -44610,7 +44610,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "AGENTS.md",
-      "source_location": "L92",
+      "source_location": "L93",
       "weight": 1.0
     },
     {
@@ -59102,5 +59102,5 @@
       "source_file": "docker-compose.yml"
     }
   ],
-  "built_at_commit": "8f689fa7ef615bbd0685a321223507b9e6fa4465"
+  "built_at_commit": "342022f04c2d8c98ce6d439363b6b8733e09ca5d"
 }
