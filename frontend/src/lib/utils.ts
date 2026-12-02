@@ -84,6 +84,34 @@ export const median = (values: number[]): number => {
 
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+const UTC_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'UTC',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+export function formatUtcTimestamp(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return `${UTC_DATE_FMT.format(parsed)} UTC`;
+}
+
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${ms} ms`;
+  return `${(ms / 1000).toFixed(ms >= 10000 ? 1 : 2)} s`;
+}
+
+export function withYearQuery(href: string, yearParam?: string | null): string {
+  if (!yearParam) return href;
+  const sep = href.includes('?') ? '&' : '?';
+  return `${href}${sep}year=${encodeURIComponent(yearParam)}`;
+}
+
 function addMonthsClamped(s: string, months: number): string {
   const d = parseDate(s);
   const day = d.getDate();

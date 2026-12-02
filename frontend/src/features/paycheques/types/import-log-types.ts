@@ -15,6 +15,7 @@ export interface ImportPipelineLogSummary {
   stage: ImportLogStage;
   status: ImportLogStatus;
   parse_log_id: number | null;
+  benchmark_run_id: number | null;
   filename: string | null;
   file_size_bytes: number | null;
   file_sha256: string | null;

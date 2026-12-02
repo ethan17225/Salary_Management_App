@@ -378,11 +378,15 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
 export function ImportLogDetailView({
   log,
   yearParam,
+  backHref = '/paycheques/logs',
+  backLabel = 'All import logs',
 }: {
   log: ImportPipelineLogDetail;
   yearParam?: string;
+  backHref?: string;
+  backLabel?: string;
 }) {
-  const listHref = withYearQuery('/paycheques/logs', yearParam);
+  const listHref = withYearQuery(backHref, yearParam);
   const badge = getLogStatusBadge(log);
   const title =
     log.filename ?? (log.stage === 'import' ? 'Paycheque import commit' : 'Uploaded file');
@@ -409,7 +413,7 @@ export function ImportLogDetailView({
               strokeLinejoin="round"
             />
           </svg>
-          All import logs
+          {backLabel}
         </Link>
         <CopyJsonButton value={log} label="Copy full JSON" />
       </div>
@@ -456,6 +460,14 @@ export function ImportLogDetailView({
                 className="text-white underline hover:text-[#dbe5e9]"
               >
                 Originating parse log #{log.parse_log_id}
+              </Link>
+            ) : null}
+            {log.benchmark_run_id ? (
+              <Link
+                href={withYearQuery(`/benchmark/${log.benchmark_run_id}`, yearParam)}
+                className="text-white underline hover:text-[#dbe5e9]"
+              >
+                From benchmark batch #{log.benchmark_run_id}
               </Link>
             ) : null}
             {log.linked_import_ids.map((impId) => (

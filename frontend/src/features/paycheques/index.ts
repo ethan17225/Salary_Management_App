@@ -9,6 +9,7 @@ export { deletePaychequeAction } from './actions/delete-paycheque';
 export type { PaychequesPageData, PaychequeFilterParams } from './types/paycheque-types';
 export type {
   ImportLogFilterParams,
+  ImportLogParser,
   ImportPipelineLogDetail,
   ImportPipelineLogSummary,
 } from './types/import-log-types';

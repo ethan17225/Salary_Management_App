@@ -90,6 +90,7 @@ export function ImportLogsView({
           `#${entry.id}`,
           String(entry.id),
           entry.parse_log_id ? `#${entry.parse_log_id}` : '',
+          entry.benchmark_run_id ? `benchmark #${entry.benchmark_run_id}` : '',
           entry.filename ?? '',
           entry.vision_model ?? '',
           entry.ocr_runtime ?? '',
@@ -147,14 +148,19 @@ export function ImportLogsView({
             server.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn w-full sm:w-auto"
-          disabled={isRefreshing}
-          onClick={() => startTransition(() => router.refresh())}
-        >
-          {isRefreshing ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="flex gap-2 w-full sm:w-auto">
+          <Link className="btn flex-1 sm:flex-none" href={withYearQuery('/benchmark', yearParam)}>
+            Benchmark runs
+          </Link>
+          <button
+            type="button"
+            className="btn flex-1 sm:flex-none"
+            disabled={isRefreshing}
+            onClick={() => startTransition(() => router.refresh())}
+          >
+            {isRefreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       <div className="card p-0 overflow-hidden mb-4">
@@ -221,7 +227,7 @@ export function ImportLogsView({
             autoComplete="off"
             value={fSearch}
             onChange={(e) => setFSearch(e.target.value)}
-            placeholder="Filename, model, error, or #ID…"
+            placeholder="Filename, model, error, benchmark, or #ID…"
           />
         </label>
         {isFiltered ? (
@@ -298,6 +304,14 @@ export function ImportLogsView({
                               <span className="num"> · from #{entry.parse_log_id}</span>
                             ) : null}
                           </div>
+                          {entry.benchmark_run_id ? (
+                            <Link
+                              href={withYearQuery(`/benchmark/${entry.benchmark_run_id}`, yearParam)}
+                              className="num text-[13px] text-accent hover:underline block mt-0.5"
+                            >
+                              Benchmark #{entry.benchmark_run_id}
+                            </Link>
+                          ) : null}
                         </td>
                         <td className="align-top max-w-[280px]">
                           <Link
@@ -386,6 +400,7 @@ export function ImportLogsView({
                           <span className="text-[13px] text-muted">
                             {STAGE_LABELS[entry.stage]}
                             {entry.parser_used ? ` · ${PARSER_LABELS[entry.parser_used]}` : ''}
+                            {entry.benchmark_run_id ? ` · Benchmark #${entry.benchmark_run_id}` : ''}
                           </span>
                         </div>
                         <Link
