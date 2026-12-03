@@ -391,14 +391,16 @@ export function CumulativeIncomeChart({
   }, [paycheques, inY, isAll, isCur, activeYear, timelineMonths, today, goal, mode]);
 
   return (
-    <div className="relative h-[260px]">
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label={
-          isAll ? 'Cumulative income over time' : 'Running total compared with prior year'
-        }
-      />
+    <div className="relative flex-1 min-h-[260px] w-full">
+      <div className="absolute inset-0">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={
+            isAll ? 'Cumulative income over time' : 'Running total compared with prior year'
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -450,8 +452,10 @@ export function SourceSplitChart({ sources, bySrcEntries, sumY }: SplitChartProp
   }, [sources, bySrc, sumY, mode]);
 
   return (
-    <div className="relative h-[260px]">
-      <canvas ref={canvasRef} role="img" aria-label="Share of income by source" />
+    <div className="relative flex-1 min-h-[260px] w-full">
+      <div className="absolute inset-0">
+        <canvas ref={canvasRef} role="img" aria-label="Share of income by source" />
+      </div>
     </div>
   );
 }

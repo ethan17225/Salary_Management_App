@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -71,6 +71,18 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
     () => computeOverviewYearSlice(paycheques, goal, yearParam, today),
     [paycheques, goal, yearParam, today]
   );
+
+  const yearlyTotals = useMemo(() => {
+    const allPaidYears = yearOptions.filter(
+      (opt): opt is [number, string, number] => typeof opt[0] === 'number' && opt[2] > 0
+    );
+    const maxCents = allPaidYears.reduce((m, r) => Math.max(m, r[2]), 0);
+    return {
+      rows: allPaidYears.slice(0, 4),
+      maxCents,
+      totalYears: allPaidYears.length,
+    };
+  }, [yearOptions]);
 
   const srcById = (id: number) =>
     sources.find((s) => s.id === id) || { name: 'Unknown', color: '#94a3b8' };
@@ -446,83 +458,169 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
             <div className="md:col-span-12 lg:col-span-5">
               <Card padding={5} height="100%">
-                <Heading level={3} weight="semibold" className="mb-3.5">
-                  {isAll
-                    ? 'Cumulative income'
-                    : `${activeYear} against ${(activeYear as number) - 1}`}
-                </Heading>
-                <CumulativeIncomeChart
-                  paycheques={paycheques}
-                  inY={inY}
-                  isAll={isAll}
-                  isCur={isCur}
-                  activeYear={activeYear}
-                  timelineMonths={timelineMonths}
-                  today={today}
-                  goal={goal}
-                />
+                <div className="flex flex-col h-full">
+                  <Heading level={3} weight="semibold" className="mb-3.5 shrink-0">
+                    {isAll
+                      ? 'Cumulative income'
+                      : `${activeYear} against ${(activeYear as number) - 1}`}
+                  </Heading>
+                  <CumulativeIncomeChart
+                    paycheques={paycheques}
+                    inY={inY}
+                    isAll={isAll}
+                    isCur={isCur}
+                    activeYear={activeYear}
+                    timelineMonths={timelineMonths}
+                    today={today}
+                    goal={goal}
+                  />
+                </div>
               </Card>
             </div>
             <div className="md:col-span-6 lg:col-span-3">
               <Card padding={5} height="100%">
-                <Heading level={3} weight="semibold" className="mb-3.5">
-                  Where it came from
-                </Heading>
-                <SourceSplitChart sources={sources} bySrcEntries={bySrcEntries} sumY={sumY} />
+                <div className="flex flex-col h-full">
+                  <Heading level={3} weight="semibold" className="mb-3.5 shrink-0">
+                    Where it came from
+                  </Heading>
+                  <SourceSplitChart sources={sources} bySrcEntries={bySrcEntries} sumY={sumY} />
+                </div>
               </Card>
             </div>
             <div className="md:col-span-6 lg:col-span-4">
               <Card padding={5} height="100%">
-                <Heading level={3} weight="semibold" className="mb-3.5">
-                  Records
-                </Heading>
-                <dl className="grid grid-cols-2 gap-y-4 gap-x-4">
+                <div className="flex flex-col h-full">
+                  <div className="flex items-baseline justify-between gap-2 mb-3">
+                    <Heading level={3} weight="semibold">
+                      Records
+                    </Heading>
+                    {paycheques.length ? (
+                      <span className="text-[12px] text-[var(--color-text-secondary)]">
+                        Since{' '}
+                        {dateLabel(paycheques.at(-1)!.paid_on, {
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
                   {paycheques.length && bestEver && biggest ? (
                     <>
-                      <div>
-                        <dt className="text-[12px] text-[var(--color-text-secondary)]">All time</dt>
-                        <dd className="num text-[15px] font-semibold mt-0.5">
-                          {fmt(sumCents(paycheques))}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[12px] text-[var(--color-text-secondary)]">
-                          Tracking since
-                        </dt>
-                        <dd className="text-[15px] font-medium mt-0.5">
-                          {dateLabel(paycheques.at(-1)!.paid_on, {
-                            month: 'long',
-                            year: 'numeric',
-                          })}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[12px] text-[var(--color-text-secondary)]">
-                          Best month ever
-                        </dt>
-                        <dd className="text-[15px] font-medium mt-0.5">
-                          {monthLabel(bestEver[0])}
-                          <br />
-                          <span className="num font-semibold">{fmt(bestEver[1])}</span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[12px] text-[var(--color-text-secondary)]">
-                          Biggest deposit
-                        </dt>
-                        <dd className="text-[15px] font-medium mt-0.5">
-                          {srcById(biggest.source_id).name}
-                          <br />
-                          <span className="num font-semibold">{fmt(biggest.amount_cents)}</span>
-                        </dd>
-                      </div>
+                      <dl className="grid gap-2.5 m-0">
+                        <div className="rounded-[12px] bg-[var(--color-accent-soft)] px-4 py-3">
+                          <dt className="text-[12px] font-medium text-[var(--color-text-accent)]">
+                            All time
+                          </dt>
+                          <dd className="m-0 mt-1">
+                            <span className="block num text-[26px] sm:text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[var(--color-text-accent)] truncate">
+                              {fmt(sumCents(paycheques))}
+                            </span>
+                            <span className="block text-[12px] text-[var(--color-text-secondary)] mt-1">
+                              {plural(paycheques.length, 'paycheque')} across{' '}
+                              {plural(yearlyTotals.totalYears, 'year')}
+                            </span>
+                          </dd>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="rounded-[12px] bg-[var(--color-background-muted)] px-3.5 py-2.5 min-w-0">
+                            <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                              Best month ever
+                            </dt>
+                            <dd className="m-0 mt-1">
+                              <span className="block num text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)] truncate">
+                                {fmt(bestEver[1])}
+                              </span>
+                              <span className="block text-[12px] text-[var(--color-text-secondary)] mt-0.5 truncate">
+                                {monthLabel(bestEver[0])}
+                              </span>
+                            </dd>
+                          </div>
+
+                          <div className="rounded-[12px] bg-[var(--color-background-muted)] px-3.5 py-2.5 min-w-0">
+                            <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                              Biggest deposit
+                            </dt>
+                            <dd className="m-0 mt-1">
+                              <span className="block num text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)] truncate">
+                                {fmt(biggest.amount_cents)}
+                              </span>
+                              <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--color-text-secondary)] min-w-0">
+                                <span
+                                  className="size-2 rounded-full bg-(--c) shrink-0 inline-block"
+                                  style={
+                                    { '--c': srcById(biggest.source_id).color } as CSSProperties
+                                  }
+                                />
+                                <span className="truncate">{srcById(biggest.source_id).name}</span>
+                              </span>
+                            </dd>
+                          </div>
+                        </div>
+                      </dl>
+
+                      {yearlyTotals.rows.length > 0 ? (
+                        <div className="mt-auto pt-3">
+                          <div className="flex items-baseline justify-between gap-2 mb-2">
+                            <span className="text-[12px] font-medium text-[var(--color-text-secondary)]">
+                              By year
+                            </span>
+                            {yearlyTotals.totalYears > yearlyTotals.rows.length ? (
+                              <span className="text-[12px] text-[var(--color-text-secondary)]">
+                                Latest {yearlyTotals.rows.length} of {yearlyTotals.totalYears}
+                              </span>
+                            ) : null}
+                          </div>
+                          <ul className="list-none m-0 p-0 grid gap-2">
+                            {yearlyTotals.rows.map(([, label, cents]) => {
+                              const isBestYear =
+                                yearlyTotals.totalYears > 1 && cents === yearlyTotals.maxCents;
+                              const pct =
+                                yearlyTotals.maxCents > 0
+                                  ? Math.max(6, Math.round((cents / yearlyTotals.maxCents) * 100))
+                                  : 0;
+                              return (
+                                <li key={label}>
+                                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-text-primary)]">
+                                      <span className="num">{label}</span>
+                                      {isBestYear ? (
+                                        <span className="text-[12px] font-medium px-1.5 py-0.5 rounded-[5px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] leading-none">
+                                          Best
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                    <span
+                                      className={`num font-semibold ${
+                                        isBestYear
+                                          ? 'text-[var(--color-text-accent)]'
+                                          : 'text-[var(--color-text-primary)]'
+                                      }`}
+                                    >
+                                      {fmt(cents)}
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full rounded-full bg-[var(--color-background-muted)] overflow-hidden mt-1">
+                                    <div
+                                      className={`h-full rounded-full ${
+                                        isBestYear
+                                          ? 'bg-[var(--color-accent)]'
+                                          : 'bg-[var(--color-accent)]/40'
+                                      }`}
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ) : null}
                     </>
                   ) : (
-                    <div className="text-[var(--color-text-secondary)] col-span-2 text-sm">
-                      No paycheques yet.
-                    </div>
+                    <p className="text-[var(--color-text-secondary)] text-sm">No paycheques yet.</p>
                   )}
-                </dl>
+                </div>
               </Card>
             </div>
           </div>
