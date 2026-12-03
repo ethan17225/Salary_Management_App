@@ -13,6 +13,7 @@ export default async function PaychequesPage({ searchParams }: PageProps) {
       data={data}
       filters={{
         year: typeof filters.year === 'string' ? filters.year : undefined,
+        month: typeof filters.month === 'string' ? filters.month : undefined,
         source: typeof filters.source === 'string' ? filters.source : undefined,
         q: typeof filters.q === 'string' ? filters.q : undefined,
       }}

@@ -11,6 +11,7 @@ export interface PaychequesPageData {
 
 export interface PaychequeFilterParams {
   year?: string;
+  month?: string;
   source?: string;
   q?: string;
 }

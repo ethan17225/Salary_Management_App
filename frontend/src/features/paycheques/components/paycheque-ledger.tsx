@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { DocumentTextIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { DocumentTextIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -13,7 +13,7 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { ExportButton } from '@/components/ui/export-button';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { dateLabel, fmt, monthLabel, plural, sumCents } from '@/lib/utils';
+import { dateLabel, fmt, monthLabel, pad, plural, sumCents } from '@/lib/utils';
 import { ImportDialog } from './import-dialog';
 import type { Paycheque, Source } from '@/types/payday';
 import type { PaychequeFilterParams } from '../types/paycheque-types';
@@ -26,8 +26,31 @@ interface PaychequeLedgerProps {
   initialFilters?: PaychequeFilterParams;
 }
 
+const MONTH_OPTIONS = [
+  { value: '', label: 'All months' },
+  { value: '01', label: 'January' },
+  { value: '02', label: 'February' },
+  { value: '03', label: 'March' },
+  { value: '04', label: 'April' },
+  { value: '05', label: 'May' },
+  { value: '06', label: 'June' },
+  { value: '07', label: 'July' },
+  { value: '08', label: 'August' },
+  { value: '09', label: 'September' },
+  { value: '10', label: 'October' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'December' },
+];
+
 function normalizeYearFilter(year?: string): string {
   return !year || year === 'all' ? '' : year;
+}
+
+function normalizeMonthFilter(month?: string): string {
+  if (!month || month === 'all') return '';
+  const n = Number(month);
+  if (!Number.isInteger(n) || n < 1 || n > 12) return '';
+  return pad(n);
 }
 
 export function PaychequeLedger({
@@ -38,6 +61,7 @@ export function PaychequeLedger({
   initialFilters,
 }: PaychequeLedgerProps) {
   const [fYear, setFYear] = useState(() => normalizeYearFilter(initialFilters?.year));
+  const [fMonth, setFMonth] = useState(() => normalizeMonthFilter(initialFilters?.month));
   const [fSource, setFSource] = useState(initialFilters?.source || '');
   const [fSearch, setFSearch] = useState(initialFilters?.q || '');
   const [expandedSplitId, setExpandedSplitId] = useState<number | null>(null);
@@ -46,13 +70,15 @@ export function PaychequeLedger({
 
   useEffect(() => {
     setFYear(normalizeYearFilter(initialFilters?.year));
+    setFMonth(normalizeMonthFilter(initialFilters?.month));
     setFSource(initialFilters?.source || '');
     setFSearch(initialFilters?.q || '');
-  }, [initialFilters?.year, initialFilters?.source, initialFilters?.q]);
+  }, [initialFilters?.year, initialFilters?.month, initialFilters?.source, initialFilters?.q]);
 
   useEffect(() => {
     const params = new URLSearchParams();
     if (fYear) params.set('year', fYear);
+    if (fMonth) params.set('month', fMonth);
     if (fSource) params.set('source', fSource);
     if (fSearch.trim()) params.set('q', fSearch.trim());
     const qs = params.toString();
@@ -60,7 +86,7 @@ export function PaychequeLedger({
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [fYear, fSource, fSearch]);
+  }, [fYear, fMonth, fSource, fSearch]);
 
   const hasActiveAllocations = useMemo(
     () => allocations.some((r) => Boolean(r.active) && r.weight_bps > 0),
@@ -77,6 +103,7 @@ export function PaychequeLedger({
     return paycheques.filter(
       (p) =>
         (!fYear || p.paid_on.startsWith(`${fYear}-`)) &&
+        (!fMonth || p.paid_on.slice(5, 7) === fMonth) &&
         (!fSource || p.source_id === +fSource) &&
         (!q ||
           `${srcById(p.source_id).name} ${p.note} ${(p.amount_cents / 100).toFixed(2)} ${
@@ -85,7 +112,7 @@ export function PaychequeLedger({
             .toLowerCase()
             .includes(q))
     );
-  }, [paycheques, fYear, fSource, fSearch, srcById]);
+  }, [paycheques, fYear, fMonth, fSource, fSearch, srcById]);
 
   const monthGroups = useMemo(() => {
     const g = new Map<string, Paycheque[]>();
@@ -98,9 +125,10 @@ export function PaychequeLedger({
     return [...g];
   }, [filteredRows]);
 
-  const isFiltered = Boolean(fYear || fSource || fSearch.trim());
+  const isFiltered = Boolean(fYear || fMonth || fSource || fSearch.trim());
   const exportParams = new URLSearchParams();
   if (fYear) exportParams.set('year', fYear);
+  if (fMonth) exportParams.set('month', fMonth);
   if (fSource) exportParams.set('source_id', fSource);
   if (fSearch.trim()) exportParams.set('q', fSearch.trim());
   const exportQuery = exportParams.toString();
@@ -124,6 +152,7 @@ export function PaychequeLedger({
 
   const clearFilters = () => {
     setFYear('');
+    setFMonth('');
     setFSource('');
     setFSearch('');
   };
@@ -159,7 +188,7 @@ export function PaychequeLedger({
             <Button
               variant="primary"
               icon={<PlusIcon className="size-4" aria-hidden="true" />}
-              label="Log paycheque"
+              label="Add paycheque"
               onClick={() => openPaychequeDialog()}
             />
           </>
@@ -168,7 +197,7 @@ export function PaychequeLedger({
 
       <Card padding={4}>
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-          <div className="sm:col-span-3 lg:col-span-2">
+          <div className="sm:col-span-4 xl:col-span-2">
             <Selector
               label="Year"
               htmlName="year"
@@ -178,7 +207,17 @@ export function PaychequeLedger({
               width="100%"
             />
           </div>
-          <div className="sm:col-span-4 lg:col-span-3">
+          <div className="sm:col-span-4 xl:col-span-2">
+            <Selector
+              label="Month"
+              htmlName="month"
+              options={MONTH_OPTIONS}
+              value={fMonth}
+              onChange={(val) => setFMonth(val ?? '')}
+              width="100%"
+            />
+          </div>
+          <div className="sm:col-span-4 xl:col-span-3">
             <Selector
               label="Source"
               htmlName="source"
@@ -188,7 +227,13 @@ export function PaychequeLedger({
               width="100%"
             />
           </div>
-          <div className={isFiltered ? 'sm:col-span-5 lg:col-span-5' : 'sm:col-span-5 lg:col-span-7'}>
+          <div
+            className={
+              isFiltered
+                ? 'sm:col-span-8 md:col-span-9 xl:col-span-3'
+                : 'sm:col-span-12 xl:col-span-5'
+            }
+          >
             <TextInput
               type="search"
               label="Search"
@@ -203,8 +248,13 @@ export function PaychequeLedger({
             />
           </div>
           {isFiltered ? (
-            <div className="sm:col-span-12 lg:col-span-2 flex lg:justify-end">
-              <Button variant="ghost" label="Clear filters" onClick={clearFilters} />
+            <div className="sm:col-span-4 md:col-span-3 xl:col-span-2 flex sm:justify-end">
+              <Button
+                variant="ghost"
+                icon={<XMarkIcon className="size-4" aria-hidden="true" />}
+                label="Clear filters"
+                onClick={clearFilters}
+              />
             </div>
           ) : null}
         </div>
@@ -232,13 +282,17 @@ export function PaychequeLedger({
                 {monthGroups.map(([ym, ps]) => (
                   <tbody key={ym}>
                     <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
-                      <th scope="rowgroup" colSpan={4}>
+                      <th scope="rowgroup" colSpan={4} className="align-middle">
                         {monthLabel(ym)}{' '}
                         <span className="text-[var(--color-text-secondary)] font-normal">
                           · {plural(ps.length, 'paycheque')}
                         </span>
                       </th>
-                      <td className="num text-right">{fmt(sumCents(ps))}</td>
+                      <td className="num text-right align-middle">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] text-[17px] font-semibold leading-tight tracking-[-0.01em]">
+                          {fmt(sumCents(ps))}
+                        </span>
+                      </td>
                     </tr>
                     {ps.map((p) => {
                       const s = srcById(p.source_id);
@@ -277,20 +331,26 @@ export function PaychequeLedger({
                             {p.hours ? `${p.hours} h` : ''}
                           </td>
                           <td className="num text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              {canShowSplit ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="secondary"
-                                  label={expandedSplitId === p.id ? 'Hide split' : 'Split'}
-                                  onClick={() =>
-                                    setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
-                                  }
-                                />
-                              ) : null}
+                            {canShowSplit ? (
+                              <button
+                                type="button"
+                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${
+                                  expandedSplitId === p.id
+                                    ? '!text-[var(--color-text-accent)]'
+                                    : 'hover:!text-[var(--color-text-accent)]'
+                                }`}
+                                aria-expanded={expandedSplitId === p.id}
+                                aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
+                                title={expandedSplitId === p.id ? 'Hide split' : 'Show split'}
+                                onClick={() =>
+                                  setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
+                                }
+                              >
+                                {fmt(p.amount_cents)}
+                              </button>
+                            ) : (
                               <span className="font-medium">{fmt(p.amount_cents)}</span>
-                            </div>
+                            )}
                             {b.hasGrossBreakdown ? (
                               <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
                                 Gross {fmt(b.effectiveGrossCents)} · -
@@ -382,16 +442,21 @@ export function PaychequeLedger({
                 title={paycheques.length === 0 ? 'No paycheques recorded yet' : 'No matching paycheques'}
                 description={
                   isFiltered
-                    ? 'Try adjusting or clearing your year, source, or search filters.'
-                    : 'Log your first paycheque or import a spreadsheet, PDF, or cheque photo.'
+                    ? 'Try adjusting or clearing your year, month, source, or search filters.'
+                    : 'Add your first paycheque or import a spreadsheet, PDF, or cheque photo.'
                 }
                 actions={
                   isFiltered ? (
-                    <Button variant="secondary" label="Clear filters" onClick={clearFilters} />
+                    <Button
+                      variant="secondary"
+                      icon={<XMarkIcon className="size-4" aria-hidden="true" />}
+                      label="Clear filters"
+                      onClick={clearFilters}
+                    />
                   ) : (
                     <Button
                       variant="primary"
-                      label="Log paycheque"
+                      label="Add paycheque"
                       onClick={() => openPaychequeDialog()}
                     />
                   )
