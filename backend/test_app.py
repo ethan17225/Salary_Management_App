@@ -5,7 +5,7 @@ import io
 import os
 import sys
 from collections.abc import AsyncIterator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import openpyxl
@@ -2607,6 +2607,156 @@ async def test_benchmark_batch_scores_files_and_lists_logs_with_their_batch(
     }
     assert listed[good["log_id"]] == listed[bad["log_id"]] == run.id
     assert (await client.get("/api/benchmarks/999999")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_yearly_goals_settings(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    transport = ASGITransport(app=app)
+    cur_year = datetime.now(UTC).year
+    async with (
+        AsyncClient(transport=transport, base_url="http://test") as client_a,
+        AsyncClient(transport=transport, base_url="http://test") as client_b,
+    ):
+        assert (
+            await client_a.post(
+                "/api/auth/register",
+                json={"name": "Goal A", "email": "goala@example.com", "password": "password123"},
+            )
+        ).status_code == 201
+        assert (
+            await client_b.post(
+                "/api/auth/register",
+                json={"name": "Goal B", "email": "goalb@example.com", "password": "password123"},
+            )
+        ).status_code == 201
+
+        # Legacy un-yeared goal is retired when batch goals are saved
+        assert (await client_a.put("/api/settings", json={"goal": "35000"})).status_code == 200
+        assert (await client_a.get("/api/state")).json()["settings"]["goal_cents"] == "3500000"
+
+        batch = await client_a.put(
+            "/api/settings",
+            json={"goals": {"2025": "40,000", "2026": "60000"}},
+        )
+        assert batch.status_code == 200
+        settings_a = (await client_a.get("/api/state")).json()["settings"]
+        assert settings_a["goal_cents:2025"] == "4000000"
+        assert settings_a["goal_cents:2026"] == "6000000"
+        assert "goal_cents" not in settings_a
+
+        # Single-year update modifies only that year
+        upd = await client_a.put("/api/settings", json={"year": 2025, "goal": "45000"})
+        assert upd.status_code == 200
+        settings_a = (await client_a.get("/api/state")).json()["settings"]
+        assert settings_a["goal_cents:2025"] == "4500000"
+        assert settings_a["goal_cents:2026"] == "6000000"
+
+        # Single-year clear removes only that year
+        clr = await client_a.put("/api/settings", json={"year": 2025, "goal": ""})
+        assert clr.status_code == 200
+        settings_a = (await client_a.get("/api/state")).json()["settings"]
+        assert "goal_cents:2025" not in settings_a
+        assert settings_a["goal_cents:2026"] == "6000000"
+
+        # Clearing current year via year+goal also clears legacy goal_cents
+        assert (await client_a.put("/api/settings", json={"goal": "35000"})).status_code == 200
+        assert (
+            await client_a.put("/api/settings", json={"year": cur_year, "goal": ""})
+        ).status_code == 200
+        settings_a = (await client_a.get("/api/state")).json()["settings"]
+        assert f"goal_cents:{cur_year}" not in settings_a
+        assert "goal_cents" not in settings_a
+
+        # Validation errors return 400
+        bad_payloads = [
+            {"year": 1800, "goal": "50000"},
+            {"year": 2200, "goal": "50000"},
+            {"year": "abc", "goal": "50000"},
+            {"year": True, "goal": "50000"},
+            {"goals": {"2026": "-100"}},
+            {"goals": {"2026": "abc"}},
+            {"goals": {"2026": "10000000"}},
+            {"goal": "50000", "goals": {"2026": "50000"}},
+        ]
+        for payload in bad_payloads:
+            res = await client_a.put("/api/settings", json=payload)
+            assert res.status_code == 400, f"Expected 400 for {payload}, got {res.status_code}"
+
+        # Multi-user isolation: User B's goals stay separate from User A
+        assert (
+            await client_a.put("/api/settings", json={"year": 2026, "goal": "60000"})
+        ).status_code == 200
+        assert (
+            await client_b.put("/api/settings", json={"goals": {"2026": "80000"}})
+        ).status_code == 200
+        assert (await client_a.get("/api/state")).json()["settings"]["goal_cents:2026"] == "6000000"
+        assert (await client_b.get("/api/state")).json()["settings"]["goal_cents:2026"] == "8000000"
+
+
+@pytest.mark.asyncio
+async def test_seed_demo_user_script(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    from scripts.seed_demo_user import DEFAULT_EMAIL, DEFAULT_PASSWORD, seed_demo_user
+    from src.auth.constants import DEMO_USER_EMAIL
+
+    async with db_session_factory() as db:
+        primary_before = (
+            await db.execute(
+                select(func.count()).select_from(Paycheque).where(Paycheque.user_id == 1)
+            )
+        ).scalar_one()
+
+        with pytest.raises(ValueError, match=DEMO_USER_EMAIL):
+            await seed_demo_user(db, email=DEMO_USER_EMAIL)
+
+        user, counts = await seed_demo_user(db)
+        assert user.id != 1
+        assert user.email == DEFAULT_EMAIL
+        assert counts["sources"] == 6
+        assert counts["aliases"] == 4
+        assert counts["allocations"] == 5
+        assert counts["benchmark_runs"] == 2
+        assert counts["import_logs"] == 14
+        assert counts["paycheques"] > 80
+
+        # Idempotent without --reset
+        same_user, skipped = await seed_demo_user(db)
+        assert same_user.id == user.id
+        assert skipped == {"skipped": 1}
+
+        # Clean reset recreates without FK/constraint violations and leaves user 1 untouched
+        reset_user, reset_counts = await seed_demo_user(db, reset=True)
+        assert reset_user.email == DEFAULT_EMAIL
+        assert reset_counts == counts
+        primary_after = (
+            await db.execute(
+                select(func.count()).select_from(Paycheque).where(Paycheque.user_id == 1)
+            )
+        ).scalar_one()
+        assert primary_after == primary_before
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        login = await ac.post(
+            "/api/auth/login",
+            json={"email": DEFAULT_EMAIL, "password": DEFAULT_PASSWORD},
+        )
+        assert login.status_code == 200
+        state = (await ac.get("/api/state")).json()
+        assert len(state["sources"]) == 6
+        assert any(s["archived"] == 1 for s in state["sources"])
+        assert len(state["paycheques"]) == counts["paycheques"]
+        assert state["settings"]["goal_cents:2026"] == "9200000"
+        assert sum(r["weight_bps"] for r in state["allocations"] if r["active"] == 1) == 9500
+
+        assert (await ac.get("/api/allocations")).status_code == 200
+        logs = (await ac.get("/api/paycheques/import-logs")).json()
+        assert len(logs) == 14
+        runs = (await ac.get("/api/benchmarks")).json()
+        assert len(runs) == 2
 
 
 if __name__ == "__main__":

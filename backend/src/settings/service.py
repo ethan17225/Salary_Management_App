@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,19 +16,37 @@ from src.sources.schemas import SourceResponse
 GOAL_KEY = "goal_cents"
 
 
+def goal_key_for_year(year: int) -> str:
+    return f"{GOAL_KEY}:{year}"
+
+
 async def get_settings_dict(db: AsyncSession, user_id: int) -> dict[str, str]:
     stmt = select(Setting).where(Setting.user_id == user_id)
     result = await db.execute(stmt)
     return {row.key: row.value for row in result.scalars().all()}
 
 
-async def update_goal(db: AsyncSession, payload: GoalUpdate, user_id: int) -> None:
-    if payload.goal is None:
-        await db.execute(
-            delete(Setting).where(Setting.user_id == user_id, Setting.key == GOAL_KEY)
-        )
+async def _set_or_clear_setting(
+    db: AsyncSession, user_id: int, key: str, cents: int | None
+) -> None:
+    if cents is None:
+        await db.execute(delete(Setting).where(Setting.user_id == user_id, Setting.key == key))
     else:
-        await db.merge(Setting(user_id=user_id, key=GOAL_KEY, value=str(payload.goal)))
+        await db.merge(Setting(user_id=user_id, key=key, value=str(cents)))
+
+
+async def update_goal(db: AsyncSession, payload: GoalUpdate, user_id: int) -> None:
+    if payload.goals is not None:
+        for year, cents in payload.goals.items():
+            await _set_or_clear_setting(db, user_id, goal_key_for_year(year), cents)
+        # Retire legacy un-yeared key once per-year goals are explicitly saved.
+        await _set_or_clear_setting(db, user_id, GOAL_KEY, None)
+    elif payload.year is not None:
+        await _set_or_clear_setting(db, user_id, goal_key_for_year(payload.year), payload.goal)
+        if payload.year == datetime.now(UTC).year:
+            await _set_or_clear_setting(db, user_id, GOAL_KEY, None)
+    else:
+        await _set_or_clear_setting(db, user_id, GOAL_KEY, payload.goal)
     await db.commit()
 
 

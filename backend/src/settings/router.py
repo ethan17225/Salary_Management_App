@@ -25,8 +25,11 @@ async def get_state(db: DBDep, current_user: CurrentUserDep) -> StateResponse:
 @router.put(
     "/settings",
     status_code=status.HTTP_200_OK,
-    summary="Update annual income goal",
-    description="Sets or clears the annual income goal in cents.",
+    summary="Update annual income goal(s)",
+    description=(
+        "Sets or clears annual income goals in cents: per-year (`year` + `goal`), "
+        "batch (`goals` map of year -> amount), or legacy un-yeared (`goal`)."
+    ),
     responses={
         status.HTTP_400_BAD_REQUEST: {
             "model": ErrorResponse,
