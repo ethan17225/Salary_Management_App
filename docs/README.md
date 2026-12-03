@@ -48,3 +48,4 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Multi-user authentication & per-user tenant isolation](./decisions/2026-11-30-multi-user-auth-and-tenant-isolation.md) (`2026-11-30`)
 - [PostgreSQL + asyncpg + Alembic migration](./decisions/2026-12-01-postgresql-and-alembic-migration.md) (`2026-12-01`)
 - [Local vision model 4b, made accurate with prompt fixes and reconciliation guards](./decisions/2026-12-01-local-vision-model-4b.md) (`2026-12-01`)
+- [Per-year income goals (`goal_cents:<YYYY>`)](./decisions/2026-12-03-per-year-income-goals.md) (`2026-12-03`)
