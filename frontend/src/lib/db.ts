@@ -111,6 +111,7 @@ export const db = {
     return fetchBackend(`${path}${qs}`, {
       method: req.method,
       headers,
+      redirect: 'manual',
       // arrayBuffer keeps multipart file uploads byte-exact (text() would corrupt binaries)
       body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer(),
     });

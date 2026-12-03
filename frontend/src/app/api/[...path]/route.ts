@@ -10,7 +10,7 @@ async function proxy(req: Request, { params }: RouteContext): Promise<Response> 
   const { path } = await params;
   const res = await db.proxy(path.join('/'), req);
   const headers = new Headers();
-  for (const k of ['content-type', 'content-disposition', 'cache-control']) {
+  for (const k of ['content-type', 'content-disposition', 'cache-control', 'location']) {
     const v = res.headers.get(k);
     if (v) headers.set(k, v);
   }

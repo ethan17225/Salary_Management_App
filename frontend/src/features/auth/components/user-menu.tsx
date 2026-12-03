@@ -38,15 +38,25 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
 
   if (!user) return null;
 
+  const hasPassword = user.has_password !== false;
+  const connectedProviders = (user.auth_providers ?? []).map((p) =>
+    p === 'google' ? 'Google' : p
+  );
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     if (pending) return;
+
+    if (hasPassword && newPassword && !currentPassword) {
+      setError('Enter your current password to set a new password.');
+      return;
+    }
 
     setError('');
     setPending('save');
     const result = await updateProfileAction({
       name,
-      current_password: currentPassword,
+      current_password: hasPassword ? currentPassword : '',
       new_password: newPassword,
     });
     if (!result.success) {
@@ -120,28 +130,42 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               isRequired
             />
 
+            {connectedProviders.length > 0 ? (
+              <HStack gap={2} hAlign="between" vAlign="center">
+                <Text as="span" type="label" color="secondary">
+                  Connected sign-in
+                </Text>
+                <Text as="span" type="label" weight="medium">
+                  {connectedProviders.join(', ')}
+                </Text>
+              </HStack>
+            ) : null}
+
             <VStack
               gap={3}
               padding={4}
               className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
             >
               <Text as="span" type="label" weight="semibold" color="secondary">
-                Change password
+                {hasPassword ? 'Change password' : 'Set a password'}
               </Text>
+              {hasPassword ? (
+                <TextInput
+                  type="password"
+                  label="Current password"
+                  htmlName="current_password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={setCurrentPassword}
+                  isOptional
+                />
+              ) : null}
               <TextInput
                 type="password"
-                label="Current password"
-                htmlName="current_password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={setCurrentPassword}
-                isOptional
-              />
-              <TextInput
-                type="password"
-                label="New password"
+                label={hasPassword ? 'New password' : 'Password'}
                 htmlName="new_password"
                 autoComplete="new-password"
+                description={!hasPassword ? 'Optional. Lets you sign in with email too.' : undefined}
                 value={newPassword}
                 onChange={setNewPassword}
                 isOptional

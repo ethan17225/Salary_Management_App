@@ -34,21 +34,19 @@ export const updateProfileSchema = z
     new_password: z.string().optional().default(''),
   })
   .superRefine((val, ctx) => {
-    if (val.new_password) {
-      if (val.new_password.length < 8) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['new_password'],
-          message: 'New password must be at least 8 characters',
-        });
-      }
-      if (!val.current_password) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['current_password'],
-          message: 'Enter your current password to set a new password',
-        });
-      }
+    if (val.new_password && val.new_password.length < 8) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['new_password'],
+        message: 'New password must be at least 8 characters',
+      });
+    }
+    if (val.new_password && val.new_password.length > 128) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['new_password'],
+        message: 'Password must be 128 characters or fewer',
+      });
     }
   });
 

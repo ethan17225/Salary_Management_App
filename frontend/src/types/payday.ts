@@ -42,6 +42,12 @@ export interface UserProfile {
   email: string;
   name: string;
   created_at: string;
+  has_password?: boolean;
+  auth_providers?: ('google')[];
+}
+
+export interface AuthProviders {
+  google: boolean;
 }
 
 export interface PaydayState {
