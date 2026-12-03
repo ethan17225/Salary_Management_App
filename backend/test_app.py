@@ -637,6 +637,9 @@ async def test_filtered_csv_export(client: AsyncClient) -> None:
     bad_year = await client.get("/api/export.csv?year=abc")
     assert bad_year.status_code == 400
 
+    bad_month = await client.get("/api/export.csv?month=13")
+    assert bad_month.status_code == 400
+
     await client.post(
         "/api/paycheques",
         json={
@@ -647,12 +650,16 @@ async def test_filtered_csv_export(client: AsyncClient) -> None:
         },
     )
 
-    resp = await client.get("/api/export.csv?year=2025&source_id=1&q=HYPERLINK")
+    resp = await client.get("/api/export.csv?year=2025&month=12&source_id=1&q=HYPERLINK")
     assert resp.status_code == 200
-    assert "paycheques-2025-" in resp.headers["content-disposition"]
+    assert "paycheques-2025-12-" in resp.headers["content-disposition"]
     lines = resp.text.strip().splitlines()
     assert len(lines) == 2
     assert "'=HYPERLINK" in lines[1]
+
+    empty_month = await client.get("/api/export.csv?year=2025&month=11&source_id=1&q=HYPERLINK")
+    assert empty_month.status_code == 200
+    assert len(empty_month.text.strip().splitlines()) == 1
 
 
 @pytest.mark.asyncio

@@ -216,6 +216,7 @@ async def build_export_csv(
     db: AsyncSession,
     user_id: int,
     year: str | None = None,
+    month: str | None = None,
     source_id: int | None = None,
     q: str | None = None,
 ) -> bytes:
@@ -241,6 +242,11 @@ async def build_export_csv(
         if not re.fullmatch(r"\d{4}", clean_year):
             raise BadRequestError("Year must be a 4-digit year.")
         stmt = stmt.where(Paycheque.paid_on.like(f"{clean_year}-%"))
+    clean_month = month.strip() if month else ""
+    if clean_month and clean_month != "all":
+        if not re.fullmatch(r"(0?[1-9]|1[0-2])", clean_month):
+            raise BadRequestError("Month must be between 01 and 12.")
+        stmt = stmt.where(Paycheque.paid_on.like(f"%-{clean_month.zfill(2)}-%"))
     if source_id is not None:
         stmt = stmt.where(Paycheque.source_id == source_id)
 
