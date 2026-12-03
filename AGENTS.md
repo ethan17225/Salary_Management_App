@@ -1,4 +1,4 @@
-# AGENTS.md — Payday (Salary & Income Management App)
+# AGENTS.md — ChequeMate (Strategic Salary, Tax & Income Management)
 
 Instructions for AI agents working in this repo. Read this before any task.
 
@@ -90,7 +90,7 @@ Project (`.agents/skills/`):
 - `graphify`: codebase questions (always)
 - `nextjs-project-architect`: frontend structure
 - `fastapi-project-architect`: backend structure
-- `design-taste-frontend`: Payday tokens and visual style
+- `design-taste-frontend`: ChequeMate tokens and visual style
 - `frontend-design`: WCAG 2.2 AA and UX
 - `docker-compose-patterns`: containers
 - `animate`, `remove-animations`: CSS motion only. Quiet micro-interactions; honor `prefers-reduced-motion`.

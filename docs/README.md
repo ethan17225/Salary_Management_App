@@ -1,4 +1,4 @@
-# Payday Documentation
+# ChequeMate Documentation
 
 Root documents hold high-level project context: [README.md](../README.md) (setup & API), [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md) (architecture & features), [CONCEPTS.md](../CONCEPTS.md) (domain vocabulary), and [AGENTS.md](../AGENTS.md) (agent workflow & invariants).
 

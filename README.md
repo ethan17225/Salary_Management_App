@@ -1,6 +1,6 @@
-# Payday — Salary & Income Management App
+# ChequeMate — Strategic Salary, Tax & Income Management
 
-> **Payday** is a personal salary and income tracking application built for exact visibility into net and gross earnings, multi-source income tracking, tax intelligence, pay-yourself-first allocations, and annual goal pacing.
+> **ChequeMate** is a personal salary and income tracking application built for exact visibility into net and gross earnings, multi-source income tracking, tax intelligence, pay-yourself-first allocations, and annual goal pacing.
 
 ---
 
@@ -45,7 +45,7 @@
 docker compose up -d --build
 ```
 
-- **Frontend**: `http://localhost:8080` (configurable via `PAYDAY_PORT`)
+- **Frontend**: `http://localhost:8080` (configurable via `CHEQUEMATE_PORT`, with `PAYDAY_PORT` fallback)
 - **Backend API**: `http://localhost:8001` (configurable via `BACKEND_PORT`)
 - **Persistence**: PostgreSQL 16 database is stored in the `payday-pgdata` Docker volume (bound on `127.0.0.1:${POSTGRES_PORT:-5433}`); legacy `payday-data` stays mounted read-only at `/data` during burn-in.
 

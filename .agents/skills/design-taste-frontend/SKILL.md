@@ -1,30 +1,30 @@
 ---
 name: design-taste-frontend
 description: >-
-  Distilled tasteskill 2.5.1 (Fintech & Dashboard Edition) for Payday. Enforces Payday's
-  cool-white-slate token system, single visual hierarchy, equal content edges, tabular numeric
+  Distilled tasteskill 2.5.1 (Fintech & Dashboard Edition) for ChequeMate. Enforces ChequeMate's
+  warm-coral-and-slate token system, single visual hierarchy, equal content edges, tabular numeric
   typography, quiet micro-interactions, and plain anti-slop UX copywriting across Next.js App
   Router pages and dialogs.
 ---
 
-# Tasteskill 2.5 — Payday Fintech & Dashboard Edition
+# Tasteskill 2.5 — ChequeMate Fintech & Dashboard Edition
 
-Distilled from `tasteskill 2.5.1` for Payday's Next.js 15 App Router dashboard. The full standalone static landing-page kit remains preserved globally outside this repository.
+Distilled from `tasteskill 2.5.1` for ChequeMate's Next.js 15 App Router dashboard. The full standalone static landing-page kit remains preserved globally outside this repository.
 
-## Payday's Visual System (`frontend/src/styles/globals.css`)
+## ChequeMate's Visual System (`frontend/src/styles/globals.css`)
 
-Payday runs the dealt `cool-white-slate` palette with `Outfit` (sans) and `DM Mono` (tabular mono), configured via CSS tokens in `:root` and mapped to Tailwind CSS v4 in `@theme inline`:
+ChequeMate runs the warm coral & slate palette with `Inter` (sans) and `DM Mono` (tabular mono), configured via the Astryx `ledger` theme + CSS tokens in `:root` and mapped to Tailwind CSS v4 in `@theme inline`:
 
 | Token | Value | Role |
 |---|---|---|
-| `--bg` | `#f7f9fa` | Page canvas (90–95% neutral surface budget) |
-| `--surface` | `#ecf0f2` | Subtle secondary surfaces, progress tracks, skeleton pulse |
-| `--card` | `#fff` | Primary card and dialog surface (`1px solid var(--line)`, `--r-lg: 16px`) |
-| `--ink` | `#1f3038` | Primary text (≥ 7:1 on `--card`/`--bg`) and dark `.hero` surface |
-| `--muted` | `#5d6e76` | Secondary metadata, table column headers, axis/meta labels (≥ 4.5:1) |
-| `--line` | `#dfe6ea` | 1px hairlines, table row dividers, control borders |
-| `--accent` / `--accent-2` / `--accent-soft` | `#0d7480` / `#0a5d67` / `#e2f0f1` | Sole primary brand accent (buttons, focus rings, active nav, progress fills) |
-| `--up` / `--warn` / `--down` | `#0f7a4a` / `#d97706` / `#b42318` | Semantic positive, warning/reserve, and destructive/negative states |
+| `--bg` | `#FAF8F5` | Page canvas (warm off-white in light; `#14191E` in dark) |
+| `--surface` | `#F3EFEA` | Subtle secondary surfaces, progress tracks, skeleton pulse (`#2B343B` in dark) |
+| `--card` | `#FFFFFF` | Primary card and dialog surface (`#1E252B` in dark) |
+| `--ink` | `#1E252B` | Primary text (≥ 7:1 on `--card`/`--bg`) |
+| `--muted` | `#3E4A54` | Secondary metadata, table column headers, axis/meta labels (≥ 4.5:1) |
+| `--line` | `#E2E6E9` | 1px hairlines, table row dividers, control borders (`#3E4A54` in dark) |
+| `--accent` / `--accent-2` / `--accent-soft` | `#E85D3F` / `#D1492C` / `#FFF3F0` | Warm Coral brand accent (Astryx interactive `--color-accent: #C94629` for ≥ 4.5:1 white-text CTA contrast; `#FFF3F0` / `#3A211B` soft tint) |
+| `--up` / `--warn` / `--down` | `#16A34A` / `#D97706` / `#DC2626` | Semantic positive, warning/reserve, and destructive/negative states |
 | `--r` / `--r-lg` | `10px` / `16px` | Control radius (`10px`), cards (`16px`), heroes & `<dialog>` (`20px`) |
 
 ---

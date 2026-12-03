@@ -1,12 +1,12 @@
-# Payday: Salary & Income Management App — Project Overview
+# ChequeMate: Strategic Salary, Tax & Income Management — Project Overview
 
-> **Payday** is a precision personal salary and income tracking platform. It lets users log take-home paycheques and full paystub breakdowns, manage diversified income sources (jobs, government benefits, contractor work), analyze tax withholdings and reserves, split deposits into pay-yourself-first buckets, project upcoming paydays, and benchmark progress against annual goals.
+> **ChequeMate** is a precision personal salary and income tracking platform. It lets users log take-home paycheques and full paystub breakdowns, manage diversified income sources (jobs, government benefits, contractor work), analyze tax withholdings and reserves, split deposits into pay-yourself-first buckets, project upcoming paydays, and benchmark progress against annual goals.
 
 ---
 
 ## 1. Executive Summary
 
-Payday is engineered for clean, exact visibility into net and gross earnings from the **income side** of personal finance:
+ChequeMate is engineered for clean, exact visibility into net and gross earnings from the **income side** of personal finance:
 
 - **Integer-Cents Precision**: All monetary amounts (`amount_cents`, `gross_cents`, `tax_cents`, `deductions_cents`, `goal_cents`) and rates (`tax_reserve_bps`, `weight_bps`) are stored and calculated as exact integers, eliminating floating-point rounding drift.
 - **Paystub & Contractor Tax Intelligence**: Optional Gross Pay, Income Tax Withheld, and Deductions tracking alongside automatic contractor tax reserve set-aside calculations.
@@ -246,7 +246,7 @@ Salary_Management_App/
 docker compose up -d --build
 ```
 
-- Frontend: `http://localhost:8080` (configurable via `PAYDAY_PORT`)
+- Frontend: `http://localhost:8080` (configurable via `CHEQUEMATE_PORT`, with `PAYDAY_PORT` fallback)
 - Backend API: `http://localhost:8001` (configurable via `BACKEND_PORT`)
 - Persistent SQLite data is stored in the `payday-data` volume (`/data/salary.db`).
 
