@@ -103,6 +103,8 @@ async def seed_demo_user(
         ("Campus Tutoring", "other", "#4d7c0f", 0, 0, 1500, "weekly"),
         ("CRA / Government", "government", "#2563eb", 0, 1, 0, "irregular"),
         ("Bayside Co-op (2024)", "job", "#64748b", 1, 1, 0, "semimonthly"),
+        ("Harborview Retail (2023)", "job", "#be123c", 1, 1, 0, "biweekly"),
+        ("Metro Logistics (2022)", "job", "#0e7490", 1, 1, 0, "biweekly"),
     ]
     sources: dict[str, Source] = {}
     for s_name, kind, color, archived, withheld, reserve_bps, schedule in source_specs:
@@ -351,8 +353,14 @@ async def seed_demo_user(
     ):
         add_cheque("Campus Tutoring", d, amt, hours=hrs, note="Algorithms & calculus sessions")
 
-    # 6. Irregular government deposits across 2024-2026 (including Dec 2026 deposit)
+    # 6. Irregular government deposits across 2022-2026 (including Dec 2026 deposit)
     gov_rows = [
+        ("2022-04-15", 89000, "Income tax refund"),
+        ("2022-07-05", 13200, "GST/HST credit"),
+        ("2022-10-05", 13200, "GST/HST credit"),
+        ("2023-04-14", 98500, "Income tax refund"),
+        ("2023-07-05", 14100, "GST/HST credit"),
+        ("2023-10-05", 14100, "GST/HST credit"),
         ("2024-04-12", 114500, "Income tax refund"),
         ("2024-07-05", 14850, "GST/HST credit"),
         ("2024-10-04", 14850, "GST/HST credit"),
@@ -367,8 +375,56 @@ async def seed_demo_user(
     for d, amt, note in gov_rows:
         add_cheque("CRA / Government", d, amt, note=note)
 
+    # 7. Archived 2023 retail job (26 biweekly paystubs)
+    for idx, d in enumerate(_biweekly_dates(date(2023, 1, 6), 26)):
+        if d == "2023-12-22":
+            add_cheque(
+                "Harborview Retail (2023)",
+                d,
+                148000,
+                gross_cents=189000,
+                tax_cents=29500,
+                deductions_cents=11500,
+                hours=72.0,
+                note="Holiday season + year-end bonus",
+            )
+        else:
+            hrs = 60.0 + (idx % 3) * 4.0
+            net = int(hrs * 1650)
+            tax = int(hrs * 240)
+            ded = int(hrs * 110)
+            add_cheque(
+                "Harborview Retail (2023)",
+                d,
+                net,
+                gross_cents=net + tax + ded,
+                tax_cents=tax,
+                deductions_cents=ded,
+                hours=hrs,
+                note="Biweekly shift payroll",
+            )
+
+    # 8. Archived 2022 logistics job (24 biweekly paystubs)
+    for idx, d in enumerate(_biweekly_dates(date(2022, 1, 14), 24)):
+        hrs = 64.0 + (idx % 2) * 6.0
+        net = int(hrs * 1450)
+        tax = int(hrs * 210)
+        ded = int(hrs * 95)
+        add_cheque(
+            "Metro Logistics (2022)",
+            d,
+            net,
+            gross_cents=net + tax + ded,
+            tax_cents=tax,
+            deductions_cents=ded,
+            hours=hrs,
+            note="Warehouse & fulfillment shifts",
+        )
+
     # Yearly income goals (per-year settings)
     goal_settings = [
+        ("goal_cents:2022", "2200000"),
+        ("goal_cents:2023", "2600000"),
         ("goal_cents:2024", "3000000"),
         ("goal_cents:2025", "7800000"),
         ("goal_cents:2026", "9200000"),
