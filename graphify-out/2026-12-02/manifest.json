@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/overview/components/overview-dashboard.tsx": {
-    "mtime": 1796256670.1949968,
-    "seen": 1796256819.6290188,
-    "ast_hash": "bb733bc0b64cd9775b5556e81a0bc9eb",
+    "mtime": 1796269788.102615,
+    "seen": 1796269807.6413891,
+    "ast_hash": "c45cd933c6f8ee039a8d0b56cd353516",
     "semantic_hash": ""
   },
   "frontend/src/features/overview/components/upcoming-paydays-list.tsx": {
-    "mtime": 1796256473.7722852,
-    "seen": 1796256561.6156359,
-    "ast_hash": "1f14db3bcc83fc3522992ce2d58e4896",
+    "mtime": 1796258882.2423005,
+    "seen": 1796258916.825779,
+    "ast_hash": "4bbbe483313057cadfa4da512d75606c",
     "semantic_hash": ""
   },
   "frontend/src/features/overview/index.ts": {
@@ -552,8 +552,8 @@
     "semantic_hash": ""
   },
   "frontend/src/features/paycheques/components/paycheque-ledger.tsx": {
-    "mtime": 1796258010.6653786,
-    "seen": 1796258029.183469,
+    "mtime": 1796258437.0560853,
+    "seen": 1796258916.825792,
     "ast_hash": "54ac7760fe7d80636bc3c5bf7905ccf9",
     "semantic_hash": ""
   },

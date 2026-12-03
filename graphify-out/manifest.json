@@ -456,15 +456,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/overview/components/overview-charts.tsx": {
-    "mtime": 1796257978.8634648,
-    "seen": 1796258029.183455,
-    "ast_hash": "0cda5f843be80a441e7df5e85a94fbda",
+    "mtime": 1796270370.1064198,
+    "seen": 1796270408.2161012,
+    "ast_hash": "d9f6360b0c38ca54586db853ccaddfe4",
     "semantic_hash": ""
   },
   "frontend/src/features/overview/components/overview-dashboard.tsx": {
-    "mtime": 1796256670.1949968,
-    "seen": 1796256819.6290188,
-    "ast_hash": "bb733bc0b64cd9775b5556e81a0bc9eb",
+    "mtime": 1796270385.9253387,
+    "seen": 1796270408.216102,
+    "ast_hash": "900d993eb36f5b804a72c6f99c11a08d",
     "semantic_hash": ""
   },
   "frontend/src/features/overview/components/upcoming-paydays-list.tsx": {

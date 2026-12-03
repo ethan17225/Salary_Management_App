@@ -1148,7 +1148,7 @@
       "file_type": "code",
       "norm_label": "splitchartprops",
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L406"
+      "source_location": "L408"
     },
     {
       "id": "frontend_src_features_paycheques_components_paycheque_ledger_paychequeledgerprops",
@@ -4971,7 +4971,7 @@
       "file_type": "code",
       "norm_label": "sourcesplitchart()",
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L412"
+      "source_location": "L414"
     },
     {
       "id": "frontend_src_features_sources_components_source_income_chart_sourceincomechart",
@@ -21652,7 +21652,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L415",
+      "source_location": "L417",
       "weight": 1.0
     },
     {
@@ -21664,7 +21664,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L419",
+      "source_location": "L421",
       "weight": 1.0
     },
     {
@@ -21676,7 +21676,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L442",
+      "source_location": "L444",
       "weight": 1.0
     },
     {
@@ -21688,7 +21688,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-dashboard.tsx",
-      "source_location": "L144",
+      "source_location": "L156",
       "weight": 1.0
     },
     {
@@ -21712,7 +21712,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-dashboard.tsx",
-      "source_location": "L485",
+      "source_location": "L516",
       "weight": 1.0
     },
     {
@@ -21724,7 +21724,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-dashboard.tsx",
-      "source_location": "L504",
+      "source_location": "L535",
       "weight": 1.0
     },
     {
@@ -21748,7 +21748,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-dashboard.tsx",
-      "source_location": "L87",
+      "source_location": "L99",
       "weight": 1.0
     },
     {
@@ -21760,7 +21760,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "frontend/src/features/overview/components/overview-dashboard.tsx",
-      "source_location": "L87",
+      "source_location": "L99",
       "weight": 1.0
     },
     {
@@ -25773,7 +25773,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L407",
+      "source_location": "L409",
       "weight": 1.0
     },
     {
@@ -53209,7 +53209,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L406",
+      "source_location": "L408",
       "weight": 1.0
     },
     {
@@ -53220,7 +53220,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "frontend/src/features/overview/components/overview-charts.tsx",
-      "source_location": "L412",
+      "source_location": "L414",
       "weight": 1.0
     },
     {
@@ -62033,5 +62033,5 @@
       "source_file": "docker-compose.yml"
     }
   ],
-  "built_at_commit": "80e998e2ebfc4d1a0ea38cdf3584b8b8246f0d8c"
+  "built_at_commit": "636b6435fbcfdbf24c77b9e63c4a8d42cef05649"
 }
