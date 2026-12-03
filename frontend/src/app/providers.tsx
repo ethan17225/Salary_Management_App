@@ -16,7 +16,8 @@ import { themes, defaultThemeSlug } from '@/astryx-themes';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-const STORAGE_KEY = 'payday-theme-mode';
+const STORAGE_KEY = 'chequemate-theme-mode';
+const LEGACY_STORAGE_KEY = 'payday-theme-mode';
 
 interface ThemeModeContextValue {
   mode: ThemeMode;
@@ -33,7 +34,9 @@ export function Providers({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
+      const saved =
+        window.localStorage.getItem(STORAGE_KEY) ??
+        window.localStorage.getItem(LEGACY_STORAGE_KEY);
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setModeState(saved);
       }

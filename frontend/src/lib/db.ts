@@ -44,7 +44,7 @@ async function fetchBackend(path: string, init?: RequestInit): Promise<Response>
       lastError = err;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('Could not reach the Payday backend');
+  throw lastError instanceof Error ? lastError : new Error('Could not reach the ChequeMate backend');
 }
 
 export const db = {
@@ -56,7 +56,7 @@ export const db = {
       redirect('/login');
     }
     if (!res.ok) {
-      throw new Error(`Failed to fetch Payday state (${res.status})`);
+      throw new Error(`Failed to fetch ChequeMate state (${res.status})`);
     }
     return res.json() as Promise<PaydayState>;
   }),

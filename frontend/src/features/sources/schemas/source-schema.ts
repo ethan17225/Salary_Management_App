@@ -10,8 +10,8 @@ export const saveSourceSchema = z.object({
   kind: z.enum(['job', 'government', 'other']).default('job'),
   color: z
     .string()
-    .regex(/^#[0-9a-fA-F]{6}$/, 'Colour must look like #0d7480')
-    .default('#0d7480'),
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Colour must look like #E85D3F')
+    .default('#E85D3F'),
   archived: z.boolean().optional().default(false),
   is_tax_withheld: z.boolean().default(true),
   tax_reserve_percent: z.coerce

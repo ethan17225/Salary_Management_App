@@ -53,11 +53,11 @@ function resolveCanvasColor(el: Element, cssVar: string, fallback: string): stri
 export function getChartThemeTokens() {
   const el = document.querySelector('[data-astryx-theme]') ?? document.body ?? document.documentElement;
   const cs = getComputedStyle(el);
-  const textPrimary = resolveCanvasColor(el, '--color-text-primary', '#1f3038');
-  const textSecondary = resolveCanvasColor(el, '--color-text-secondary', '#3c494f');
-  const border = resolveCanvasColor(el, '--color-border', 'rgba(0, 0, 0, 0.08)');
-  const accent = resolveCanvasColor(el, '--color-accent', '#0d7480');
-  const surface = resolveCanvasColor(el, '--color-background-card', '#ffffff');
+  const textPrimary = resolveCanvasColor(el, '--color-text-primary', '#1E252B');
+  const textSecondary = resolveCanvasColor(el, '--color-text-secondary', '#3E4A54');
+  const border = resolveCanvasColor(el, '--color-border', '#E2E6E9');
+  const accent = resolveCanvasColor(el, '--color-accent', '#E85D3F');
+  const surface = resolveCanvasColor(el, '--color-background-card', '#FFFFFF');
   const bodyFont =
     cs.getPropertyValue('--font-family-body').trim() || 'Inter, system-ui, sans-serif';
   return { textPrimary, textSecondary, border, accent, surface, bodyFont };
@@ -156,7 +156,7 @@ export function MonthlyIncomeChart({
       goalSegments.length === 1 &&
       goalSegments[0].startIdx === 0 &&
       goalSegments[0].endIdx === monthKeys.length - 1;
-    const goalColor = mode === 'dark' ? '#2dd4bf' : tokens.accent;
+    const goalColor = mode === 'dark' ? '#F2795E' : tokens.accent;
 
     if (hasGoalLine) {
       datasets.push({
@@ -305,7 +305,7 @@ export function MonthlyIncomeChart({
             stacked: true,
             border: { display: false },
             grid: {
-              color: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
+              color: mode === 'dark' ? 'rgba(255, 255, 255, 0.09)' : 'rgba(30, 37, 43, 0.08)',
             },
             ticks: { callback: shortCurrency },
           },
@@ -399,7 +399,7 @@ export function CumulativeIncomeChart({
             (ym) => ((allRun += byMonthAll.get(ym) || 0), allRun / 100)
           ),
           borderColor: tokens.accent,
-          backgroundColor: 'rgba(13, 116, 128, 0.10)',
+          backgroundColor: mode === 'dark' ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
           fill: true,
           tension: 0.3,
           pointRadius: 0,
@@ -412,7 +412,7 @@ export function CumulativeIncomeChart({
           label: String(activeYear),
           data: run(activeYear as number, isCur ? curMonth : 11),
           borderColor: tokens.accent,
-          backgroundColor: 'rgba(13, 116, 128, 0.10)',
+          backgroundColor: mode === 'dark' ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
           fill: true,
           tension: 0.3,
           pointRadius: 0,
@@ -435,7 +435,7 @@ export function CumulativeIncomeChart({
       datasets.push({
         label: `${activeYear} goal pace`,
         data: MONTHS.map((_, m) => (goal * (m + 1)) / 1200),
-        borderColor: 'rgba(13, 116, 128, 0.55)',
+        borderColor: mode === 'dark' ? 'rgba(242, 121, 94, 0.65)' : 'rgba(209, 73, 44, 0.60)',
         backgroundColor: 'transparent',
         fill: false,
         borderDash: [4, 4],

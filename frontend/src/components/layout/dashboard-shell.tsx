@@ -13,6 +13,7 @@ import {
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { Text } from '@astryxdesign/core/Text';
+import { BrandLogo } from '@/components/BrandLogo';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import type { UserProfile } from '@/types/payday';
 
@@ -72,17 +73,6 @@ function userInitials(name: string): string {
   if (parts.length === 0) return 'U';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function BrandBadge() {
-  return (
-    <span
-      className="size-9 rounded-[10px] bg-[var(--color-accent)] text-[var(--color-on-accent)] grid place-items-center text-[17px] font-bold tracking-tight shrink-0"
-      aria-hidden="true"
-    >
-      P
-    </span>
-  );
 }
 
 function SidebarNavContent({
@@ -167,12 +157,12 @@ export function DashboardShell({
 
   const sideNav = (
     <SideNav
-      aria-label="Payday workspace"
+      aria-label="ChequeMate workspace"
       header={
         <SideNavHeading
-          icon={<BrandBadge />}
-          heading="Payday"
-          subheading="Salary & income"
+          icon={<BrandLogo size={36} />}
+          heading="ChequeMate"
+          subheading="Salary, tax & income"
           headingHref="/"
         />
       }

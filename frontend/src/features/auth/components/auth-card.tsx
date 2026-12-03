@@ -12,6 +12,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
+import { BrandLogo } from '@/components/BrandLogo';
 import type { AuthProviders } from '@/types/payday';
 import { demoLoginAction, loginAction, registerAction } from '../actions/auth-actions';
 
@@ -114,21 +115,15 @@ export function AuthCard({
 
   return (
     <div className="w-full max-w-[420px]">
-      <HStack gap={3} hAlign="center" vAlign="center" className="mb-6">
-        <span
-          className="size-9 rounded-[10px] bg-[var(--color-accent)] text-[var(--color-on-accent)] grid place-items-center text-[17px] font-bold"
-          aria-hidden="true"
-        >
-          P
-        </span>
-        <span className="font-semibold text-[22px] tracking-[-0.02em]">Payday</span>
-      </HStack>
+      <div className="flex justify-center mb-6">
+        <BrandLogo size={42} showWordmark />
+      </div>
 
       <Card padding={6}>
         <VStack gap={5}>
           <div>
             <Heading level={1} weight="semibold">
-              {isRegister ? 'Create your account' : 'Sign in to Payday'}
+              {isRegister ? 'Create your account' : 'Sign in to ChequeMate'}
             </Heading>
             <Text as="p" type="supporting" color="secondary" className="mt-1">
               {isRegister
@@ -266,7 +261,7 @@ export function AuthCard({
               </>
             ) : (
               <>
-                New to Payday?{' '}
+                New to ChequeMate?{' '}
                 <Link
                   href="/register"
                   className="font-medium text-[var(--color-text-accent)] hover:underline"

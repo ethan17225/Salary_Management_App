@@ -394,8 +394,8 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   {!goal ? (
                     <Text as="p" type="supporting" color="secondary">
                       {isAll
-                        ? "Set a take-home goal for each year. Payday sums them here and draws each year's monthly target on the chart."
-                        : `Set a take-home number for ${activeYear}. Payday tracks your pace and tells you what each month needs to bring in.`}
+                        ? "Set a take-home goal for each year. ChequeMate sums them here and draws each year's monthly target on the chart."
+                        : `Set a take-home number for ${activeYear}. ChequeMate tracks your pace and tells you what each month needs to bring in.`}
                     </Text>
                   ) : (
                     <>

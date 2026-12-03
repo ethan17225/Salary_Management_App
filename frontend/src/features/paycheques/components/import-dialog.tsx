@@ -490,7 +490,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 <div>
                   <a
                     href={SAMPLE_CSV_HREF}
-                    download="payday-template.csv"
+                    download="chequemate-template.csv"
                     className="text-[13px] font-medium text-[var(--color-text-accent)] hover:underline"
                   >
                     Download sample CSV template

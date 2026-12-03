@@ -37,14 +37,14 @@ export const KIND_LABELS: Record<SourceKind, string> = {
 };
 
 export const SOURCE_COLORS = [
-  '#0d7480',
-  '#c2410c',
-  '#2563eb',
-  '#4d7c0f',
-  '#b45309',
-  '#be123c',
-  '#0e7490',
-  '#475569',
+  '#E85D3F',
+  '#2B343B',
+  '#2563EB',
+  '#16A34A',
+  '#D97706',
+  '#0D9488',
+  '#BE123C',
+  '#64748B',
 ] as const;
 
 export const pad = (n: number): string => String(n).padStart(2, '0');
