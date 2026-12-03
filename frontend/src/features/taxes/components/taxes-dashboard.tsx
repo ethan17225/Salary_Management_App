@@ -100,7 +100,7 @@ export function TaxesDashboard({
             <Button
               variant="primary"
               icon={<PlusIcon className="size-4" aria-hidden="true" />}
-              label="Log paycheque"
+              label="Add paycheque"
               onClick={() => openPaychequeDialog()}
             />
           </>
@@ -216,7 +216,7 @@ export function TaxesDashboard({
               </Heading>
               <Text as="p" type="supporting" color="secondary">
                 {partialCoverage
-                  ? `Based on ${taxSummary.breakdownCoverageCount} of ${taxSummary.totalPaychequeCount} paycheques with gross pay logged.`
+                  ? `Based on ${taxSummary.breakdownCoverageCount} of ${taxSummary.totalPaychequeCount} paycheques with gross pay added.`
                   : 'How much you keep, how much to set aside for tax, and how much was withheld.'}
               </Text>
             </div>
@@ -382,7 +382,7 @@ export function TaxesDashboard({
               Paystub details
             </Heading>
             <Text as="p" type="supporting" color="secondary">
-              Paycheques with gross pay, tax, deductions, or a tax set-aside logged. Select a date
+              Paycheques with gross pay, tax, deductions, or a tax set-aside added. Select a date
               to edit.
             </Text>
           </div>
@@ -475,7 +475,7 @@ export function TaxesDashboard({
                       className="text-center text-[var(--color-text-secondary)] py-12 px-4"
                     >
                       No paystub details in this period yet. Open a paycheque and choose &ldquo;+
-                      Add paystub breakdown&rdquo; to log gross pay, tax, and deductions.
+                      Add paystub breakdown&rdquo; to add gross pay, tax, and deductions.
                     </td>
                   </tr>
                 </tbody>

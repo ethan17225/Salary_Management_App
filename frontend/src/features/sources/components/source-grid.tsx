@@ -135,7 +135,7 @@ export function SourceGrid({ summaries }: { summaries: SourceCardSummary[] }) {
                       </div>
                       <div>
                         <dt className="text-[12px] text-[var(--color-text-secondary)]">
-                          Hours logged
+                          Hours added
                         </dt>
                         <dd className="num text-[15px] font-medium mt-0.5">
                           {+timedHours.toFixed(2)}
@@ -152,7 +152,7 @@ export function SourceGrid({ summaries }: { summaries: SourceCardSummary[] }) {
         <Card padding={8}>
           <EmptyState
             title="No income sources yet"
-            description="Add an employer, freelance client, or benefit payer to start logging paycheques."
+            description="Add an employer, freelance client, or benefit payer to start adding paycheques."
             actions={<AddSourceButton />}
           />
         </Card>

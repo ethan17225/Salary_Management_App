@@ -278,7 +278,7 @@ export function PaychequeDialog({
     >
       <form onSubmit={submitPay} className="flex flex-col flex-1 min-h-0 gap-4">
         <DialogHeader
-          title={payForm.id ? 'Edit paycheque' : 'Log paycheque'}
+          title={payForm.id ? 'Edit paycheque' : 'Add paycheque'}
           onOpenChange={(open) => {
             if (!open && pending === null) closePaychequeDialog();
           }}

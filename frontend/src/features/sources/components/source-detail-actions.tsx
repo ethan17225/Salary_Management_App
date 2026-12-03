@@ -35,7 +35,7 @@ export function SourceDetailHeaderActions({ source }: { source: Source }) {
         type="button"
         variant="primary"
         icon={<PlusIcon className="size-4" aria-hidden="true" />}
-        label={`Log to ${source.name}`}
+        label={`Add to ${source.name}`}
         onClick={() => openPaychequeDialog(null, source.id)}
       />
     </HStack>

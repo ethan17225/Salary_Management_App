@@ -11,11 +11,9 @@ import {
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
 import { AppShell } from '@astryxdesign/core/AppShell';
-import { Divider } from '@astryxdesign/core/Divider';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { Text } from '@astryxdesign/core/Text';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { cn } from '@/lib/utils';
 import type { UserProfile } from '@/types/payday';
 
 const NAV_ITEMS = [
@@ -162,7 +160,7 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const { openPaychequeDialog, openAccountDialog } = useDialogs();
+  const { openAccountDialog } = useDialogs();
 
   const sourceMatch = pathname.match(/^\/sources\/(\d+)/);
   const activeSourceId = sourceMatch ? Number(sourceMatch[1]) : null;
@@ -179,60 +177,36 @@ export function DashboardShell({
         />
       }
       footer={
-        <div className="grid gap-3 w-full">
-          <button
-            type="button"
-            onClick={() => openPaychequeDialog(null, activeSourceId)}
-            className={cn(
-              'w-full text-left rounded-[12px] p-3 transition-colors cursor-pointer',
-              'bg-[var(--color-accent-soft)]',
-              'hover:brightness-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]'
-            )}
-          >
-            <div className="font-semibold text-[13px] text-[var(--color-text-primary)]">
-              Quick log
-            </div>
-            <div className="mt-1.5 flex items-center gap-2 text-[12px] text-[var(--color-text-secondary)]">
-              <kbd className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-[6px] bg-[var(--color-background-surface)] border border-[var(--color-border-emphasized)] font-mono text-[11px] font-semibold text-[var(--color-text-primary)]">
-                N
-              </kbd>
-              <span>logs a paycheque</span>
-            </div>
-          </button>
+        <div className="grid gap-1 w-full">
+          <SideNavItem
+            label="Settings"
+            icon={<Cog6ToothIcon className="size-[18px]" aria-hidden="true" />}
+            onClick={() => openAccountDialog()}
+          />
 
-          <Divider />
-
-          <div className="grid gap-1">
-            <SideNavItem
-              label="Settings"
-              icon={<Cog6ToothIcon className="size-[18px]" aria-hidden="true" />}
+          {user ? (
+            <button
+              type="button"
               onClick={() => openAccountDialog()}
-            />
-
-            {user ? (
-              <button
-                type="button"
-                onClick={() => openAccountDialog()}
-                aria-label={`Account settings for ${user.name}`}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+              aria-label={`Account settings for ${user.name}`}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+            >
+              <span
+                className="size-8 rounded-full bg-[var(--color-background-inverted)] text-[var(--avatar-fg)] text-[12px] font-semibold grid place-items-center shrink-0"
+                aria-hidden="true"
               >
-                <span
-                  className="size-8 rounded-full bg-[var(--color-background-inverted)] text-[var(--avatar-fg)] text-[12px] font-semibold grid place-items-center shrink-0"
-                  aria-hidden="true"
-                >
-                  {userInitials(user.name)}
-                </span>
-                <span className="min-w-0 grid">
-                  <Text as="span" type="label" weight="semibold" maxLines={1}>
-                    {user.name}
-                  </Text>
-                  <Text as="span" type="supporting" color="secondary" size="sm" maxLines={1}>
-                    {user.email}
-                  </Text>
-                </span>
-              </button>
-            ) : null}
-          </div>
+                {userInitials(user.name)}
+              </span>
+              <span className="min-w-0 grid">
+                <Text as="span" type="label" weight="semibold" maxLines={1}>
+                  {user.name}
+                </Text>
+                <Text as="span" type="supporting" color="secondary" size="sm" maxLines={1}>
+                  {user.email}
+                </Text>
+              </span>
+            </button>
+          ) : null}
         </div>
       }
     >
