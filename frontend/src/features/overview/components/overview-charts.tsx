@@ -95,7 +95,7 @@ interface MonthlyChartProps {
   isAll: boolean;
   activeYear: 'all' | number;
   timelineMonths: string[];
-  goal?: number;
+  goalsByYear?: Record<number, number>;
 }
 
 export function MonthlyIncomeChart({
@@ -105,7 +105,7 @@ export function MonthlyIncomeChart({
   isAll,
   activeYear,
   timelineMonths,
-  goal = 0,
+  goalsByYear = {},
 }: MonthlyChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bySrc = useMemo(() => new Map(bySrcEntries), [bySrcEntries]);
@@ -123,7 +123,7 @@ export function MonthlyIncomeChart({
       bySourceMonth.set(key, (bySourceMonth.get(key) || 0) + p.amount_cents);
     }
 
-    const datasets: ChartDataset<'bar' | 'line', number[]>[] = used.map((s) => ({
+    const datasets: ChartDataset<'bar' | 'line', (number | null)[]>[] = used.map((s) => ({
       type: 'bar' as const,
       label: s.name,
       backgroundColor: s.color,
@@ -134,15 +134,38 @@ export function MonthlyIncomeChart({
       data: monthKeys.map((ym) => (bySourceMonth.get(`${s.id}:${ym}`) || 0) / 100),
     }));
 
-    const hasGoalLine = !isAll && goal > 0;
-    const monthlyTarget = goal / 1200;
+    const monthlyTargets: (number | null)[] = monthKeys.map((ym) => {
+      const yrGoal = goalsByYear[Number(ym.slice(0, 4))] ?? 0;
+      return yrGoal > 0 ? yrGoal / 1200 : null;
+    });
+
+    const goalSegments: Array<{ startIdx: number; endIdx: number; target: number }> = [];
+    for (let i = 0; i < monthlyTargets.length; i++) {
+      const t = monthlyTargets[i];
+      if (t === null) continue;
+      const last = goalSegments.at(-1);
+      if (last && last.endIdx === i - 1 && last.target === t) {
+        last.endIdx = i;
+      } else {
+        goalSegments.push({ startIdx: i, endIdx: i, target: t });
+      }
+    }
+
+    const hasGoalLine = goalSegments.length > 0;
+    const isUniformGoal =
+      goalSegments.length === 1 &&
+      goalSegments[0].startIdx === 0 &&
+      goalSegments[0].endIdx === monthKeys.length - 1;
     const goalColor = mode === 'dark' ? '#2dd4bf' : tokens.accent;
 
     if (hasGoalLine) {
       datasets.push({
         type: 'line' as const,
-        label: `Monthly goal (${formatDollars(monthlyTarget)})`,
-        data: monthLabels.map(() => monthlyTarget),
+        label: isUniformGoal
+          ? `Monthly goal (${formatDollars(goalSegments[0].target)})`
+          : 'Monthly goal',
+        data: monthlyTargets,
+        stack: 'goal',
         borderColor: goalColor,
         backgroundColor: tokens.surface,
         borderDash: [6, 4],
@@ -164,54 +187,110 @@ export function MonthlyIncomeChart({
         if (goalIdx < 0 || !chart.isDatasetVisible(goalIdx)) return;
 
         const { ctx, chartArea, scales } = chart;
-        const y = scales.y?.getPixelForValue(monthlyTarget);
-        if (y === undefined || y < chartArea.top || y > chartArea.bottom) return;
+        const xScale = scales.x;
+        const yScale = scales.y;
+        if (!xScale || !yScale) return;
+
+        const count = monthKeys.length;
+        const step =
+          count > 1
+            ? xScale.getPixelForValue(1) - xScale.getPixelForValue(0)
+            : chartArea.right - chartArea.left;
+
+        const resolved: Array<{
+          xStart: number;
+          xEnd: number;
+          y: number;
+          target: number;
+          startIdx: number;
+          endIdx: number;
+        }> = [];
+        for (const seg of goalSegments) {
+          const rawY = yScale.getPixelForValue(seg.target);
+          if (rawY === undefined || rawY < chartArea.top - 1 || rawY > chartArea.bottom + 1) {
+            continue;
+          }
+          const y = Math.min(Math.max(rawY, chartArea.top), chartArea.bottom);
+          const xStart =
+            seg.startIdx === 0
+              ? chartArea.left
+              : xScale.getPixelForValue(seg.startIdx) - step / 2;
+          const xEnd =
+            seg.endIdx === count - 1
+              ? chartArea.right
+              : xScale.getPixelForValue(seg.endIdx) + step / 2;
+          resolved.push({
+            xStart: Math.max(chartArea.left, xStart),
+            xEnd: Math.min(chartArea.right, xEnd),
+            y,
+            target: seg.target,
+            startIdx: seg.startIdx,
+            endIdx: seg.endIdx,
+          });
+        }
+        if (!resolved.length) return;
+
+        const strokeSegments = () => {
+          ctx.beginPath();
+          for (let i = 0; i < resolved.length; i++) {
+            const seg = resolved[i];
+            const prev = i > 0 ? resolved[i - 1] : null;
+            if (prev && prev.endIdx + 1 === seg.startIdx) {
+              ctx.moveTo(prev.xEnd, prev.y);
+              ctx.lineTo(seg.xStart, seg.y);
+            }
+            ctx.moveTo(seg.xStart, seg.y);
+            ctx.lineTo(seg.xEnd, seg.y);
+          }
+          ctx.stroke();
+        };
 
         ctx.save();
-        // Card-surface halo separates the dashed goal line from underlying bars and gridlines.
-        ctx.beginPath();
+        // Pass 1: card-surface halo separates dashed lines and step risers from bars and gridlines.
         ctx.strokeStyle = tokens.surface;
         ctx.lineWidth = 4;
         ctx.setLineDash([]);
-        ctx.moveTo(chartArea.left, y);
-        ctx.lineTo(chartArea.right, y);
-        ctx.stroke();
+        strokeSegments();
 
-        ctx.beginPath();
+        // Pass 2: dashed goal segments and step risers.
         ctx.strokeStyle = goalColor;
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
-        ctx.moveTo(chartArea.left, y);
-        ctx.lineTo(chartArea.right, y);
-        ctx.stroke();
+        strokeSegments();
 
-        const pillText = `Goal ${formatDollars(monthlyTarget)}`;
+        // Pass 3: value pills on top so no line crosses a label.
         ctx.font = `600 11px ${tokens.bodyFont}`;
         const padX = 7;
         const pillH = 20;
-        const pillW = ctx.measureText(pillText).width + padX * 2;
-        const pillX = chartArea.right - pillW - 6;
-        const fitsAbove = y - pillH - 6 >= chartArea.top;
-        const pillY = fitsAbove ? y - pillH - 5 : Math.min(y + 5, chartArea.bottom - pillH - 2);
-
         ctx.setLineDash([]);
-        ctx.fillStyle = tokens.surface;
-        ctx.strokeStyle = goalColor;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(pillX, pillY, pillW, pillH, 6);
-        ctx.fill();
-        ctx.stroke();
+        for (const seg of resolved) {
+          const pillText = `Goal ${formatDollars(seg.target)}`;
+          const pillW = ctx.measureText(pillText).width + padX * 2;
+          if (seg.xEnd - seg.xStart < pillW + 8) continue;
+          const pillX = Math.max(seg.xStart + 4, seg.xEnd - pillW - 6);
+          const fitsAbove = seg.y - pillH - 6 >= chartArea.top;
+          const pillY = fitsAbove
+            ? seg.y - pillH - 5
+            : Math.min(seg.y + 5, chartArea.bottom - pillH - 2);
 
-        ctx.fillStyle = goalColor;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pillText, pillX + padX, pillY + pillH / 2 + 0.5);
+          ctx.fillStyle = tokens.surface;
+          ctx.strokeStyle = goalColor;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(pillX, pillY, pillW, pillH, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = goalColor;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pillText, pillX + padX, pillY + pillH / 2 + 0.5);
+        }
         ctx.restore();
       },
     };
 
-    const chart = new Chart<'bar' | 'line', number[], string>(canvasRef.current, {
+    const chart = new Chart<'bar' | 'line', (number | null)[], string>(canvasRef.current, {
       type: 'bar',
       data: {
         labels: monthLabels,
@@ -234,7 +313,7 @@ export function MonthlyIncomeChart({
         plugins: {
           legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 16 } },
           tooltip: {
-            filter: (i) => Number(i.raw) > 0,
+            filter: (i) => i.raw !== null && Number(i.raw) > 0,
             callbacks: {
               label: (c) => ` ${c.dataset.label || c.label}: ${formatDollars(Number(c.raw))}`,
               footer: (items) => {
@@ -251,7 +330,7 @@ export function MonthlyIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [sources, inY, bySrc, isAll, activeYear, timelineMonths, goal, mode]);
+  }, [sources, inY, bySrc, isAll, activeYear, timelineMonths, goalsByYear, mode]);
 
   return (
     <div className="relative h-[320px]">

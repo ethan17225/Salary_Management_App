@@ -1,14 +1,15 @@
 import 'server-only';
 import { cache } from 'react';
 import { db } from '@/lib/db';
-import { buildTimelineMonths, computeUpcomingPaydays, sumCents } from '@/lib/utils';
-import { computeOverviewYearSlice } from '../lib/compute-overview';
+import { buildTimelineMonths, computeUpcomingPaydays, iso, sumCents } from '@/lib/utils';
+import { computeOverviewYearSlice, parseGoalsByYear } from '../lib/compute-overview';
 import type { OverviewData } from '../types/overview-types';
 
 export const getOverviewData = cache(async (yearParam?: string): Promise<OverviewData> => {
   const state = await db.getState();
-  const goal = Number(state.settings.goal_cents || 0);
-  const yearSlice = computeOverviewYearSlice(state.paycheques, goal, yearParam);
+  const curYear = Number(iso(new Date()).slice(0, 4));
+  const goalsByYear = parseGoalsByYear(state.settings, curYear);
+  const yearSlice = computeOverviewYearSlice(state.paycheques, goalsByYear, yearParam);
   const timelineMonths = buildTimelineMonths(state.paycheques, yearSlice.curYear);
   const thisMonthTotal = sumCents(
     state.paycheques.filter((p) => p.paid_on.startsWith(yearSlice.today.slice(0, 7)))
@@ -30,10 +31,10 @@ export const getOverviewData = cache(async (yearParam?: string): Promise<Overvie
     sources: state.sources,
     paycheques: state.paycheques,
     allocations: state.allocations ?? [],
+    goalsByYear,
     ...yearSlice,
     timelineMonths,
     thisMonthTotal,
-    goal,
     bestEver,
     biggest,
     upcoming,

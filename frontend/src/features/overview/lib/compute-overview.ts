@@ -2,10 +2,34 @@ import { diffDays, resolveYearFilter, sumCents } from '@/lib/utils';
 import type { Paycheque } from '@/types/payday';
 import type { OverviewData } from '../types/overview-types';
 
+const GOAL_YEAR_KEY_RE = /^goal_cents:(\d{4})$/;
+
+/** Parses per-year `goal_cents:<YYYY>` settings with fallback for legacy `goal_cents`. */
+export function parseGoalsByYear(
+  settings: Record<string, string | undefined>,
+  curYear: number
+): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const [key, raw] of Object.entries(settings)) {
+    const match = GOAL_YEAR_KEY_RE.exec(key);
+    if (!match || !raw) continue;
+    const yr = Number(match[1]);
+    const cents = Number(raw);
+    if (Number.isFinite(cents) && cents > 0) {
+      out[yr] = Math.round(cents);
+    }
+  }
+  const legacy = Number(settings.goal_cents || 0);
+  if (Number.isFinite(legacy) && legacy > 0 && out[curYear] === undefined) {
+    out[curYear] = Math.round(legacy);
+  }
+  return out;
+}
+
 /** Computes the year-scoped overview metrics from the full paycheque list. */
 export function computeOverviewYearSlice(
   paycheques: Paycheque[],
-  goal: number,
+  goalsByYear: Record<number, number>,
   yearParam?: string,
   todayOverride?: string
 ): Pick<
@@ -24,6 +48,8 @@ export function computeOverviewYearSlice(
   | 'activeMonths'
   | 'bestPeriodMonth'
   | 'topSrc'
+  | 'goal'
+  | 'goalYears'
   | 'goalYear'
   | 'goalSum'
   | 'goalIsCur'
@@ -34,12 +60,8 @@ export function computeOverviewYearSlice(
   | 'monthsLeft'
   | 'yearOptions'
 > {
-  const { today, curYear, activeYear, isAll, inY, yearOptions } = resolveYearFilter(
-    paycheques,
-    yearParam,
-    false,
-    todayOverride
-  );
+  const { today, curYear, activeYear, isAll, inY, yearOptions: baseYearOptions } =
+    resolveYearFilter(paycheques, yearParam, false, todayOverride);
   const isCur = !isAll && activeYear === curYear;
   const sumY = sumCents(inY);
 
@@ -68,16 +90,34 @@ export function computeOverviewYearSlice(
   const bestPeriodMonth = [...periodMonths].sort((a, b) => b[1] - a[1])[0] ?? null;
   const topSrc = [...bySrc].sort((a, b) => b[1] - a[1])[0] ?? null;
 
-  const goalYear = isAll ? curYear : (activeYear as number);
-  const goalSum = isAll
-    ? sumCents(paycheques.filter((p) => p.paid_on.startsWith(`${curYear}-`)))
-    : sumY;
-  const goalIsCur = goalYear === curYear;
-  const goalPct = goal ? Math.min(100, (goalSum / goal) * 100) : 0;
-  const daysInYr = diffDays(`${goalYear}-01-01`, `${goalYear + 1}-01-01`);
-  const daysDone = goalIsCur ? diffDays(`${goalYear}-01-01`, today) + 1 : daysInYr;
+  const goalYears = Object.entries(goalsByYear)
+    .filter(([, cents]) => cents > 0)
+    .map(([y]) => Number(y))
+    .sort((a, b) => a - b);
+
+  // Merge goal-only years (no paycheques yet) into the dropdown options sorted descending.
+  const existingYearNums = new Set(
+    baseYearOptions.map(([v]) => v).filter((v): v is number => typeof v === 'number')
+  );
+  const extraYearOptions = goalYears
+    .filter((y) => !existingYearNums.has(y))
+    .map((y): [number, string, number] => [y, String(y), 0]);
+  const numericOptions = [...baseYearOptions.slice(1), ...extraYearOptions].sort(
+    (a, b) => (b[0] as number) - (a[0] as number)
+  );
+  const yearOptions = [baseYearOptions[0], ...numericOptions];
+
+  const goalYear: 'all' | number = isAll ? 'all' : (activeYear as number);
+  const goal = isAll
+    ? goalYears.reduce((sum, y) => sum + goalsByYear[y], 0)
+    : (goalsByYear[goalYear as number] ?? 0);
+  const goalSum = sumY;
+  const goalIsCur = !isAll && goalYear === curYear;
+  const goalPct = goal > 0 ? Math.min(100, (goalSum / goal) * 100) : 0;
+  const daysInYr = isAll ? 365 : diffDays(`${goalYear}-01-01`, `${(goalYear as number) + 1}-01-01`);
+  const daysDone = isAll ? 365 : goalIsCur ? diffDays(`${goalYear}-01-01`, today) + 1 : daysInYr;
   const goalLeft = goal - goalSum;
-  const monthsLeft = (daysInYr - daysDone) / 30.44;
+  const monthsLeft = isAll ? 0 : (daysInYr - daysDone) / 30.44;
 
   return {
     today,
@@ -94,6 +134,8 @@ export function computeOverviewYearSlice(
     activeMonths,
     bestPeriodMonth,
     topSrc,
+    goal,
+    goalYears,
     goalYear,
     goalSum,
     goalIsCur,

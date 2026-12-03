@@ -39,13 +39,14 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
     today,
     timelineMonths,
     thisMonthTotal,
-    goal,
+    goalsByYear,
     bestEver,
     biggest,
     upcoming,
   } = data;
 
   const {
+    curYear,
     activeYear,
     isAll,
     isCur,
@@ -58,7 +59,8 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
     activeMonths,
     bestPeriodMonth,
     topSrc,
-    goalYear,
+    goal,
+    goalYears,
     goalSum,
     goalIsCur,
     goalPct,
@@ -68,9 +70,27 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
     monthsLeft,
     yearOptions,
   } = useMemo(
-    () => computeOverviewYearSlice(paycheques, goal, yearParam, today),
-    [paycheques, goal, yearParam, today]
+    () => computeOverviewYearSlice(paycheques, goalsByYear, yearParam, today),
+    [paycheques, goalsByYear, yearParam, today]
   );
+
+  const availableYears = useMemo(() => {
+    const ys = new Set<number>([curYear, ...goalYears]);
+    for (const [val] of yearOptions) {
+      if (typeof val === 'number') ys.add(val);
+    }
+    if (typeof activeYear === 'number') ys.add(activeYear);
+    return [...ys].sort((a, b) => b - a);
+  }, [yearOptions, curYear, goalYears, activeYear]);
+
+  const earnedByYear = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const p of paycheques) {
+      const yr = Number(p.paid_on.slice(0, 4));
+      map.set(yr, (map.get(yr) ?? 0) + p.amount_cents);
+    }
+    return map;
+  }, [paycheques]);
 
   const yearlyTotals = useMemo(() => {
     const allPaidYears = yearOptions.filter(
@@ -255,7 +275,12 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     </Text>
                   </div>
                   <HStack gap={2} wrap="wrap">
-                    <GoalDialogTrigger currentGoalCents={goal} />
+                    <GoalDialogTrigger
+                      goalsByYear={goalsByYear}
+                      availableYears={availableYears}
+                      activeYear={activeYear}
+                      curYear={curYear}
+                    />
                     <Button variant="secondary" label="Allocation rules" href="/allocations" />
                   </HStack>
                 </li>
@@ -344,7 +369,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   isAll={isAll}
                   activeYear={activeYear}
                   timelineMonths={timelineMonths}
-                  goal={goal}
+                  goalsByYear={goalsByYear}
                 />
               </Card>
             </div>
@@ -352,15 +377,21 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               <Card padding={5}>
                 <HStack hAlign="between" vAlign="center" gap={2} className="mb-3">
                   <Heading level={3} weight="semibold">
-                    Yearly goal
+                    {isAll ? 'All-years goal' : `${activeYear} goal`}
                   </Heading>
-                  <GoalDialogTrigger currentGoalCents={goal} />
+                  <GoalDialogTrigger
+                    goalsByYear={goalsByYear}
+                    availableYears={availableYears}
+                    activeYear={activeYear}
+                    curYear={curYear}
+                  />
                 </HStack>
                 <VStack gap={3}>
                   {!goal ? (
                     <Text as="p" type="supporting" color="secondary">
-                      Set a take-home number for the year. Payday tracks your pace and tells you
-                      what each month needs to bring in.
+                      {isAll
+                        ? "Set a take-home goal for each year. Payday sums them here and draws each year's monthly target on the chart."
+                        : `Set a take-home number for ${activeYear}. Payday tracks your pace and tells you what each month needs to bring in.`}
                     </Text>
                   ) : (
                     <>
@@ -378,7 +409,11 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                         </span>
                       </div>
                       <ProgressBar
-                        label={`Progress toward the ${goalYear} goal`}
+                        label={
+                          isAll
+                            ? 'Progress toward combined all-years goal'
+                            : `Progress toward the ${activeYear} goal`
+                        }
                         isLabelHidden
                         value={Math.min(100, Math.max(0, goalPct))}
                         max={100}
@@ -435,10 +470,34 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                             </div>
                           </dl>
                         </>
+                      ) : isAll ? (
+                        <>
+                          <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                            Sum of {plural(goalYears.length, 'year')} ·{' '}
+                            {goalLeft <= 0 ? 'reached' : `${fmt(goalLeft)} remaining`}
+                          </Text>
+                          <ul className="list-none m-0 pt-2.5 px-0 pb-0 border-t border-[var(--color-border)] grid gap-1.5">
+                            {[...goalYears].reverse().map((y) => (
+                              <li
+                                key={y}
+                                className="flex items-center justify-between gap-2 text-[13px]"
+                              >
+                                <span className="num font-medium text-[var(--color-text-primary)]">
+                                  {y}
+                                </span>
+                                <span className="num text-[var(--color-text-secondary)]">
+                                  {fmt(earnedByYear.get(y) ?? 0)} / {fmt(goalsByYear[y])}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
                       ) : (
                         <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                          {goalYear} goal{' '}
-                          {goalLeft <= 0 ? 'reached' : `· ${fmt(goalLeft)} short`}
+                          {activeYear} goal{' '}
+                          {goalLeft <= 0
+                            ? 'reached'
+                            : `· ${fmt(goalLeft)} ${(activeYear as number) > curYear ? 'remaining' : 'short'}`}
                         </Text>
                       )}
                     </>
@@ -472,7 +531,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     activeYear={activeYear}
                     timelineMonths={timelineMonths}
                     today={today}
-                    goal={goal}
+                    goal={isAll ? 0 : goal}
                   />
                 </div>
               </Card>

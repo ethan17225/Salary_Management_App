@@ -16,7 +16,7 @@ export async function updateGoalAction(rawInput: unknown): Promise<ActionState> 
   }
 
   try {
-    await db.request('PUT', 'settings', { goal: parsed.data.goal });
+    await db.request('PUT', 'settings', { goals: parsed.data.goals });
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
