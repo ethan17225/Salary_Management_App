@@ -41,6 +41,9 @@ services:
       - AUTH_SECRET_KEY=${AUTH_SECRET_KEY:-payday-local-dev-secret-key-change-in-production-32b}
       - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-false}
       - ENABLE_DEMO_LOGIN=${ENABLE_DEMO_LOGIN:-false}
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://localhost:8080}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

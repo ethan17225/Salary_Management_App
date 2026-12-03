@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import Pool
 
 from src.auth.constants import DEMO_USER_EMAIL, DEMO_USER_NAME, DEMO_USER_PASSWORD
-from src.auth.models import User  # noqa: F401
+from src.auth.models import User, UserIdentity  # noqa: F401
 from src.auth.utils import hash_password
 from src.config import normalize_database_url, settings
 from src.models import Base
@@ -684,6 +684,24 @@ def ensure_schema_migrations(conn: Any) -> None:
     _exec_sql(
         conn,
         "CREATE INDEX IF NOT EXISTS idx_benchmark_runs_user_id_id ON benchmark_runs (user_id, id)",
+    )
+    _exec_sql(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS user_identities (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            provider         TEXT NOT NULL CHECK (provider = 'google'),
+            provider_subject TEXT NOT NULL CHECK (length(trim(provider_subject)) >= 1),
+            email            TEXT,
+            created_at       TEXT NOT NULL,
+            UNIQUE (provider, provider_subject)
+        )
+        """,
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_user_identities_user_id ON user_identities (user_id)",
     )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):

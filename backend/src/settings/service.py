@@ -4,8 +4,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.allocations import AllocationRuleResponse, list_allocations
+from src.auth import service as auth_service
 from src.auth.models import User
-from src.auth.schemas import UserResponse
 from src.paycheques import service as paycheques_service
 from src.paycheques.schemas import PaychequeResponse
 from src.settings.models import Setting
@@ -56,8 +56,9 @@ async def get_full_state(db: AsyncSession, user: User) -> StateResponse:
     paycheques = await paycheques_service.list_paycheques(db, user.id)
     settings_map = await get_settings_dict(db, user.id)
     allocations = await list_allocations(db, user.id)
+    user_profile = await auth_service.build_user_response(db, user)
     return StateResponse(
-        user=UserResponse.model_validate(user),
+        user=user_profile,
         sources=[SourceResponse.model_validate(s) for s in sources],
         paycheques=[PaychequeResponse.model_validate(p) for p in paycheques],
         settings=settings_map,

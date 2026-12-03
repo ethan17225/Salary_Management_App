@@ -67,8 +67,8 @@ async def db_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]
                 await conn.execute(
                     text(
                         "TRUNCATE TABLE import_pipeline_logs, benchmark_runs, paycheques, "
-                        "source_aliases, sources, allocation_rules, settings, users "
-                        "RESTART IDENTITY CASCADE"
+                        "source_aliases, sources, allocation_rules, settings, user_identities, "
+                        "users RESTART IDENTITY CASCADE"
                     )
                 )
     else:
@@ -1889,7 +1889,7 @@ async def test_auth_security_guards(
 
     expired_token = create_access_token(user.id, user.email, user.password_hash, ttl_seconds=-1)
     valid_token = create_access_token(user.id, user.email, user.password_hash)
-    tampered_token = valid_token[:-1] + ("A" if valid_token[-1] != "A" else "B")
+    tampered_token = valid_token[:-2] + ("A" if valid_token[-2] != "A" else "B") + valid_token[-1]
     missing_user_token = create_access_token(999999, "ghost@example.com", user.password_hash)
 
     transport = ASGITransport(app=app)
@@ -2715,12 +2715,12 @@ async def test_seed_demo_user_script(
         user, counts = await seed_demo_user(db)
         assert user.id != 1
         assert user.email == DEFAULT_EMAIL
-        assert counts["sources"] == 6
+        assert counts["sources"] == 8
         assert counts["aliases"] == 4
         assert counts["allocations"] == 5
         assert counts["benchmark_runs"] == 2
         assert counts["import_logs"] == 14
-        assert counts["paycheques"] > 80
+        assert counts["paycheques"] > 180
 
         # Idempotent without --reset
         same_user, skipped = await seed_demo_user(db)
@@ -2746,9 +2746,13 @@ async def test_seed_demo_user_script(
         )
         assert login.status_code == 200
         state = (await ac.get("/api/state")).json()
-        assert len(state["sources"]) == 6
-        assert any(s["archived"] == 1 for s in state["sources"])
+        assert len(state["sources"]) == 8
+        assert sum(1 for s in state["sources"] if s["archived"] == 1) == 3
         assert len(state["paycheques"]) == counts["paycheques"]
+        years = {p["paid_on"][:4] for p in state["paycheques"]}
+        assert {"2022", "2023", "2024", "2025", "2026"}.issubset(years)
+        assert state["settings"]["goal_cents:2022"] == "2200000"
+        assert state["settings"]["goal_cents:2023"] == "2600000"
         assert state["settings"]["goal_cents:2026"] == "9200000"
         assert sum(r["weight_bps"] for r in state["allocations"] if r["active"] == 1) == 9500
 
@@ -2757,6 +2761,309 @@ async def test_seed_demo_user_script(
         assert len(logs) == 14
         runs = (await ac.get("/api/benchmarks")).json()
         assert len(runs) == 2
+
+
+def _make_rsa_jwk_and_signer(kid: str = "test-kid-1"):
+    import base64
+    import json
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    numbers = private_key.public_key().public_numbers()
+
+    def _b64_int(val: int) -> str:
+        raw = val.to_bytes((val.bit_length() + 7) // 8, "big")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+    jwk = {
+        "kty": "RSA",
+        "kid": kid,
+        "alg": "RS256",
+        "use": "sig",
+        "n": _b64_int(numbers.n),
+        "e": _b64_int(numbers.e),
+    }
+
+    def _sign_id_token(claims: dict[str, object]) -> str:
+        def _b64(data: bytes) -> str:
+            return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+        header_b64 = _b64(
+            json.dumps({"alg": "RS256", "kid": kid, "typ": "JWT"}, separators=(",", ":")).encode()
+        )
+        payload_b64 = _b64(json.dumps(claims, separators=(",", ":")).encode())
+        signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+        sig = private_key.sign(signing_input, padding.PKCS1v15(), hashes.SHA256())
+        return f"{header_b64}.{payload_b64}.{_b64(sig)}"
+
+    return jwk, _sign_id_token
+
+
+@pytest.mark.asyncio
+async def test_oauth_google_flow(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs, urlparse
+
+    import httpx as real_httpx
+
+    from src.auth import oauth
+
+    oauth._jwks_cache.clear()
+    jwk, sign_id_token = _make_rsa_jwk_and_signer("test-rsa-1")
+
+    # 1. Unconfigured provider
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", None)
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", None)
+    monkeypatch.setattr(settings, "PUBLIC_APP_URL", "http://localhost:8080")
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        prov = await ac.get("/api/auth/providers")
+        assert prov.status_code == 200
+        assert prov.json() == {"google": False}
+
+        unconf = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
+        assert unconf.status_code == 302
+        assert unconf.headers["location"] == "http://localhost:8080/login?oauth_error=not_configured"
+
+        # Unknown provider rejected with 400 validation error
+        unknown = await ac.get("/api/auth/oauth/other/start", follow_redirects=False)
+        assert unknown.status_code == 400
+
+    # 2. Configure Google OAuth
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "google-client-123")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "google-secret-xyz")
+
+    next_claims: dict[str, object] = {}
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict[str, object]) -> None:
+            self.status_code = status_code
+            self._body = body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise real_httpx.HTTPError("fake http error")
+
+        def json(self) -> dict[str, object]:
+            return self._body
+
+    class _FakeAsyncClient:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> "_FakeAsyncClient":
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def get(self, url: str) -> _FakeResp:
+            assert url == oauth.GOOGLE_JWKS_URL
+            return _FakeResp(200, {"keys": [jwk]})
+
+        async def post(self, url: str, data: dict[str, str] | None = None) -> _FakeResp:
+            assert url == oauth.GOOGLE_TOKEN_URL
+            assert data is not None and data.get("code")
+            return _FakeResp(200, {"id_token": sign_id_token(dict(next_claims))})
+
+    monkeypatch.setattr(
+        oauth,
+        "httpx",
+        SimpleNamespace(AsyncClient=_FakeAsyncClient, HTTPError=real_httpx.HTTPError),
+    )
+
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        prov = await ac.get("/api/auth/providers")
+        assert prov.json() == {"google": True}
+
+        # 3. Google start + new OAuth user callback
+        g_start = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
+        assert g_start.status_code == 302
+        g_loc = urlparse(g_start.headers["location"])
+        assert g_loc.netloc == "accounts.google.com"
+        g_qs = parse_qs(g_loc.query)
+        assert g_qs["code_challenge_method"] == ["S256"]
+        g_state = g_qs["state"][0]
+        g_nonce = g_qs["nonce"][0]
+        assert oauth.OAUTH_STATE_COOKIE_NAME in g_start.cookies
+
+        # Tampered state or missing cookie rejected (isolated client preserves ac cookie)
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            cookies=ac.cookies,
+        ) as bad_state_ac:
+            bad_state = await bad_state_ac.get(
+                "/api/auth/oauth/google/callback",
+                params={"code": "auth-code-1", "state": f"{g_state}tamper"},
+                follow_redirects=False,
+            )
+            assert bad_state.status_code == 303
+            assert bad_state.headers["location"] == "http://localhost:8080/login?oauth_error=failed"
+
+        no_cookie_ac = AsyncClient(transport=transport, base_url="http://test")
+        async with no_cookie_ac:
+            missing_cookie = await no_cookie_ac.get(
+                "/api/auth/oauth/google/callback",
+                params={"code": "auth-code-1", "state": g_state},
+                follow_redirects=False,
+            )
+            assert missing_cookie.status_code == 303
+            assert (
+                missing_cookie.headers["location"]
+                == "http://localhost:8080/login?oauth_error=failed"
+            )
+
+        now = int(time.time())
+        next_claims.clear()
+        next_claims.update(
+            {
+                "iss": "https://accounts.google.com",
+                "aud": "google-client-123",
+                "sub": "google-sub-001",
+                "email": "oauth.user@example.com",
+                "email_verified": True,
+                "name": "OAuth User",
+                "nonce": g_nonce,
+                "exp": now + 300,
+            }
+        )
+        g_cb = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "auth-code-1", "state": g_state},
+            follow_redirects=False,
+        )
+        assert g_cb.status_code == 303
+        assert g_cb.headers["location"] == "http://localhost:8080/"
+        first_token = g_cb.cookies.get(settings.AUTH_COOKIE_NAME)
+        assert first_token
+
+        me_res = await ac.get("/api/auth/me")
+        assert me_res.status_code == 200
+        me = me_res.json()
+        assert me["email"] == "oauth.user@example.com"
+        assert me["name"] == "OAuth User"
+        assert me["has_password"] is False
+        assert me["auth_providers"] == ["google"]
+        oauth_user_id = me["id"]
+
+        # 4. OAuth-only user cannot log in with password; can set password without current
+        pw_fail = await ac.post(
+            "/api/auth/login",
+            json={"email": "oauth.user@example.com", "password": "anything123"},
+        )
+        assert pw_fail.status_code == 401
+
+        set_pw = await ac.put(
+            "/api/auth/profile",
+            json={"name": "OAuth User Updated", "new_password": "newsecretpassword"},
+        )
+        assert set_pw.status_code == 200
+        assert set_pw.json()["user"]["has_password"] is True
+
+        # Prior token invalidated after setting password
+        stale_me = await ac.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {first_token}"},
+        )
+        assert stale_me.status_code == 401
+
+        # New password works
+        pw_ok = await ac.post(
+            "/api/auth/login",
+            json={"email": "oauth.user@example.com", "password": "newsecretpassword"},
+        )
+        assert pw_ok.status_code == 200
+
+        # 5. Re-login via Google hits same user ID
+        g_start_2 = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
+        g_qs_2 = parse_qs(urlparse(g_start_2.headers["location"]).query)
+        next_claims["nonce"] = g_qs_2["nonce"][0]
+        g_cb_2 = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "auth-code-2", "state": g_qs_2["state"][0]},
+            follow_redirects=False,
+        )
+        assert g_cb_2.status_code == 303
+        assert (await ac.get("/api/auth/me")).json()["id"] == oauth_user_id
+
+        # 6. Auto-link existing email/password user on verified email; reject unverified email
+        reg = await ac.post(
+            "/api/auth/register",
+            json={
+                "name": "Existing User",
+                "email": "existing@example.com",
+                "password": "password123",
+            },
+        )
+        assert reg.status_code == 201
+        existing_id = reg.json()["user"]["id"]
+
+        g_start_unverified = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
+        g_qs_u = parse_qs(urlparse(g_start_unverified.headers["location"]).query)
+        next_claims.clear()
+        next_claims.update(
+            {
+                "iss": "https://accounts.google.com",
+                "aud": "google-client-123",
+                "sub": "google-sub-unverified",
+                "email": "existing@example.com",
+                "email_verified": False,
+                "nonce": g_qs_u["nonce"][0],
+                "exp": now + 300,
+            }
+        )
+        unverified_cb = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "auth-code-u", "state": g_qs_u["state"][0]},
+            follow_redirects=False,
+        )
+        assert unverified_cb.status_code == 303
+        assert (
+            unverified_cb.headers["location"] == "http://localhost:8080/login?oauth_error=failed"
+        )
+
+        # Now verified Google login links to existing_id
+        g_start_verified = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
+        g_qs_v = parse_qs(urlparse(g_start_verified.headers["location"]).query)
+        next_claims.clear()
+        next_claims.update(
+            {
+                "iss": "https://accounts.google.com",
+                "aud": "google-client-123",
+                "sub": "google-sub-existing",
+                "email": "existing@example.com",
+                "email_verified": True,
+                "nonce": g_qs_v["nonce"][0],
+                "exp": now + 300,
+            }
+        )
+        g_cb_linked = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "auth-code-v", "state": g_qs_v["state"][0]},
+            follow_redirects=False,
+        )
+        assert g_cb_linked.status_code == 303
+        assert g_cb_linked.headers["location"] == "http://localhost:8080/"
+        linked_me = (await ac.get("/api/auth/me")).json()
+        assert linked_me["id"] == existing_id
+        assert linked_me["auth_providers"] == ["google"]
+
+        # 7. Google cancellation redirects to /login?oauth_error=cancelled
+        g_cancel = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"error": "access_denied"},
+            follow_redirects=False,
+        )
+        assert g_cancel.status_code == 303
+        assert g_cancel.headers["location"] == "http://localhost:8080/login?oauth_error=cancelled"
 
 
 if __name__ == "__main__":

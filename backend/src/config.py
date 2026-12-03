@@ -57,6 +57,11 @@ class AppConfig(BaseSettings):
     AUTH_COOKIE_SECURE: bool = False
     ENABLE_DEMO_LOGIN: bool = False
 
+    # OAuth / OIDC social login (Google). Leave unset to disable.
+    PUBLIC_APP_URL: str = "http://localhost:8080"
+    GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_CLIENT_SECRET: str | None = None
+
     def validate_security_config(self) -> None:
         if self.ENVIRONMENT != "local":
             if self.AUTH_SECRET_KEY == DEFAULT_AUTH_SECRET_KEY or len(self.AUTH_SECRET_KEY) < 32:
@@ -102,6 +107,16 @@ class AppConfig(BaseSettings):
         if self.ENABLE_DEMO_SEED is not None:
             return self.ENABLE_DEMO_SEED
         return self.ENVIRONMENT == "local"
+
+    @property
+    def public_app_origin(self) -> str:
+        return (self.PUBLIC_APP_URL or "http://localhost:8080").strip().rstrip("/")
+
+    @property
+    def google_oauth_enabled(self) -> bool:
+        return bool(
+            (self.GOOGLE_CLIENT_ID or "").strip() and (self.GOOGLE_CLIENT_SECRET or "").strip()
+        )
 
 
 settings = AppConfig()

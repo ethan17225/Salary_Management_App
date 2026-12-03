@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator
 
 from src.auth.constants import (
     MAX_EMAIL_LENGTH,
@@ -104,18 +104,18 @@ class UserUpdate(CustomModel):
             return None
         return _validate_password(value, enforce_min=True)
 
-    @model_validator(mode="after")
-    def check_password_pair(self) -> "UserUpdate":
-        if self.new_password is not None and not self.current_password:
-            raise ValueError(ErrorCode.CURRENT_PASSWORD_REQUIRED)
-        return self
-
 
 class UserResponse(CustomModel):
     id: int
     email: str
     name: str
     created_at: str
+    has_password: bool = True
+    auth_providers: list[str] = Field(default_factory=list)
+
+
+class AuthProvidersResponse(CustomModel):
+    google: bool
 
 
 class AuthResponse(CustomModel):
