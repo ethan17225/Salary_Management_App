@@ -40,7 +40,7 @@ ALLOCATION_PRESETS: dict[str, list[dict[str, Any]]] = {
             "name": "Long-Term Investments",
             "category": "investments",
             "weight_bps": 2000,
-            "color": "#0d7480",
+            "color": "#E85D3F",
             "sort_order": 2,
         },
         {
@@ -63,7 +63,7 @@ ALLOCATION_PRESETS: dict[str, list[dict[str, Any]]] = {
             "name": "TFSA / FHSA Index Funds",
             "category": "investments",
             "weight_bps": 2500,
-            "color": "#0d7480",
+            "color": "#E85D3F",
             "sort_order": 2,
         },
         {
@@ -86,7 +86,7 @@ ALLOCATION_PRESETS: dict[str, list[dict[str, Any]]] = {
             "name": "Index & Retirement Portfolio",
             "category": "investments",
             "weight_bps": 4500,
-            "color": "#0d7480",
+            "color": "#E85D3F",
             "sort_order": 1,
         },
         {
@@ -248,7 +248,7 @@ class AllocationRulePayload(CustomModel):
     def validate_color(cls, value: Any) -> str:
         c = str(value or "").strip()
         if not re.fullmatch(HEX_COLOR_PATTERN, c):
-            raise ValueError("Colour must be a 6-digit hex code like #0d7480.")
+            raise ValueError("Colour must be a 6-digit hex code like #E85D3F.")
         return c
 
     @field_validator("sort_order", mode="before")

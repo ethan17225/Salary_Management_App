@@ -337,7 +337,7 @@ async def export_paycheques_csv(
         if (year_slug and month_mm)
         else (year_slug or (f"-m{month_mm}" if month_mm else ""))
     )
-    filename = f"paycheques{period_slug}-{date.today().isoformat()}.csv"
+    filename = f"chequemate-paycheques{period_slug}-{date.today().isoformat()}.csv"
     return Response(
         content=await service.build_export_csv(
             db, current_user.id, year=year, month=month, source_id=source_id, q=q

@@ -1,4 +1,4 @@
-"""Async integration tests for Payday FastAPI backend."""
+"""Async integration tests for ChequeMate FastAPI backend."""
 
 import asyncio
 import io
@@ -269,6 +269,7 @@ async def test_sources_Settings_and_export(client: AsyncClient) -> None:
     assert csv_resp.status_code == 200
     assert "text/csv" in csv_resp.headers["content-type"]
     assert "attachment; filename=" in csv_resp.headers["content-disposition"]
+    assert "chequemate-paycheques-" in csv_resp.headers["content-disposition"]
     assert len(csv_resp.text.strip().splitlines()) == 64
 
 

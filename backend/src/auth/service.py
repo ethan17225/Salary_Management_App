@@ -119,7 +119,7 @@ async def authenticate_oauth_user(db: AsyncSession, identity: OAuthIdentity) -> 
 
     raw_name = (identity.name or "").strip()
     fallback_name = email.split("@", 1)[0].strip()
-    display_name = (raw_name or fallback_name or "Payday User")[:MAX_USER_NAME_LENGTH]
+    display_name = (raw_name or fallback_name or "ChequeMate User")[:MAX_USER_NAME_LENGTH]
     user = User(
         email=email,
         name=display_name,

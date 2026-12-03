@@ -28,7 +28,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app_kwargs: dict[str, Any] = {
-    "title": "Payday API",
+    "title": "ChequeMate API",
     "version": "0.3.0",
     "lifespan": lifespan,
 }
