@@ -14,16 +14,6 @@
       "source": "dial"
     },
     {
-      "thing": "accent",
-      "value": "#0d7480",
-      "source": "dial"
-    },
-    {
-      "thing": "neutral",
-      "value": "#5d6e76",
-      "source": "dial"
-    },
-    {
       "thing": "font",
       "value": "inter",
       "source": "dial"
@@ -42,22 +32,6 @@
       "thing": "type",
       "value": "standard",
       "source": "dial"
-    },
-    {
-      "thing": "background-color",
-      "value": "#e3f1f2",
-      "source": "property",
-      "on": "side-nav-item",
-      "state": "selected",
-      "mode": "light"
-    },
-    {
-      "thing": "background-color",
-      "value": "#16383d",
-      "source": "property",
-      "on": "side-nav-item",
-      "state": "selected",
-      "mode": "dark"
     },
     {
       "thing": "color",
@@ -99,8 +73,121 @@
       "when": "variant:primary",
       "state": "disabled",
       "mode": "dark"
+    },
+    {
+      "thing": "accent",
+      "value": "#C94629",
+      "source": "dial"
+    },
+    {
+      "thing": "neutral",
+      "value": "#3E4A54",
+      "source": "dial"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "#FAF8F5",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "#14191E",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "--color-background-surface",
+      "value": "#FFFFFF",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-surface",
+      "value": "#1E252B",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "--color-background-card",
+      "value": "#FFFFFF",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-card",
+      "value": "#1E252B",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "--color-background-popover",
+      "value": "#FFFFFF",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-popover",
+      "value": "#1E252B",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "--color-background-muted",
+      "value": "#F3EFEA",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-muted",
+      "value": "#2B343B",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "--color-border-emphasized",
+      "value": "#E2E6E9",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-border-emphasized",
+      "value": "#3E4A54",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "background-color",
+      "value": "#FFF3F0",
+      "source": "property",
+      "on": "side-nav-item",
+      "state": "selected",
+      "mode": "light"
+    },
+    {
+      "thing": "background-color",
+      "value": "#3A211B",
+      "source": "property",
+      "on": "side-nav-item",
+      "state": "selected",
+      "mode": "dark"
+    },
+    {
+      "thing": "color",
+      "value": "#949c9f",
+      "source": "property",
+      "on": "button",
+      "state": "disabled",
+      "mode": "dark"
+    },
+    {
+      "thing": "background-color",
+      "value": "#cbced1",
+      "source": "property",
+      "on": "progress-bar-track",
+      "mode": "dark"
     }
   ],
-  "palette": "87c039779762750b9a6f4ae8caf9bf7f7c07d4bb44c6d53c48861c9d666844fa",
+  "palette": "541f4879625caadd655776e28b84f3b18da42b96707fc9ce42dfc9e6400ce90d",
   "lifted": []
 }

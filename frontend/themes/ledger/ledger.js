@@ -108,30 +108,30 @@ export const ledgerTheme = {
     "--color-syntax-attribute": "light-dark(#584400, #eec448)",
     "--color-syntax-property": "light-dark(#005348, #90d7c8)",
     "--color-syntax-punctuation": "light-dark(#525252, #b9b9b9)",
-    "--color-syntax-background": "light-dark(#ffffff, #111111)",
+    "--color-syntax-background": "light-dark(#ffffff, #0a1015)",
     "--color-syntax-added": "color-mix(in srgb, var(--color-success-muted) 25%, transparent)",
     "--color-syntax-removed": "color-mix(in srgb, var(--color-error-muted) 25%, transparent)",
     "--color-syntax-diff-header": "transparent",
     "--color-syntax-added-marker": "var(--color-syntax-punctuation)",
     "--color-syntax-removed-marker": "var(--color-syntax-punctuation)",
-    "--color-background-surface": "light-dark(#ffffff, #20272a)",
-    "--color-background-body": "light-dark(#eff1f2, #171d1f)",
-    "--color-background-card": "light-dark(#ffffff, #171d1f)",
-    "--color-background-popover": "light-dark(#ffffff, #171d1f)",
-    "--color-background-muted": "light-dark(#eff1f2, #171d1f)",
-    "--color-accent": "light-dark(#0d7480, #5abcca)",
-    "--color-accent-muted": "light-dark(#8be5f3, #00515a)",
+    "--color-background-surface": "light-dark(#FFFFFF, #1E252B)",
+    "--color-background-body": "light-dark(#FAF8F5, #14191E)",
+    "--color-background-card": "light-dark(#FFFFFF, #1E252B)",
+    "--color-background-popover": "light-dark(#FFFFFF, #1E252B)",
+    "--color-background-muted": "light-dark(#F3EFEA, #2B343B)",
+    "--color-accent": "light-dark(#c94629, #c94629)",
+    "--color-accent-muted": "light-dark(#ebcdc5, #821c02)",
     "--color-neutral": "light-dark(#0000000F, #ffffff1A)",
     "--color-overlay": "light-dark(#00000080, #000000CC)",
     "--color-overlay-hover": "light-dark(#0000000d, #ffffff0d)",
     "--color-overlay-pressed": "light-dark(#0000001a, #ffffff1a)",
     "--color-text-primary": "light-dark(#000000, #ffffff)",
-    "--color-text-secondary": "light-dark(#3c494f, #94a0a6)",
-    "--color-text-disabled": "light-dark(#84939b, #48555b)",
-    "--color-text-accent": "light-dark(#0a6772, #83d6e2)",
+    "--color-text-secondary": "light-dark(#3e4a54, #949fa9)",
+    "--color-text-disabled": "light-dark(#86939e, #495660)",
+    "--color-text-accent": "light-dark(#a92806, #ff9a82)",
     "--color-on-dark": "light-dark(#ffffff, #ffffff)",
-    "--color-on-light": "light-dark(#0c1214, #0d1214)",
-    "--color-on-accent": "light-dark(#ffffff, #0d1214)",
+    "--color-on-light": "light-dark(#0d1216, #0d1115)",
+    "--color-on-accent": "light-dark(#ffffff, #ffffff)",
     "--color-on-success": "light-dark(#ffffff, #111111)",
     "--color-on-error": "light-dark(#ffffff, #111111)",
     "--color-on-warning": "#111111",
@@ -146,10 +146,10 @@ export const ledgerTheme = {
     "--color-on-success-muted": "light-dark(#00490b, #90ca90)",
     "--color-on-warning-muted": "light-dark(#4b3900, #eec448)",
     "--color-on-error-muted": "light-dark(#76000c, #ffaea7)",
-    "--color-icon-accent": "light-dark(#0a6772, #83d6e2)",
+    "--color-icon-accent": "light-dark(#a92806, #ff9a82)",
     "--color-icon-primary": "light-dark(#000000, #ffffff)",
-    "--color-icon-secondary": "light-dark(#5d6e76, #94a0a6)",
-    "--color-icon-disabled": "light-dark(#84939b, #48555b)",
+    "--color-icon-secondary": "light-dark(#606d78, #949fa9)",
+    "--color-icon-disabled": "light-dark(#86939e, #495660)",
     "--color-success": "light-dark(#198100, #64af4c)",
     "--color-warning": "#ffce2f",
     "--color-error": "light-dark(#c9303a, #ff705d)",
@@ -157,8 +157,8 @@ export const ledgerTheme = {
     "--color-error-muted": "light-dark(#ffc4be, #ff98903D)",
     "--color-warning-muted": "light-dark(#fae19e, #e2b6233D)",
     "--color-border": "light-dark(#00000014, #ffffff1a)",
-    "--color-border-emphasized": "light-dark(#cfd6d8, #48555b)",
-    "--color-skeleton": "light-dark(#cfd6d8, #48555b)",
+    "--color-border-emphasized": "light-dark(#E2E6E9, #3E4A54)",
+    "--color-skeleton": "light-dark(#d4d4d4, #495158)",
     "--color-shadow": "light-dark(#0000001A, #0000004D)",
     "--color-tint-hover": "light-dark(#000000, #ffffff)",
     "--color-background-red": "light-dark(#ffc4be, #5b2b28)",
@@ -216,8 +216,8 @@ export const ledgerTheme = {
     "--shadow-inset-success": "inset 0px 0px 0px 2px #2f7d334D",
     "--shadow-inset-warning": "inset 0px 0px 0px 2px #f8d36a4D",
     "--shadow-inset-error": "inset 0px 0px 0px 2px #de47454D",
-    "--color-background-inverted": "light-dark(#161d20, #eff1f2)",
-    "--focus-outline-color": "light-dark(#0d7480, #5abcca)",
+    "--color-background-inverted": "light-dark(#161c22, #eff1f3)",
+    "--focus-outline-color": "light-dark(#c94629, #c94629)",
     "--spacing-0": "0rem",
     "--spacing-0-5": "0.125rem",
     "--spacing-1": "0.25rem",
@@ -342,28 +342,37 @@ export const ledgerTheme = {
     },
     "item": {
       "selected": {
-        "--color-text-secondary": "light-dark(#3c494f, #c1c8cb)"
+        "--color-text-secondary": "light-dark(#3e4a54, #c1c7cd)"
       }
     },
     "tree-list-item": {
       "selected": {
-        "--color-text-secondary": "light-dark(#3c494f, #c1c8cb)"
+        "--color-text-secondary": "light-dark(#3e4a54, #c1c7cd)"
       }
     },
     "file-input": {
       "mode:dropzone": {
-        "--color-text-secondary": "light-dark(#3c494f, #c1c8cb)"
+        "--color-text-secondary": "light-dark(#3e4a54, #c1c7cd)"
       }
     },
     "citation": {
       "variant:number": {
-        "--color-text-secondary": "light-dark(#3c494f, #c1c8cb)"
+        "--color-text-secondary": "light-dark(#3e4a54, #c1c7cd)"
       }
     },
     "button": {
       "variant:destructive": {
         "backgroundColor": "var(--color-error-muted)",
-        "color": "var(--color-on-error-muted)"
+        "color": "var(--color-on-error-muted)",
+        "@dark": {
+          ":is(:disabled,[aria-disabled=\"true\"])": {
+            "color": "#949c9f"
+          }
+        },
+        ":is(:disabled,[aria-disabled=\"true\"])": {}
+      },
+      "base": {
+        ":is(:disabled,[aria-disabled=\"true\"])": {}
       },
       "variant:primary": {
         "@light": {
@@ -373,13 +382,29 @@ export const ledgerTheme = {
         },
         "@dark": {
           ":is(:disabled,[aria-disabled=\"true\"])": {
-            "color": "#7b8589"
+            "color": "#949c9f"
           }
         },
         ":is(:disabled,[aria-disabled=\"true\"])": {
           "backgroundColor": "var(--color-background-muted)",
           "color": "var(--color-text-disabled)"
         }
+      },
+      "variant:secondary": {
+        "@dark": {
+          ":is(:disabled,[aria-disabled=\"true\"])": {
+            "color": "#949c9f"
+          }
+        },
+        ":is(:disabled,[aria-disabled=\"true\"])": {}
+      },
+      "variant:ghost": {
+        "@dark": {
+          ":is(:disabled,[aria-disabled=\"true\"])": {
+            "color": "#949c9f"
+          }
+        },
+        ":is(:disabled,[aria-disabled=\"true\"])": {}
       }
     },
     "badge": {
@@ -435,7 +460,7 @@ export const ledgerTheme = {
     },
     "segmented-control-item": {
       "base": {
-        "--color-text-secondary": "light-dark(#3c494f, #c1c8cb)"
+        "--color-text-secondary": "light-dark(#3e4a54, #c1c7cd)"
       },
       "size:sm": {
         "height": "calc(var(--size-element-sm) - 8px)"
@@ -477,31 +502,31 @@ export const ledgerTheme = {
         "boxShadow": "none"
       },
       "variant:blue": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:cyan": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:green": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:orange": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:pink": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:purple": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:red": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:teal": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       },
       "variant:yellow": {
-        "--color-text-secondary": "light-dark(#3c494f, #b2babe)"
+        "--color-text-secondary": "light-dark(#3e4a54, #b2bac1)"
       }
     },
     "section": {
@@ -567,13 +592,20 @@ export const ledgerTheme = {
     },
     "side-nav-item": {
       "selected": {
+        "color": "var(--color-text-accent)",
         "@light": {
-          "backgroundColor": "#e3f1f2"
+          "backgroundColor": "#FFF3F0"
         },
         "@dark": {
-          "backgroundColor": "#16383d"
-        },
-        "color": "var(--color-text-accent)"
+          "backgroundColor": "#3A211B"
+        }
+      }
+    },
+    "progress-bar-track": {
+      "base": {
+        "@dark": {
+          "backgroundColor": "#cbced1"
+        }
       }
     }
   },

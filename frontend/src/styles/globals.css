@@ -3,10 +3,11 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 :root {
-  --up: #0f7a4a;
+  --up: #15803d;
   --warn: #b45309;
-  --down: #b42318;
-  --accent-soft: #e3f1f2;
+  --down: #dc2626;
+  --accent-soft: #fff3f0;
+  --logo-slate: #2b343b;
   --avatar-fg: var(--color-on-dark, #ffffff);
   --font: var(--font-family-body, "Inter"), system-ui, sans-serif;
   --mono: var(--font-mono-face), ui-monospace, monospace;
@@ -16,19 +17,41 @@
   --up: #4ade80;
   --warn: #fbbf24;
   --down: #f87171;
-  --accent-soft: #16383d;
-  --avatar-fg: var(--color-on-light, #0d1214);
+  --accent-soft: #3a211b;
+  --logo-slate: #e2e6e9;
+  --avatar-fg: var(--color-on-light, #14191e);
 }
 
 @theme inline {
-  --color-bg: var(--color-background-body, #eff1f2);
-  --color-surface: var(--color-background-muted, #eff1f2);
+  /* Brand Primary — Warm Coral */
+  --color-brand-50: #fff3f0;
+  --color-brand-100: #ffe2db;
+  --color-brand-400: #f2795e;
+  --color-brand-500: #e85d3f;
+  --color-brand-600: #d1492c;
+  --color-brand-700: #ae3920;
+
+  /* Brand Neutral — Slate Charcoal */
+  --color-slate-950: #14191e;
+  --color-slate-900: #1e252b;
+  --color-slate-800: #2b343b;
+  --color-slate-700: #3e4a54;
+  --color-slate-200: #e2e6e9;
+  --color-slate-50: #faf8f5;
+
+  /* Semantic Accents */
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+
+  --color-bg: var(--color-background-body, #faf8f5);
+  --color-surface: var(--color-background-muted, #f3efea);
   --color-card: var(--color-background-card, #ffffff);
-  --color-ink: var(--color-text-primary, #000000);
-  --color-muted: var(--color-text-secondary, #3c494f);
-  --color-line: var(--color-border, #00000014);
-  --color-accent: var(--color-accent, #0d7480);
-  --color-accent-2: var(--color-text-accent, #0a6772);
+  --color-ink: var(--color-text-primary, #1e252b);
+  --color-muted: var(--color-text-secondary, #3e4a54);
+  --color-line: var(--color-border, #e2e6e9);
+  --color-accent: var(--color-accent, #e85d3f);
+  --color-accent-2: var(--color-text-accent, #d1492c);
   --color-accent-soft: var(--accent-soft);
   --color-up: var(--up);
   --color-warn: var(--warn);
@@ -82,8 +105,8 @@
   body {
     margin: 0;
     font-family: var(--font-family-body, "Inter"), system-ui, sans-serif;
-    background: var(--color-background-body, #eff1f2);
-    color: var(--color-text-primary, #000000);
+    background: var(--color-background-body, #faf8f5);
+    color: var(--color-text-primary, #1e252b);
     -webkit-font-smoothing: antialiased;
   }
 }
