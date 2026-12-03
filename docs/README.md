@@ -25,6 +25,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [06 — Multi-Format Paycheque Ingestion (v2)](./specs/06-multi-format-paycheque-ingestion-v2.md) | `shipped` | 2026-11-20 |
 | [07 — Multi-User Authentication & Tenant Isolation](./specs/07-multi-user-authentication-and-tenancy.md) | `shipped` | 2026-11-30 |
 | [08 — Vision Benchmark Runs](./specs/08-vision-benchmark-runs.md) | `shipped` | 2026-12-01 |
+| [09 — Sign in with Google](./specs/09-google-oauth-signin.md) | `shipped` | 2026-12-03 |
 
 ## Active Plans (`plans/`)
 
@@ -49,3 +50,4 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [PostgreSQL + asyncpg + Alembic migration](./decisions/2026-12-01-postgresql-and-alembic-migration.md) (`2026-12-01`)
 - [Local vision model 4b, made accurate with prompt fixes and reconciliation guards](./decisions/2026-12-01-local-vision-model-4b.md) (`2026-12-01`)
 - [Per-year income goals (`goal_cents:<YYYY>`)](./decisions/2026-12-03-per-year-income-goals.md) (`2026-12-03`)
+- [Sign in with Google (backend OIDC, zero new dependencies)](./decisions/2026-12-03-google-oauth-signin.md) (`2026-12-03`)
