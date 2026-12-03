@@ -86,7 +86,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
         title="Overview"
         subtitle={`Net earnings across ${plural(activeSourcesCount, 'income source')} · ${dateLabel(
           today,
-          { weekday: 'long', day: 'numeric', month: 'long' }
+          { month: 'long', day: 'numeric', year: 'numeric' }
         )}`}
         actions={
           <>
@@ -96,7 +96,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               variant="primary"
               size="md"
               icon={<PlusIcon className="size-4" aria-hidden="true" />}
-              label="Log paycheque"
+              label="Add paycheque"
               onClick={() => openPaychequeDialog()}
             />
           </>
@@ -133,9 +133,19 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     variant={prevPct >= 0 ? 'success' : 'error'}
                     label={`${prevPct >= 0 ? '▲' : '▼'} ${Math.abs(prevPct).toFixed(0)}%`}
                   />
-                  <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    against {fmt(prevTotal)} {isCur ? 'by this date in' : 'in'}{' '}
-                    {(activeYear as number) - 1}
+                  <Text
+                    key={`${activeYear}-${prevTotal}`}
+                    as="span"
+                    type="supporting"
+                    color="secondary"
+                    hasTabularNumbers
+                  >
+                    against{' '}
+                    <span className="payday-compare-highlight num">{fmt(prevTotal)}</span>{' '}
+                    {isCur ? 'by this date in' : 'in'}{' '}
+                    <span className="payday-compare-highlight payday-compare-highlight-delay num">
+                      {(activeYear as number) - 1}
+                    </span>
                   </Text>
                 </>
               ) : (
@@ -146,15 +156,26 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
             </HStack>
           </div>
           <div className="md:text-right shrink-0">
-            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              {isAll
-                ? paidYearCount
+            {isAll ? (
+              <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                {paidYearCount
                   ? `${plural(paidYearCount, 'year')} · ${fmt(sumY / paidYearCount)} / yr avg`
-                  : '0 paycheques'
-                : isCur
-                  ? `${fmt(thisMonthTotal)} so far this month`
-                  : plural(inY.length, 'paycheque')}
-            </Text>
+                  : '0 paycheques'}
+              </Text>
+            ) : isCur ? (
+              <div className="flex flex-col md:items-end">
+                <span className="num text-[22px] sm:text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)]">
+                  {fmt(thisMonthTotal)}
+                </span>
+                <Text as="span" type="supporting" color="secondary">
+                  so far this month
+                </Text>
+              </div>
+            ) : (
+              <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                {plural(inY.length, 'paycheque')}
+              </Text>
+            )}
           </div>
         </div>
       </Card>
@@ -166,7 +187,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               <div>
                 <Heading level={2}>Get started in 3 steps</Heading>
                 <Text as="p" type="supporting" color="secondary">
-                  Set up your first employer or payer, log or import your paycheques, and track your
+                  Set up your first employer or payer, add or import your paycheques, and track your
                   yearly goal.
                 </Text>
               </div>
@@ -197,7 +218,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                 <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
                   <div>
                     <Text as="p" type="label" weight="semibold">
-                      2. Log your first paycheque
+                      2. Add your first paycheque
                     </Text>
                     <Text as="p" type="supporting" color="secondary">
                       Enter a single deposit, or import a spreadsheet, paystub PDF, or photo.
@@ -206,7 +227,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   <HStack gap={2} wrap="wrap">
                     <Button
                       variant={sources.length > 0 ? 'primary' : 'secondary'}
-                      label="Log paycheque"
+                      label="Add paycheque"
                       onClick={() => openPaychequeDialog()}
                     />
                     <Button variant="secondary" label="Import paycheques" href="/paycheques" />
@@ -331,12 +352,19 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     </Text>
                   ) : (
                     <>
-                      <p className="text-[14px]">
-                        <span className="num text-[22px] font-semibold">{fmt(goalSum)}</span>{' '}
-                        <span className="text-[var(--color-text-secondary)]">
-                          of <span className="num">{fmt(goal)}</span>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-[14px]">
+                          <span className="num text-[22px] font-semibold text-[var(--color-text-primary)]">
+                            {fmt(goalSum)}
+                          </span>{' '}
+                          <span className="text-[var(--color-text-secondary)]">
+                            of <span className="num">{fmt(goal)}</span>
+                          </span>
+                        </p>
+                        <span className="num text-[14px] font-semibold text-[var(--color-text-primary)]">
+                          {goalPct.toFixed(0)}%
                         </span>
-                      </p>
+                      </div>
                       <ProgressBar
                         label={`Progress toward the ${goalYear} goal`}
                         isLabelHidden
@@ -344,37 +372,63 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                         max={100}
                         variant={goalPct >= 100 ? 'success' : 'accent'}
                       />
-                      <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                        {goalPct.toFixed(0)}% of the {goalYear} goal
-                      </Text>
                       {goalIsCur ? (
-                        <VStack gap={1.5}>
+                        <>
                           <div>
                             <Badge
                               variant={paceDeltaCents >= 0 ? 'success' : 'warning'}
                               label={`${paceDeltaCents >= 0 ? '▲' : '▼'} ${fmt(
                                 Math.abs(paceDeltaCents)
-                              )} ${paceDeltaCents >= 0 ? 'ahead of pace' : 'behind pace'}`}
+                              )} ${paceDeltaCents >= 0 ? 'ahead' : 'behind'}`}
                             />
                           </div>
-                          <Text as="p" type="supporting" hasTabularNumbers>
-                            On pace for{' '}
-                            <strong className="font-semibold">
-                              {fmt((goalSum / Math.max(daysDone, 1)) * daysInYr)}
-                            </strong>{' '}
-                            by Dec 31.
-                          </Text>
-                          {goalLeft <= 0 ? (
-                            <Text as="p" type="supporting" color="secondary">
-                              Goal reached with {plural(daysInYr - daysDone, 'day')} to spare.
-                            </Text>
-                          ) : monthsLeft > 0 ? (
-                            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                              {fmt(goalLeft / monthsLeft)} a month from here hits it.
-                            </Text>
-                          ) : null}
-                        </VStack>
-                      ) : null}
+                          <dl className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--color-border)]">
+                            <div>
+                              <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                                Projected
+                              </dt>
+                              <dd className="num text-[15px] font-semibold mt-0.5">
+                                {fmt((goalSum / Math.max(daysDone, 1)) * daysInYr)}
+                              </dd>
+                            </div>
+                            <div>
+                              {goalLeft <= 0 ? (
+                                <>
+                                  <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                                    Status
+                                  </dt>
+                                  <dd className="text-[15px] font-semibold text-[var(--up)] mt-0.5">
+                                    Reached
+                                  </dd>
+                                </>
+                              ) : monthsLeft > 0 ? (
+                                <>
+                                  <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                                    Needed / mo
+                                  </dt>
+                                  <dd className="num text-[15px] font-semibold mt-0.5">
+                                    {fmt(goalLeft / monthsLeft)}
+                                  </dd>
+                                </>
+                              ) : (
+                                <>
+                                  <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                                    Remaining
+                                  </dt>
+                                  <dd className="num text-[15px] font-semibold mt-0.5">
+                                    {fmt(goalLeft)}
+                                  </dd>
+                                </>
+                              )}
+                            </div>
+                          </dl>
+                        </>
+                      ) : (
+                        <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                          {goalYear} goal{' '}
+                          {goalLeft <= 0 ? 'reached' : `· ${fmt(goalLeft)} short`}
+                        </Text>
+                      )}
                     </>
                   )}
                 </VStack>

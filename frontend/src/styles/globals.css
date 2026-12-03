@@ -39,11 +39,23 @@
 
   --animate-pop: pop .18s cubic-bezier(.2, .7, .2, 1);
   --animate-indeterminate: indeterminate 1.4s cubic-bezier(.4, 0, .2, 1) infinite;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   @keyframes pop {
     from {
       opacity: 0;
       transform: translateY(8px) scale(.98);
+    }
+  }
+
+  @keyframes compare-highlight-in {
+    from {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+    to {
+      opacity: 1;
+      transform: scaleX(1);
     }
   }
 
@@ -166,6 +178,48 @@
   .payday-link:hover,
   .payday-link:focus-visible {
     background-size: 100% 1px;
+  }
+
+  .payday-compare-highlight {
+    position: relative;
+    display: inline-block;
+    padding: 1px 5px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    border-radius: 5px;
+    isolation: isolate;
+  }
+
+  .payday-compare-highlight::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-accent-soft);
+    z-index: -1;
+    transform-origin: left center;
+    animation: compare-highlight-in 420ms var(--ease-out) 160ms both;
+  }
+
+  .payday-compare-highlight::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 99px;
+    background: var(--color-accent);
+    transform-origin: left center;
+    animation: compare-highlight-in 420ms var(--ease-out) 220ms both;
+  }
+
+  .payday-compare-highlight-delay::before {
+    animation-delay: 280ms;
+  }
+
+  .payday-compare-highlight-delay::after {
+    animation-delay: 340ms;
   }
 
   /* Quick-select radio chips with dynamic user source color */

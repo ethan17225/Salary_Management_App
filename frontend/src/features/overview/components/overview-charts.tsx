@@ -15,6 +15,7 @@ import {
   PointElement,
   Tooltip,
   type ChartDataset,
+  type Plugin,
 } from 'chart.js';
 import { useEffect, useMemo, useRef } from 'react';
 import { useThemeMode } from '@/app/providers';
@@ -36,16 +37,30 @@ Chart.register(
   Tooltip
 );
 
+function resolveCanvasColor(el: Element, cssVar: string, fallback: string): string {
+  const probe = document.createElement('span');
+  probe.style.position = 'absolute';
+  probe.style.visibility = 'hidden';
+  probe.style.pointerEvents = 'none';
+  probe.style.color = fallback;
+  probe.style.color = `var(${cssVar}, ${fallback})`;
+  el.appendChild(probe);
+  const resolved = getComputedStyle(probe).color.trim();
+  probe.remove();
+  return resolved || fallback;
+}
+
 export function getChartThemeTokens() {
-  const el = document.querySelector('[data-astryx-theme]') ?? document.documentElement;
+  const el = document.querySelector('[data-astryx-theme]') ?? document.body ?? document.documentElement;
   const cs = getComputedStyle(el);
-  const textSecondary = cs.getPropertyValue('--color-text-secondary').trim() || '#3c494f';
-  const border = cs.getPropertyValue('--color-border').trim() || 'rgba(0, 0, 0, 0.08)';
-  const accent = cs.getPropertyValue('--color-accent').trim() || '#0d7480';
-  const surface = cs.getPropertyValue('--color-background-card').trim() || '#ffffff';
+  const textPrimary = resolveCanvasColor(el, '--color-text-primary', '#1f3038');
+  const textSecondary = resolveCanvasColor(el, '--color-text-secondary', '#3c494f');
+  const border = resolveCanvasColor(el, '--color-border', 'rgba(0, 0, 0, 0.08)');
+  const accent = resolveCanvasColor(el, '--color-accent', '#0d7480');
+  const surface = resolveCanvasColor(el, '--color-background-card', '#ffffff');
   const bodyFont =
     cs.getPropertyValue('--font-family-body').trim() || 'Inter, system-ui, sans-serif';
-  return { textSecondary, border, accent, surface, bodyFont };
+  return { textPrimary, textSecondary, border, accent, surface, bodyFont };
 }
 
 export function configureChartDefaults() {
@@ -115,24 +130,86 @@ export function MonthlyIncomeChart({
       borderRadius: 4,
       maxBarThickness: 46,
       stack: 'income',
+      order: 2,
       data: monthKeys.map((ym) => (bySourceMonth.get(`${s.id}:${ym}`) || 0) / 100),
     }));
 
-    if (!isAll && goal > 0) {
-      const monthlyTarget = goal / 1200;
+    const hasGoalLine = !isAll && goal > 0;
+    const monthlyTarget = goal / 1200;
+    const goalColor = mode === 'dark' ? '#2dd4bf' : tokens.accent;
+
+    if (hasGoalLine) {
       datasets.push({
         type: 'line' as const,
         label: `Monthly goal (${formatDollars(monthlyTarget)})`,
         data: monthLabels.map(() => monthlyTarget),
-        borderColor: tokens.accent,
+        borderColor: goalColor,
+        backgroundColor: tokens.surface,
         borderDash: [6, 4],
-        borderWidth: 1.5,
+        borderWidth: 2,
+        pointStyle: 'line',
         pointRadius: 0,
         pointHoverRadius: 0,
+        showLine: false,
         fill: false,
         order: 0,
       });
     }
+
+    const monthlyGoalLinePlugin: Plugin<'bar' | 'line'> = {
+      id: 'monthlyGoalLine',
+      afterDatasetsDraw(chart) {
+        if (!hasGoalLine) return;
+        const goalIdx = chart.data.datasets.findIndex((d) => d.type === 'line');
+        if (goalIdx < 0 || !chart.isDatasetVisible(goalIdx)) return;
+
+        const { ctx, chartArea, scales } = chart;
+        const y = scales.y?.getPixelForValue(monthlyTarget);
+        if (y === undefined || y < chartArea.top || y > chartArea.bottom) return;
+
+        ctx.save();
+        // Card-surface halo separates the dashed goal line from underlying bars and gridlines.
+        ctx.beginPath();
+        ctx.strokeStyle = tokens.surface;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([]);
+        ctx.moveTo(chartArea.left, y);
+        ctx.lineTo(chartArea.right, y);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.strokeStyle = goalColor;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.moveTo(chartArea.left, y);
+        ctx.lineTo(chartArea.right, y);
+        ctx.stroke();
+
+        const pillText = `Goal ${formatDollars(monthlyTarget)}`;
+        ctx.font = `600 11px ${tokens.bodyFont}`;
+        const padX = 7;
+        const pillH = 20;
+        const pillW = ctx.measureText(pillText).width + padX * 2;
+        const pillX = chartArea.right - pillW - 6;
+        const fitsAbove = y - pillH - 6 >= chartArea.top;
+        const pillY = fitsAbove ? y - pillH - 5 : Math.min(y + 5, chartArea.bottom - pillH - 2);
+
+        ctx.setLineDash([]);
+        ctx.fillStyle = tokens.surface;
+        ctx.strokeStyle = goalColor;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = goalColor;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillText, pillX + padX, pillY + pillH / 2 + 0.5);
+        ctx.restore();
+      },
+    };
 
     const chart = new Chart<'bar' | 'line', number[], string>(canvasRef.current, {
       type: 'bar',
@@ -140,11 +217,19 @@ export function MonthlyIncomeChart({
         labels: monthLabels,
         datasets,
       },
+      plugins: [monthlyGoalLinePlugin],
       options: {
         interaction: { mode: 'index', intersect: false },
         scales: {
           x: { stacked: true, grid: { display: false } },
-          y: { stacked: true, border: { display: false }, ticks: { callback: shortCurrency } },
+          y: {
+            stacked: true,
+            border: { display: false },
+            grid: {
+              color: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
+            },
+            ticks: { callback: shortCurrency },
+          },
         },
         plugins: {
           legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 16 } },
@@ -227,43 +312,43 @@ export function CumulativeIncomeChart({
     let allRun = 0;
     const datasets: ChartDataset<'line', (number | null)[]>[] = isAll
       ? [
-          {
-            label: 'All-time cumulative',
-            data: timelineMonths.map(
-              (ym) => ((allRun += byMonthAll.get(ym) || 0), allRun / 100)
-            ),
-            borderColor: tokens.accent,
-            backgroundColor: 'rgba(13, 116, 128, 0.10)',
-            fill: true,
-            tension: 0.3,
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            borderWidth: 2.5,
-          },
-        ]
+        {
+          label: 'All-time cumulative',
+          data: timelineMonths.map(
+            (ym) => ((allRun += byMonthAll.get(ym) || 0), allRun / 100)
+          ),
+          borderColor: tokens.accent,
+          backgroundColor: 'rgba(13, 116, 128, 0.10)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          borderWidth: 2.5,
+        },
+      ]
       : [
-          {
-            label: String(activeYear),
-            data: run(activeYear as number, isCur ? curMonth : 11),
-            borderColor: tokens.accent,
-            backgroundColor: 'rgba(13, 116, 128, 0.10)',
-            fill: true,
-            tension: 0.3,
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            borderWidth: 2.5,
-          },
-          {
-            label: String((activeYear as number) - 1),
-            data: run((activeYear as number) - 1, 11),
-            borderColor: tokens.textSecondary,
-            borderDash: [5, 4],
-            tension: 0.3,
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            borderWidth: 1.75,
-          },
-        ];
+        {
+          label: String(activeYear),
+          data: run(activeYear as number, isCur ? curMonth : 11),
+          borderColor: tokens.accent,
+          backgroundColor: 'rgba(13, 116, 128, 0.10)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          borderWidth: 2.5,
+        },
+        {
+          label: String((activeYear as number) - 1),
+          data: run((activeYear as number) - 1, 11),
+          borderColor: tokens.textSecondary,
+          borderDash: [5, 4],
+          tension: 0.3,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          borderWidth: 1.75,
+        },
+      ];
 
     if (!isAll && goal > 0) {
       datasets.push({
@@ -354,8 +439,7 @@ export function SourceSplitChart({ sources, bySrcEntries, sumY }: SplitChartProp
           tooltip: {
             callbacks: {
               label: (c) =>
-                ` ${formatDollars(Number(c.raw))} · ${
-                  sumY ? Math.round((Number(c.raw) * 10000) / sumY) : 0
+                ` ${formatDollars(Number(c.raw))} · ${sumY ? Math.round((Number(c.raw) * 10000) / sumY) : 0
                 }%`,
             },
           },
