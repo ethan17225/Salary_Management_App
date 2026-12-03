@@ -151,12 +151,12 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                 <Text as="p" type="supporting" color="secondary">
                   {inY.length
                     ? `${plural(inY.length, 'paycheque')} across ${plural(
-                        bySrcEntries.length,
-                        'source'
-                      )} since ${dateLabel(inY.at(-1)!.paid_on, {
-                        month: 'short',
-                        year: 'numeric',
-                      })}`
+                      bySrcEntries.length,
+                      'source'
+                    )} since ${dateLabel(inY.at(-1)!.paid_on, {
+                      month: 'short',
+                      year: 'numeric',
+                    })}`
                     : 'No paycheques recorded yet.'}
                 </Text>
               ) : prevPct !== null ? (
@@ -195,8 +195,11 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   : '0 paycheques'}
               </Text>
             ) : isCur ? (
-              <div className="flex flex-col md:items-end">
-                <span className="num text-[22px] sm:text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)]">
+              <div className="flex flex-col md:items-end gap-1">
+                <span
+                  key={`${activeYear}-${thisMonthTotal}`}
+                  className="payday-compare-highlight num text-[22px] sm:text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)]"
+                >
                   {fmt(thisMonthTotal)}
                 </span>
                 <Text as="span" type="supporting" color="secondary">
@@ -314,9 +317,9 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                 <p className="font-semibold text-[24px] leading-[1.25] tracking-[-0.02em] mt-1.5 mb-0.5 truncate">
                   {bestPeriodMonth
                     ? dateLabel(
-                        `${bestPeriodMonth[0]}-01`,
-                        isAll ? { month: 'short', year: 'numeric' } : { month: 'long' }
-                      )
+                      `${bestPeriodMonth[0]}-01`,
+                      isAll ? { month: 'short', year: 'numeric' } : { month: 'long' }
+                    )
                     : '—'}
                 </p>
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
@@ -347,9 +350,8 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                 </p>
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
                   {topSrc
-                    ? `${Math.round((topSrc[1] / sumY) * 100)}% of ${
-                        isAll ? 'total' : activeYear
-                      } income`
+                    ? `${Math.round((topSrc[1] / sumY) * 100)}% of ${isAll ? 'total' : activeYear
+                    } income`
                     : 'None yet'}
                 </Text>
               </Card>
@@ -359,18 +361,20 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
             <div className="md:col-span-12 lg:col-span-8">
               <Card padding={5} height="100%">
-                <Heading level={3} weight="semibold" className="mb-3.5">
-                  Monthly income by source
-                </Heading>
-                <MonthlyIncomeChart
-                  sources={sources}
-                  inY={inY}
-                  bySrcEntries={bySrcEntries}
-                  isAll={isAll}
-                  activeYear={activeYear}
-                  timelineMonths={timelineMonths}
-                  goalsByYear={goalsByYear}
-                />
+                <div className="flex flex-col h-full">
+                  <Heading level={3} weight="semibold" className="mb-3.5 shrink-0">
+                    Monthly income by source
+                  </Heading>
+                  <MonthlyIncomeChart
+                    sources={sources}
+                    inY={inY}
+                    bySrcEntries={bySrcEntries}
+                    isAll={isAll}
+                    activeYear={activeYear}
+                    timelineMonths={timelineMonths}
+                    goalsByYear={goalsByYear}
+                  />
+                </div>
               </Card>
             </div>
             <div className="md:col-span-12 lg:col-span-4 flex flex-col gap-4">
@@ -650,22 +654,20 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                                       ) : null}
                                     </span>
                                     <span
-                                      className={`num font-semibold ${
-                                        isBestYear
+                                      className={`num font-semibold ${isBestYear
                                           ? 'text-[var(--color-text-accent)]'
                                           : 'text-[var(--color-text-primary)]'
-                                      }`}
+                                        }`}
                                     >
                                       {fmt(cents)}
                                     </span>
                                   </div>
                                   <div className="h-1.5 w-full rounded-full bg-[var(--color-background-muted)] overflow-hidden mt-1">
                                     <div
-                                      className={`h-full rounded-full ${
-                                        isBestYear
+                                      className={`h-full rounded-full ${isBestYear
                                           ? 'bg-[var(--color-accent)]'
                                           : 'bg-[var(--color-accent)]/40'
-                                      }`}
+                                        }`}
                                       style={{ width: `${pct}%` }}
                                     />
                                   </div>

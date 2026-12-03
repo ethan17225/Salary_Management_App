@@ -1,12 +1,14 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Text } from '@astryxdesign/core/Text';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { dateLabel, diffDays, fmt, plural } from '@/lib/utils';
 import type { UpcomingPayday } from '@/types/payday';
+
+const INITIAL_VISIBLE = 3;
 
 export function UpcomingPaydaysList({
   upcoming,
@@ -16,6 +18,7 @@ export function UpcomingPaydaysList({
   today: string;
 }) {
   const { openPaychequeDialog } = useDialogs();
+  const [expanded, setExpanded] = useState(false);
 
   if (!upcoming.length) {
     return (
@@ -25,9 +28,13 @@ export function UpcomingPaydaysList({
     );
   }
 
+  const hiddenCount = Math.max(0, upcoming.length - INITIAL_VISIBLE);
+  const visible = expanded ? upcoming : upcoming.slice(0, INITIAL_VISIBLE);
+
   return (
-    <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
-      {upcoming.map((u) => {
+    <div>
+      <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+        {visible.map((u) => {
         const d = diffDays(today, u.next);
         const when =
           d > 1
@@ -87,6 +94,18 @@ export function UpcomingPaydaysList({
           </li>
         );
       })}
-    </ul>
+      </ul>
+      {hiddenCount > 0 ? (
+        <div className="mt-3 pt-3 border-t border-[var(--color-border)] flex justify-center">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            label={expanded ? 'Show fewer' : `Show ${hiddenCount} more`}
+            onClick={() => setExpanded((v) => !v)}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }

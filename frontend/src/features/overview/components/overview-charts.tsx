@@ -333,12 +333,14 @@ export function MonthlyIncomeChart({
   }, [sources, inY, bySrc, isAll, activeYear, timelineMonths, goalsByYear, mode]);
 
   return (
-    <div className="relative h-[320px]">
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label="Stacked bar chart of income per month by source"
-      />
+    <div className="relative flex-1 min-h-[320px] w-full">
+      <div className="absolute inset-0">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="Stacked bar chart of income per month by source"
+        />
+      </div>
     </div>
   );
 }
