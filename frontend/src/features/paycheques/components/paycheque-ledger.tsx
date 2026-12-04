@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { DocumentTextIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -175,12 +175,6 @@ export function PaychequeLedger({
         actions={
           <>
             <ImportDialog sources={sources} />
-            <Button
-              variant="secondary"
-              icon={<DocumentTextIcon className="size-4" aria-hidden="true" />}
-              label="Import logs"
-              href={fYear ? `/paycheques/logs?year=${encodeURIComponent(fYear)}` : '/paycheques/logs'}
-            />
             <ExportButton
               href={exportHref}
               label={isFiltered ? `Export (${filteredRows.length})` : 'Export'}

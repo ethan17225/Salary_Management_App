@@ -4,6 +4,9 @@ export type BenchmarkRunStatus = 'running' | 'ok' | 'error';
 
 export interface BenchmarkRunSummary {
   id: number;
+  user_id: number;
+  user_email: string | null;
+  user_name: string | null;
   created_at: string;
   finished_at: string | null;
   status: BenchmarkRunStatus;

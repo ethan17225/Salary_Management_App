@@ -1,23 +1,34 @@
 'use client';
 
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
+  AdjustmentsHorizontalIcon,
   BanknotesIcon,
   BuildingOffice2Icon,
   ChartPieIcon,
+  ClipboardDocumentListIcon,
   Cog6ToothIcon,
+  CpuChipIcon,
+  DocumentMagnifyingGlassIcon,
+  DocumentTextIcon,
   ReceiptPercentIcon,
+  ServerStackIcon,
+  ShieldCheckIcon,
   Squares2X2Icon,
+  UsersIcon,
 } from '@heroicons/react/24/outline';
 import { AppShell } from '@astryxdesign/core/AppShell';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { Text } from '@astryxdesign/core/Text';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import type { UserProfile } from '@/types/payday';
+import type { ActionState, PublicAppStatus, UserProfile, UserRole } from '@/types/payday';
 
-const NAV_ITEMS = [
+const USER_NAV_ITEMS = [
   {
     href: '/',
     label: 'Overview',
@@ -30,7 +41,7 @@ const NAV_ITEMS = [
     label: 'Paycheques',
     keepYear: true,
     icon: BanknotesIcon,
-    match: (p: string) => p.startsWith('/paycheques') || p.startsWith('/benchmark'),
+    match: (p: string) => p.startsWith('/paycheques'),
   },
   {
     href: '/sources',
@@ -55,6 +66,54 @@ const NAV_ITEMS = [
   },
 ] as const;
 
+const ADMIN_NAV_ITEMS = [
+  {
+    href: '/admin',
+    label: 'Control center',
+    icon: ShieldCheckIcon,
+    match: (p: string) => p === '/admin',
+  },
+  {
+    href: '/admin/controls',
+    label: 'App controls',
+    icon: AdjustmentsHorizontalIcon,
+    match: (p: string) => p.startsWith('/admin/controls'),
+  },
+  {
+    href: '/admin/inspector',
+    label: 'Data inspector',
+    icon: DocumentMagnifyingGlassIcon,
+    match: (p: string) => p.startsWith('/admin/inspector'),
+  },
+  {
+    href: '/admin/audit',
+    label: 'Audit log',
+    icon: ClipboardDocumentListIcon,
+    match: (p: string) => p.startsWith('/admin/audit'),
+  },
+] as const;
+
+const SYSTEM_SUB_ITEMS = [
+  {
+    href: '/system/import-logs',
+    label: 'Import Logs',
+    icon: DocumentTextIcon,
+    match: (p: string) => p.startsWith('/system/import-logs'),
+  },
+  {
+    href: '/system/batch-logs',
+    label: 'Batch Logs',
+    icon: CpuChipIcon,
+    match: (p: string) => p.startsWith('/system/batch-logs'),
+  },
+  {
+    href: '/system/users',
+    label: 'Users',
+    icon: UsersIcon,
+    match: (p: string) => p.startsWith('/system/users'),
+  },
+] as const;
+
 const HASH_ROUTES: Record<string, string> = {
   overview: '/',
   paycheques: '/paycheques',
@@ -75,16 +134,93 @@ function userInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function SidebarNavContent({
+function roleBadge(role: UserRole) {
+  if (role === 'ADMIN') return { variant: 'orange' as const, label: 'Admin' };
+  if (role === 'DEVELOPER') return { variant: 'teal' as const, label: 'Developer' };
+  return { variant: 'neutral' as const, label: 'User' };
+}
+
+function SystemDropdownNav({
   pathname,
   yearParam,
 }: {
   pathname: string;
   yearParam: string | null;
 }) {
+  const inSystem = pathname.startsWith('/system');
+  const [systemCollapsed, setSystemCollapsed] = useState(!inSystem);
+
+  useEffect(() => {
+    if (inSystem) setSystemCollapsed(false);
+  }, [inSystem]);
+
+  return (
+    <SideNavItem
+      label="System"
+      icon={<ServerStackIcon className="size-[18px]" aria-hidden="true" />}
+      isSelected={inSystem && systemCollapsed}
+      onClick={() => setSystemCollapsed((prev) => !prev)}
+      collapsible={{
+        isCollapsed: systemCollapsed,
+        onCollapsedChange: setSystemCollapsed,
+      }}
+    >
+      {SYSTEM_SUB_ITEMS.map((sub) => {
+        const IconComponent = sub.icon;
+        return (
+          <SideNavItem
+            key={sub.href}
+            label={sub.label}
+            href={withYearParam(sub.href, yearParam)}
+            isSelected={sub.match(pathname)}
+            icon={<IconComponent className="size-[17px]" aria-hidden="true" />}
+          />
+        );
+      })}
+    </SideNavItem>
+  );
+}
+
+function SidebarNavContent({
+  pathname,
+  yearParam,
+  user,
+}: {
+  pathname: string;
+  yearParam: string | null;
+  user: UserProfile | null;
+}) {
+  const isPureAdmin = Boolean(user && user.role === 'ADMIN' && !user.impersonated_by);
+  const canSeeSystem = user?.role === 'DEVELOPER' || user?.role === 'ADMIN';
+
+  if (isPureAdmin) {
+    return (
+      <>
+        <SideNavSection title="ADMIN">
+          {ADMIN_NAV_ITEMS.map((item) => {
+            const IconComponent = item.icon;
+            return (
+              <SideNavItem
+                key={item.href}
+                label={item.label}
+                href={item.href}
+                isSelected={item.match(pathname)}
+                icon={<IconComponent className="size-[18px]" aria-hidden="true" />}
+              />
+            );
+          })}
+        </SideNavSection>
+
+        <SideNavSection title="SYSTEM">
+          <SystemDropdownNav pathname={pathname} yearParam={yearParam} />
+        </SideNavSection>
+      </>
+    );
+  }
+
   return (
     <SideNavSection title="WORKSPACE">
-      {NAV_ITEMS.map((item) => {
+      {USER_NAV_ITEMS.map((item) => {
         const active = item.match(pathname);
         const targetHref = item.keepYear ? withYearParam(item.href, yearParam) : item.href;
         const IconComponent = item.icon;
@@ -98,6 +234,7 @@ function SidebarNavContent({
           />
         );
       })}
+      {canSeeSystem ? <SystemDropdownNav pathname={pathname} yearParam={yearParam} /> : null}
     </SideNavSection>
   );
 }
@@ -105,16 +242,20 @@ function SidebarNavContent({
 function HashAndYearSync({
   pathname,
   activeSourceId,
+  user,
 }: {
   pathname: string;
   activeSourceId: number | null;
+  user: UserProfile | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { openPaychequeDialog } = useDialogs();
   const yearParam = searchParams.get('year');
+  const isPureAdmin = Boolean(user && user.role === 'ADMIN' && !user.impersonated_by);
 
   useEffect(() => {
+    if (isPureAdmin) return;
     const handleHash = () => {
       const h = window.location.hash.slice(1);
       if (!h) return;
@@ -137,23 +278,112 @@ function HashAndYearSync({
     handleHash();
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
-  }, [router, openPaychequeDialog, activeSourceId, yearParam]);
+  }, [router, openPaychequeDialog, activeSourceId, yearParam, isPureAdmin]);
 
-  return <SidebarNavContent pathname={pathname} yearParam={yearParam} />;
+  return <SidebarNavContent pathname={pathname} yearParam={yearParam} user={user} />;
 }
 
 export function DashboardShell({
   user,
+  appStatus,
+  onStopImpersonation,
   children,
 }: {
   user: UserProfile | null;
+  appStatus?: PublicAppStatus | null;
+  onStopImpersonation?: () => Promise<ActionState<UserProfile>>;
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const { openAccountDialog } = useDialogs();
+  const router = useRouter();
+  const { openAccountDialog, toast } = useDialogs();
+  const [stoppingImp, setStoppingImp] = useState(false);
 
   const sourceMatch = pathname.match(/^\/sources\/(\d+)/);
   const activeSourceId = sourceMatch ? Number(sourceMatch[1]) : null;
+  const isPureAdmin = Boolean(user && user.role === 'ADMIN' && !user.impersonated_by);
+  const badge = user ? roleBadge(user.role) : null;
+
+  async function handleStopImpersonation() {
+    if (stoppingImp || !onStopImpersonation) return;
+    setStoppingImp(true);
+    const result = await onStopImpersonation();
+    setStoppingImp(false);
+    if (!result.success) {
+      toast(result.error);
+      return;
+    }
+    toast('Returned to your account');
+    router.push(result.data?.role === 'ADMIN' ? '/admin' : '/system/users');
+    router.refresh();
+  }
+
+  const showImpersonationBanner = Boolean(user?.impersonated_by);
+  const showMaintenanceBanner = Boolean(
+    appStatus?.maintenance_mode &&
+      (user?.role === 'ADMIN' || user?.impersonated_by?.role === 'ADMIN')
+  );
+  const showAnnouncement = Boolean(
+    appStatus?.announcement_enabled && appStatus.announcement_text.trim()
+  );
+
+  const topBanner =
+    showImpersonationBanner || showMaintenanceBanner || showAnnouncement ? (
+      <div className="grid">
+        {user?.impersonated_by ? (
+          <Banner
+            status="warning"
+            container="section"
+            collapsible={false}
+            title={`Viewing as ${user.name} (${user.email} · ${user.role})`}
+            description={`Impersonated by ${user.impersonated_by.email} (${user.impersonated_by.role}).`}
+            endContent={
+              onStopImpersonation ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  label={stoppingImp ? 'Returning…' : 'Return to my account'}
+                  isLoading={stoppingImp}
+                  onClick={() => void handleStopImpersonation()}
+                />
+              ) : null
+            }
+          />
+        ) : null}
+        {showMaintenanceBanner ? (
+          <Banner
+            status="error"
+            container="section"
+            collapsible={false}
+            title="Maintenance mode is active"
+            description={
+              appStatus?.maintenance_message ||
+              'Non-admin users are currently blocked from accessing the app.'
+            }
+            endContent={
+              isPureAdmin ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label="Manage controls"
+                  href="/admin/controls"
+                />
+              ) : null
+            }
+          />
+        ) : null}
+        {showAnnouncement && appStatus ? (
+          <Banner
+            status={appStatus.announcement_status}
+            container="section"
+            collapsible={false}
+            isDismissable
+            title={appStatus.announcement_text}
+          />
+        ) : null}
+      </div>
+    ) : undefined;
 
   const sideNav = (
     <SideNav
@@ -162,8 +392,8 @@ export function DashboardShell({
         <SideNavHeading
           icon={<BrandLogo size={36} />}
           heading="ChequeMate"
-          subheading="Salary, tax & income"
-          headingHref="/"
+          subheading={isPureAdmin ? 'Admin console' : 'Salary, tax & income'}
+          headingHref={isPureAdmin ? '/admin' : '/'}
         />
       }
       footer={
@@ -187,10 +417,13 @@ export function DashboardShell({
               >
                 {userInitials(user.name)}
               </span>
-              <span className="min-w-0 grid">
-                <Text as="span" type="label" weight="semibold" maxLines={1}>
-                  {user.name}
-                </Text>
+              <span className="min-w-0 flex-1 grid">
+                <span className="flex items-center justify-between gap-1.5 min-w-0">
+                  <Text as="span" type="label" weight="semibold" maxLines={1}>
+                    {user.name}
+                  </Text>
+                  {badge ? <Badge variant={badge.variant} label={badge.label} /> : null}
+                </span>
                 <Text as="span" type="supporting" color="secondary" size="sm" maxLines={1}>
                   {user.email}
                 </Text>
@@ -200,8 +433,8 @@ export function DashboardShell({
         </div>
       }
     >
-      <Suspense fallback={<SidebarNavContent pathname={pathname} yearParam={null} />}>
-        <HashAndYearSync pathname={pathname} activeSourceId={activeSourceId} />
+      <Suspense fallback={<SidebarNavContent pathname={pathname} yearParam={null} user={user} />}>
+        <HashAndYearSync pathname={pathname} activeSourceId={activeSourceId} user={user} />
       </Suspense>
     </SideNav>
   );
@@ -211,6 +444,7 @@ export function DashboardShell({
       height="auto"
       variant="surface"
       contentPadding={0}
+      banner={topBanner}
       sideNav={sideNav}
       mobileNav={{ breakpoint: 'lg' }}
     >

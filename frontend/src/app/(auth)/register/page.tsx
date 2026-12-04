@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export default async function RegisterPage() {
   const user = await getCurrentUser();
   if (user) {
-    redirect('/');
+    redirect(user.role === 'ADMIN' && !user.impersonated_by ? '/admin' : '/');
   }
   const providers = await getAuthProviders();
   return <AuthCard mode="register" providers={providers} />;

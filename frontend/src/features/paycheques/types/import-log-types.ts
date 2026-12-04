@@ -11,6 +11,9 @@ export interface ImportLogStep {
 
 export interface ImportPipelineLogSummary {
   id: number;
+  user_id: number;
+  user_email: string | null;
+  user_name: string | null;
   created_at: string;
   stage: ImportLogStage;
   status: ImportLogStatus;
@@ -42,6 +45,7 @@ export interface ImportLogFilterParams {
   status?: string;
   parser?: string;
   warnings?: string;
+  userId?: string;
   q?: string;
   year?: string;
 }

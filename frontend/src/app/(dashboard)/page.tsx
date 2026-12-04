@@ -1,3 +1,4 @@
+import { redirectIfPureAdmin } from '@/features/admin/services/guards';
 import { getOverviewData, OverviewDashboard } from '@/features/overview';
 
 type PageProps = {
@@ -5,6 +6,7 @@ type PageProps = {
 };
 
 export default async function OverviewPage({ searchParams }: PageProps) {
+  await redirectIfPureAdmin();
   const filters = await searchParams;
   const year = typeof filters.year === 'string' ? filters.year : undefined;
   const data = await getOverviewData(year);

@@ -5,6 +5,7 @@ export {
   registerAction,
   demoLoginAction,
   logoutAction,
+  stopImpersonationAction,
   updateProfileAction,
 } from './actions/auth-actions';
 export { loginSchema, registerSchema, updateProfileSchema } from './schemas/auth-schema';

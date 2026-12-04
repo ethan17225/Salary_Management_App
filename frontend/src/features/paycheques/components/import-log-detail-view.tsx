@@ -2,15 +2,22 @@
 
 // Client boundary keeps /paycheques/logs/[id] to a single Flight chunk and avoids the
 // Next.js 15.5.29 multi-chunk resolved_model synchronous-ping transition deadlock.
+import { useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { PageHeader } from '@/components/layout/page-header';
+import { useDialogs } from '@/components/ui/dialog-provider';
 import { cn, plural } from '@/lib/utils';
+import { deleteImportLogAction } from '../actions/import-log-actions';
 import {
   formatBytes,
   formatDuration,
@@ -25,6 +32,7 @@ import type {
   ImportPipelineLogDetail,
 } from '../types/import-log-types';
 import { CopyJsonButton } from './copy-json-button';
+import { ImportLogFormDialog } from './import-log-dialogs';
 
 const STEP_BAR_COLORS = [
   'bg-[var(--color-accent)]',
@@ -384,14 +392,21 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
 export function ImportLogDetailView({
   log,
   yearParam,
-  backHref = '/paycheques/logs',
-  backLabel = 'All import logs',
+  backHref = '/system/import-logs',
+  backLabel = 'Import logs',
 }: {
   log: ImportPipelineLogDetail;
   yearParam?: string;
   backHref?: string;
   backLabel?: string;
 }) {
+  const router = useRouter();
+  const { toast } = useDialogs();
+  const [, startTransition] = useTransition();
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   const listHref = withYearQuery(backHref, yearParam);
   const badge = logBadgeVariant(log);
   const title =
@@ -402,6 +417,21 @@ export function ImportLogDetailView({
       s.duration_ms !== null && s.duration_ms > 0
   );
   const totalStepMs = timedSteps.reduce((acc, s) => acc + s.duration_ms, 0);
+
+  async function handleDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    const res = await deleteImportLogAction(log.id);
+    setDeleting(false);
+    if (!res.success) {
+      toast(res.error);
+      return;
+    }
+    toast('Import log deleted');
+    setDeleteOpen(false);
+    router.push(listHref);
+    router.refresh();
+  }
 
   return (
     <section>
@@ -420,10 +450,11 @@ export function ImportLogDetailView({
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="num">{formatUtcTimestamp(log.created_at)}</span>
+            <span>{log.user_email ?? `User #${log.user_id}`}</span>
             {log.parser_used ? <span>Parser: {PARSER_LABELS[log.parser_used]}</span> : null}
             {log.parse_log_id ? (
               <Link
-                href={withYearQuery(`/paycheques/logs/${log.parse_log_id}`, yearParam)}
+                href={withYearQuery(`/system/import-logs/${log.parse_log_id}`, yearParam)}
                 className="text-[var(--color-text-accent)] font-medium hover:underline"
               >
                 Originating parse log #{log.parse_log_id}
@@ -431,16 +462,16 @@ export function ImportLogDetailView({
             ) : null}
             {log.benchmark_run_id ? (
               <Link
-                href={withYearQuery(`/benchmark/${log.benchmark_run_id}`, yearParam)}
+                href={withYearQuery(`/system/batch-logs/${log.benchmark_run_id}`, yearParam)}
                 className="text-[var(--color-text-accent)] font-medium hover:underline"
               >
-                From benchmark batch #{log.benchmark_run_id}
+                From batch #{log.benchmark_run_id}
               </Link>
             ) : null}
             {log.linked_import_ids.map((impId) => (
               <Link
                 key={impId}
-                href={withYearQuery(`/paycheques/logs/${impId}`, yearParam)}
+                href={withYearQuery(`/system/import-logs/${impId}`, yearParam)}
                 className="text-[var(--color-text-accent)] font-medium hover:underline"
               >
                 Committed in import #{impId}
@@ -448,7 +479,23 @@ export function ImportLogDetailView({
             ))}
           </span>
         }
-        actions={<CopyJsonButton value={log} label="Copy full JSON" />}
+        actions={
+          <>
+            <CopyJsonButton value={log} label="Copy full JSON" />
+            <Button
+              type="button"
+              variant="secondary"
+              label="Edit log"
+              onClick={() => setEditOpen(true)}
+            />
+            <Button
+              type="button"
+              variant="destructive"
+              label="Delete log"
+              onClick={() => setDeleteOpen(true)}
+            />
+          </>
+        }
       />
 
       <Card padding={0}>
@@ -655,6 +702,53 @@ export function ImportLogDetailView({
           </Card>
         </div>
       </div>
+
+      <ImportLogFormDialog
+        isOpen={editOpen}
+        editingLog={log}
+        onOpenChange={setEditOpen}
+        onSaved={() => startTransition(() => router.refresh())}
+      />
+
+      <Dialog
+        isOpen={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteOpen(false);
+        }}
+        width={420}
+        purpose="required"
+        padding={5}
+      >
+        <div className="grid gap-4">
+          <DialogHeader
+            title={`Delete import log #${log.id}?`}
+            subtitle={log.filename || log.user_email || undefined}
+            onOpenChange={(open) => {
+              if (!open && !deleting) setDeleteOpen(false);
+            }}
+          />
+          <Text as="p" color="secondary">
+            This permanently deletes this import pipeline log entry.
+          </Text>
+          <Divider />
+          <HStack gap={2} hAlign="end">
+            <Button
+              type="button"
+              variant="secondary"
+              label="Cancel"
+              isDisabled={deleting}
+              onClick={() => setDeleteOpen(false)}
+            />
+            <Button
+              type="button"
+              variant="destructive"
+              label={deleting ? 'Deleting…' : 'Delete log'}
+              isLoading={deleting}
+              onClick={() => void handleDelete()}
+            />
+          </HStack>
+        </div>
+      </Dialog>
     </section>
   );
 }

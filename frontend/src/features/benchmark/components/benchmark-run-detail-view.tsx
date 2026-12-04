@@ -1,17 +1,21 @@
 'use client';
 
-import { useMemo, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { PageHeader } from '@/components/layout/page-header';
+import { useDialogs } from '@/components/ui/dialog-provider';
 import { cn, formatDuration, formatUtcTimestamp, plural, withYearQuery } from '@/lib/utils';
+import { deleteBatchLogAction } from '../actions/benchmark-actions';
 import {
   FIELD_LABELS,
   FIELD_ORDER,
@@ -25,6 +29,7 @@ import type {
   BenchmarkRunDetail,
   BenchmarkRunStatus,
 } from '../types/benchmark-types';
+import { BatchLogFormDialog } from './batch-log-dialogs';
 
 function runStatusBadge(status: BenchmarkRunStatus) {
   if (status === 'ok') return { variant: 'success' as const, label: 'Finished' };
@@ -58,9 +63,13 @@ export function BenchmarkRunDetailView({
   yearParam?: string;
 }) {
   const router = useRouter();
+  const { toast } = useDialogs();
   const [isRefreshing, startTransition] = useTransition();
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const badge = runStatusBadge(run.status);
-  const listHref = withYearQuery('/benchmark', yearParam);
+  const listHref = withYearQuery('/system/batch-logs', yearParam);
 
   const { fields, missesByField } = useMemo(() => {
     const scored = new Set(run.results.flatMap((r) => Object.keys(r.expected)));
@@ -81,13 +90,28 @@ export function BenchmarkRunDetailView({
     ? Math.round(run.results.reduce((acc, r) => acc + r.duration_ms, 0) / run.results.length)
     : 0;
   const logHref = (logId: number) =>
-    withYearQuery(`/benchmark/${run.id}/logs/${logId}`, yearParam);
+    withYearQuery(`/system/batch-logs/${run.id}/logs/${logId}`, yearParam);
+
+  async function handleDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    const res = await deleteBatchLogAction(run.id);
+    setDeleting(false);
+    if (!res.success) {
+      toast(res.error);
+      return;
+    }
+    toast('Batch log deleted');
+    setDeleteOpen(false);
+    router.push(listHref);
+    router.refresh();
+  }
 
   return (
     <section>
       <PageHeader
         title={run.label ?? `Batch #${run.id}`}
-        backLink={{ href: listHref, label: 'All batches' }}
+        backLink={{ href: listHref, label: 'Batch logs' }}
         leading={
           <HStack gap={1.5} wrap="wrap">
             <Badge label={`Batch #${run.id}`} />
@@ -99,18 +123,33 @@ export function BenchmarkRunDetailView({
         }
         subtitle={
           <span className="inline-flex flex-wrap gap-x-4 gap-y-1 num">
+            <span>{run.user_email ?? `User #${run.user_id}`}</span>
             <span>Started {formatUtcTimestamp(run.created_at)}</span>
             {run.finished_at ? <span>Finished {formatUtcTimestamp(run.finished_at)}</span> : null}
           </span>
         }
         actions={
-          <Button
-            type="button"
-            variant="secondary"
-            label={isRefreshing ? 'Refreshing…' : 'Refresh'}
-            isLoading={isRefreshing}
-            onClick={() => startTransition(() => router.refresh())}
-          />
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              label={isRefreshing ? 'Refreshing…' : 'Refresh'}
+              isLoading={isRefreshing}
+              onClick={() => startTransition(() => router.refresh())}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              label="Edit batch"
+              onClick={() => setEditOpen(true)}
+            />
+            <Button
+              type="button"
+              variant="destructive"
+              label="Delete batch"
+              onClick={() => setDeleteOpen(true)}
+            />
+          </>
         }
       />
 
@@ -327,6 +366,53 @@ export function BenchmarkRunDetailView({
           )}
         </Card>
       </div>
+
+      <BatchLogFormDialog
+        isOpen={editOpen}
+        editingRun={run}
+        onOpenChange={setEditOpen}
+        onSaved={() => startTransition(() => router.refresh())}
+      />
+
+      <Dialog
+        isOpen={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteOpen(false);
+        }}
+        width={420}
+        purpose="required"
+        padding={5}
+      >
+        <div className="grid gap-4">
+          <DialogHeader
+            title={`Delete batch log #${run.id}?`}
+            subtitle={run.label || run.user_email || undefined}
+            onOpenChange={(open) => {
+              if (!open && !deleting) setDeleteOpen(false);
+            }}
+          />
+          <Text as="p" color="secondary">
+            This permanently deletes this batch log and its linked per-file pipeline logs.
+          </Text>
+          <Divider />
+          <HStack gap={2} hAlign="end">
+            <Button
+              type="button"
+              variant="secondary"
+              label="Cancel"
+              isDisabled={deleting}
+              onClick={() => setDeleteOpen(false)}
+            />
+            <Button
+              type="button"
+              variant="destructive"
+              label={deleting ? 'Deleting…' : 'Delete batch'}
+              isLoading={deleting}
+              onClick={() => void handleDelete()}
+            />
+          </HStack>
+        </div>
+      </Dialog>
     </section>
   );
 }

@@ -3,15 +3,21 @@
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { HStack } from '@astryxdesign/core/HStack';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { PageHeader } from '@/components/layout/page-header';
+import { useDialogs } from '@/components/ui/dialog-provider';
 import { plural } from '@/lib/utils';
+import { deleteImportLogAction } from '../actions/import-log-actions';
 import {
   formatBytes,
   formatDuration,
@@ -25,6 +31,11 @@ import type {
   ImportLogFilterParams,
   ImportPipelineLogSummary,
 } from '../types/import-log-types';
+import {
+  ImportLogFormDialog,
+  PruneImportLogsDialog,
+  type SimpleUserOption,
+} from './import-log-dialogs';
 
 const STAGE_OPTIONS = [
   { value: '', label: 'All stages' },
@@ -65,32 +76,44 @@ function logBadgeVariant(entry: Pick<ImportPipelineLogSummary, 'status' | 'warni
 
 export function ImportLogsView({
   logs,
+  users = [],
   initialFilters,
 }: {
   logs: ImportPipelineLogSummary[];
+  users?: SimpleUserOption[];
   initialFilters?: ImportLogFilterParams;
 }) {
   const router = useRouter();
+  const { toast } = useDialogs();
   const [isRefreshing, startTransition] = useTransition();
 
   const [fStage, setFStage] = useState(initialFilters?.stage || '');
   const [fStatus, setFStatus] = useState(initialFilters?.status || '');
   const [fParser, setFParser] = useState(initialFilters?.parser || '');
   const [fWarnings, setFWarnings] = useState(initialFilters?.warnings || '');
+  const [fUserId, setFUserId] = useState(initialFilters?.userId || '');
   const [fSearch, setFSearch] = useState(initialFilters?.q || '');
   const yearParam = initialFilters?.year;
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingLog, setEditingLog] = useState<ImportPipelineLogSummary | null>(null);
+  const [pruneOpen, setPruneOpen] = useState(false);
+  const [deletingLog, setDeletingLog] = useState<ImportPipelineLogSummary | null>(null);
+  const [deletingPending, setDeletingPending] = useState(false);
 
   useEffect(() => {
     setFStage(initialFilters?.stage || '');
     setFStatus(initialFilters?.status || '');
     setFParser(initialFilters?.parser || '');
     setFWarnings(initialFilters?.warnings || '');
+    setFUserId(initialFilters?.userId || '');
     setFSearch(initialFilters?.q || '');
   }, [
     initialFilters?.stage,
     initialFilters?.status,
     initialFilters?.parser,
     initialFilters?.warnings,
+    initialFilters?.userId,
     initialFilters?.q,
   ]);
 
@@ -101,13 +124,28 @@ export function ImportLogsView({
     if (fStatus) params.set('status', fStatus);
     if (fParser) params.set('parser', fParser);
     if (fWarnings) params.set('warnings', fWarnings);
+    if (fUserId) params.set('userId', fUserId);
     if (fSearch.trim()) params.set('q', fSearch.trim());
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [yearParam, fStage, fStatus, fParser, fWarnings, fSearch]);
+  }, [yearParam, fStage, fStatus, fParser, fWarnings, fUserId, fSearch]);
+
+  const userOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const u of users) map.set(u.id, `${u.name} (${u.email})`);
+    for (const l of logs) {
+      if (!map.has(l.user_id)) {
+        map.set(l.user_id, l.user_email || `User #${l.user_id}`);
+      }
+    }
+    return [
+      { value: '', label: 'All users' },
+      ...[...map.entries()].map(([id, label]) => ({ value: String(id), label })),
+    ];
+  }, [users, logs]);
 
   const metrics = useMemo(() => {
     let clean = 0;
@@ -129,12 +167,15 @@ export function ImportLogsView({
       if (fParser && entry.parser_used !== fParser) return false;
       if (fWarnings === 'yes' && entry.warning_count === 0) return false;
       if (fWarnings === 'no' && entry.warning_count > 0) return false;
+      if (fUserId && String(entry.user_id) !== fUserId) return false;
       if (q) {
         const haystack = [
           `#${entry.id}`,
           String(entry.id),
           entry.parse_log_id ? `#${entry.parse_log_id}` : '',
           entry.benchmark_run_id ? `benchmark #${entry.benchmark_run_id}` : '',
+          entry.user_email ?? '',
+          entry.user_name ?? '',
           entry.filename ?? '',
           entry.vision_model ?? '',
           entry.ocr_runtime ?? '',
@@ -148,31 +189,48 @@ export function ImportLogsView({
       }
       return true;
     });
-  }, [logs, fStage, fStatus, fParser, fWarnings, fSearch]);
+  }, [logs, fStage, fStatus, fParser, fWarnings, fUserId, fSearch]);
 
-  const isFiltered = Boolean(fStage || fStatus || fParser || fWarnings || fSearch.trim());
-  const paychequesHref = withYearQuery('/paycheques', yearParam);
+  const isFiltered = Boolean(
+    fStage || fStatus || fParser || fWarnings || fUserId || fSearch.trim()
+  );
 
   function clearFilters() {
     setFStage('');
     setFStatus('');
     setFParser('');
     setFWarnings('');
+    setFUserId('');
     setFSearch('');
+  }
+
+  async function confirmDelete() {
+    if (!deletingLog || deletingPending) return;
+    setDeletingPending(true);
+    const res = await deleteImportLogAction(deletingLog.id);
+    setDeletingPending(false);
+    if (!res.success) {
+      toast(res.error);
+      return;
+    }
+    setDeletingLog(null);
+    toast('Import log deleted');
+    startTransition(() => router.refresh());
   }
 
   return (
     <section>
       <PageHeader
         title="Import logs"
-        subtitle="Inspect parser outputs, AI extractions, warnings, and linked imports saved on this server."
-        backLink={{ href: paychequesHref, label: 'Paycheques' }}
+        subtitle="System-wide parser traces, AI extractions, warnings, and import commits across all accounts."
         actions={
           <>
             <Button
+              type="button"
               variant="secondary"
-              label="Benchmark runs"
-              href={withYearQuery('/benchmark', yearParam)}
+              icon={<TrashIcon className="size-4" aria-hidden="true" />}
+              label="Prune logs"
+              onClick={() => setPruneOpen(true)}
             />
             <Button
               type="button"
@@ -180,6 +238,16 @@ export function ImportLogsView({
               label={isRefreshing ? 'Refreshing…' : 'Refresh'}
               isLoading={isRefreshing}
               onClick={() => startTransition(() => router.refresh())}
+            />
+            <Button
+              type="button"
+              variant="primary"
+              icon={<PlusIcon className="size-4" aria-hidden="true" />}
+              label="Add log"
+              onClick={() => {
+                setEditingLog(null);
+                setFormOpen(true);
+              }}
             />
           </>
         }
@@ -218,6 +286,15 @@ export function ImportLogsView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
           <div className="lg:col-span-2">
             <Selector
+              label="Account"
+              options={userOptions}
+              value={fUserId}
+              onChange={(v) => setFUserId(v ?? '')}
+              width="100%"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <Selector
               label="Stage"
               options={STAGE_OPTIONS}
               value={fStage}
@@ -252,7 +329,7 @@ export function ImportLogsView({
               width="100%"
             />
           </div>
-          <div className={isFiltered ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2 lg:col-span-4'}>
+          <div className={isFiltered ? 'lg:col-span-1' : 'lg:col-span-2'}>
             <TextInput
               type="search"
               label="Search"
@@ -261,7 +338,7 @@ export function ImportLogsView({
               autoComplete="off"
               value={fSearch}
               onChange={setFSearch}
-              placeholder="Filename, model, error, #ID…"
+              placeholder="Filename, user, #ID…"
               width="100%"
             />
           </div>
@@ -294,14 +371,21 @@ export function ImportLogsView({
                 title={logs.length === 0 ? 'No import runs recorded yet' : 'No matching import logs'}
                 description={
                   logs.length === 0
-                    ? 'Upload a paystub PDF, cheque photo, or spreadsheet in Paycheques to start recording step traces.'
-                    : 'Try broadening your stage, parser, or search filters.'
+                    ? 'Add a manual log or upload a paystub/spreadsheet to record pipeline traces.'
+                    : 'Try broadening your account, stage, parser, or search filters.'
                 }
                 actions={
                   isFiltered ? (
                     <Button variant="secondary" label="Clear filters" onClick={clearFilters} />
                   ) : (
-                    <Button variant="primary" label="Go to paycheques" href={paychequesHref} />
+                    <Button
+                      variant="primary"
+                      label="Add log"
+                      onClick={() => {
+                        setEditingLog(null);
+                        setFormOpen(true);
+                      }}
+                    />
                   )
                 }
               />
@@ -313,18 +397,19 @@ export function ImportLogsView({
                   <thead>
                     <tr>
                       <th>Run</th>
+                      <th>Owner</th>
                       <th>Document</th>
                       <th>Pipeline</th>
                       <th>Status</th>
                       <th className="text-right">Rows</th>
                       <th className="text-right">Duration</th>
                       <th>Recorded</th>
-                      <th className="text-right">Action</th>
+                      <th className="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredLogs.map((entry) => {
-                      const detailHref = withYearQuery(`/paycheques/logs/${entry.id}`, yearParam);
+                      const detailHref = withYearQuery(`/system/import-logs/${entry.id}`, yearParam);
                       const badge = logBadgeVariant(entry);
                       const title =
                         entry.filename ??
@@ -350,14 +435,22 @@ export function ImportLogsView({
                             </div>
                             {entry.benchmark_run_id ? (
                               <Link
-                                href={withYearQuery(`/benchmark/${entry.benchmark_run_id}`, yearParam)}
+                                href={withYearQuery(`/system/batch-logs/${entry.benchmark_run_id}`, yearParam)}
                                 className="num text-[12px] text-[var(--color-text-accent)] hover:underline block mt-0.5"
                               >
-                                Benchmark #{entry.benchmark_run_id}
+                                Batch #{entry.benchmark_run_id}
                               </Link>
                             ) : null}
                           </td>
-                          <td className="align-top max-w-[280px]">
+                          <td className="align-top max-w-[180px]">
+                            <div className="text-sm font-medium truncate">
+                              {entry.user_name ?? `User #${entry.user_id}`}
+                            </div>
+                            <div className="text-[12px] text-[var(--color-text-secondary)] truncate">
+                              {entry.user_email ?? `ID ${entry.user_id}`}
+                            </div>
+                          </td>
+                          <td className="align-top max-w-[240px]">
                             <Link
                               href={detailHref}
                               className="font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-accent)] hover:underline break-words block"
@@ -400,13 +493,32 @@ export function ImportLogsView({
                           <td className="num align-top text-[12px] text-[var(--color-text-secondary)]">
                             {formatUtcTimestamp(entry.created_at)}
                           </td>
-                          <td className="align-top text-right">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              label="Inspect"
-                              href={detailHref}
-                            />
+                          <td className="align-top text-right whitespace-nowrap">
+                            <HStack gap={1.5} hAlign="end">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                label="Inspect"
+                                href={detailHref}
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                label="Edit"
+                                onClick={() => {
+                                  setEditingLog(entry);
+                                  setFormOpen(true);
+                                }}
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                label="Delete"
+                                onClick={() => setDeletingLog(entry)}
+                              />
+                            </HStack>
                           </td>
                         </tr>
                       );
@@ -417,7 +529,7 @@ export function ImportLogsView({
 
               <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
                 {filteredLogs.map((entry) => {
-                  const detailHref = withYearQuery(`/paycheques/logs/${entry.id}`, yearParam);
+                  const detailHref = withYearQuery(`/system/import-logs/${entry.id}`, yearParam);
                   const badge = logBadgeVariant(entry);
                   const title =
                     entry.filename ??
@@ -435,9 +547,8 @@ export function ImportLogsView({
                               #{entry.id}
                             </Link>
                             <Text as="span" type="supporting" color="secondary" size="sm">
+                              {entry.user_email ?? `User #${entry.user_id}`} ·{' '}
                               {STAGE_LABELS[entry.stage]}
-                              {entry.parser_used ? ` · ${PARSER_LABELS[entry.parser_used]}` : ''}
-                              {entry.benchmark_run_id ? ` · Benchmark #${entry.benchmark_run_id}` : ''}
                             </Text>
                           </div>
                           <Link
@@ -463,13 +574,24 @@ export function ImportLogsView({
                         </p>
                       ) : null}
 
-                      <div className="mt-3">
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button variant="secondary" size="sm" label="Inspect" href={detailHref} />
                         <Button
+                          type="button"
                           variant="secondary"
                           size="sm"
-                          width="100%"
-                          label="Inspect log"
-                          href={detailHref}
+                          label="Edit"
+                          onClick={() => {
+                            setEditingLog(entry);
+                            setFormOpen(true);
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          label="Delete"
+                          onClick={() => setDeletingLog(entry)}
                         />
                       </div>
                     </li>
@@ -480,6 +602,61 @@ export function ImportLogsView({
           )}
         </Card>
       </div>
+
+      <ImportLogFormDialog
+        isOpen={formOpen}
+        editingLog={editingLog}
+        users={users}
+        onOpenChange={setFormOpen}
+        onSaved={() => startTransition(() => router.refresh())}
+      />
+
+      <PruneImportLogsDialog
+        isOpen={pruneOpen}
+        users={users}
+        onOpenChange={setPruneOpen}
+        onPruned={() => startTransition(() => router.refresh())}
+      />
+
+      <Dialog
+        isOpen={deletingLog !== null}
+        onOpenChange={(open) => {
+          if (!open && !deletingPending) setDeletingLog(null);
+        }}
+        width={420}
+        purpose="required"
+        padding={5}
+      >
+        <div className="grid gap-4">
+          <DialogHeader
+            title={`Delete import log #${deletingLog?.id ?? ''}?`}
+            subtitle={deletingLog?.filename || deletingLog?.user_email || undefined}
+            onOpenChange={(open) => {
+              if (!open && !deletingPending) setDeletingLog(null);
+            }}
+          />
+          <Text as="p" color="secondary">
+            This permanently deletes the selected import pipeline log entry.
+          </Text>
+          <Divider />
+          <HStack gap={2} hAlign="end">
+            <Button
+              type="button"
+              variant="secondary"
+              label="Cancel"
+              isDisabled={deletingPending}
+              onClick={() => setDeletingLog(null)}
+            />
+            <Button
+              type="button"
+              variant="destructive"
+              label={deletingPending ? 'Deleting…' : 'Delete log'}
+              isLoading={deletingPending}
+              onClick={() => void confirmDelete()}
+            />
+          </HStack>
+        </div>
+      </Dialog>
     </section>
   );
 }

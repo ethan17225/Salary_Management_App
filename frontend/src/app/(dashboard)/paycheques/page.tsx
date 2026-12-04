@@ -1,3 +1,4 @@
+import { redirectIfPureAdmin } from '@/features/admin/services/guards';
 import { getPaychequesData, PaychequesView } from '@/features/paycheques';
 
 type PageProps = {
@@ -5,6 +6,7 @@ type PageProps = {
 };
 
 export default async function PaychequesPage({ searchParams }: PageProps) {
+  await redirectIfPureAdmin();
   const filters = await searchParams;
   const data = await getPaychequesData();
 

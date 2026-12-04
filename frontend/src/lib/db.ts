@@ -66,6 +66,9 @@ export const db = {
     if (res.status === 401) {
       redirect('/login');
     }
+    if (res.status === 403) {
+      redirect('/');
+    }
     if (!res.ok) {
       throw new Error(`Failed to fetch ${path} (${res.status})`);
     }
@@ -76,6 +79,9 @@ export const db = {
     const res = await fetchBackend(path);
     if (res.status === 401) {
       redirect('/login');
+    }
+    if (res.status === 403) {
+      redirect('/');
     }
     if (res.status === 404) return null;
     if (!res.ok) {

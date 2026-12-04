@@ -37,17 +37,44 @@ export interface PaydaySettings {
   [key: string]: string | undefined;
 }
 
+export type UserRole = 'USER' | 'DEVELOPER' | 'ADMIN';
+
+export interface ImpersonatorInfo {
+  id: number;
+  email: string;
+  name: string;
+  role: UserRole;
+}
+
 export interface UserProfile {
   id: number;
   email: string;
   name: string;
+  role: UserRole;
+  is_active: boolean;
+  last_login_at?: string | null;
   created_at: string;
   has_password?: boolean;
   auth_providers?: ('google')[];
+  impersonated_by?: ImpersonatorInfo | null;
 }
 
 export interface AuthProviders {
   google: boolean;
+  demo_login: boolean;
+  allow_registration: boolean;
+  maintenance_mode: boolean;
+  maintenance_message: string;
+}
+
+export interface PublicAppStatus {
+  maintenance_mode: boolean;
+  maintenance_message: string;
+  announcement_enabled: boolean;
+  announcement_text: string;
+  announcement_status: 'info' | 'warning' | 'error' | 'success';
+  allow_registration: boolean;
+  demo_login: boolean;
 }
 
 export interface PaydayState {

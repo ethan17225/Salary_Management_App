@@ -49,11 +49,18 @@ function GoogleIcon() {
 export function AuthCard({
   mode,
   demoEnabled = false,
-  providers = { google: false },
+  providers = {
+    google: false,
+    demo_login: false,
+    allow_registration: true,
+    maintenance_mode: false,
+    maintenance_message: '',
+  },
   initialError = '',
 }: AuthCardProps) {
   const router = useRouter();
   const isRegister = mode === 'register';
+  const showDemoLogin = Boolean(demoEnabled || providers.demo_login);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -88,7 +95,8 @@ export function AuthCard({
       return;
     }
 
-    router.push('/');
+    const dest = result.data?.role === 'ADMIN' && !result.data?.impersonated_by ? '/admin' : '/';
+    router.push(dest);
     router.refresh();
   }
 
@@ -105,7 +113,8 @@ export function AuthCard({
       return;
     }
 
-    router.push('/');
+    const dest = result.data?.role === 'ADMIN' && !result.data?.impersonated_by ? '/admin' : '/';
+    router.push(dest);
     router.refresh();
   }
 
@@ -132,101 +141,124 @@ export function AuthCard({
             </Text>
           </div>
 
-          <VStack gap={2}>
-            <Button
-              type="button"
-              variant="secondary"
-              width="100%"
-              icon={<GoogleIcon />}
-              label={
-                pending === 'google'
-                  ? 'Redirecting to Google…'
-                  : isRegister
-                    ? 'Continue with Google'
-                    : 'Sign in with Google'
+          {providers.maintenance_mode ? (
+            <Banner
+              status="warning"
+              collapsible={false}
+              title="Maintenance mode active"
+              description={
+                providers.maintenance_message ||
+                'ChequeMate is temporarily unavailable. Only administrators can sign in right now.'
               }
-              isLoading={pending === 'google'}
-              isDisabled={!providers.google || (pending !== null && pending !== 'google')}
-              onClick={handleGoogleStart}
             />
-            {!providers.google ? (
-              <Text as="p" type="supporting" color="secondary" className="text-center">
-                Configure Google OAuth in .env to enable Google sign-in.
-              </Text>
-            ) : null}
-          </VStack>
+          ) : null}
 
-          <div className="flex items-center gap-3" aria-hidden="true">
-            <div className="h-px flex-1 bg-[var(--color-border)]" />
-            <Text as="span" type="supporting" color="secondary">
-              or
-            </Text>
-            <div className="h-px flex-1 bg-[var(--color-border)]" />
-          </div>
-
-          <form onSubmit={handleSubmit} noValidate>
-            <VStack gap={4}>
-              {isRegister ? (
-                <TextInput
-                  label="Full name"
-                  htmlName="name"
-                  autoComplete="name"
-                  placeholder="Alex Rivera"
-                  value={name}
-                  onChange={setName}
-                  status={nameError ? { type: 'error', message: nameError } : undefined}
-                  isRequired
-                  hasAutoFocus
+          {isRegister && !providers.allow_registration ? (
+            <Banner
+              status="info"
+              collapsible={false}
+              title="Registration is currently closed"
+              description="An administrator has paused new account sign-ups. Sign in with an existing account instead."
+            />
+          ) : (
+            <>
+              <VStack gap={2}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  width="100%"
+                  icon={<GoogleIcon />}
+                  label={
+                    pending === 'google'
+                      ? 'Redirecting to Google…'
+                      : isRegister
+                        ? 'Continue with Google'
+                        : 'Sign in with Google'
+                  }
+                  isLoading={pending === 'google'}
+                  isDisabled={!providers.google || (pending !== null && pending !== 'google')}
+                  onClick={handleGoogleStart}
                 />
-              ) : null}
+                {!providers.google ? (
+                  <Text as="p" type="supporting" color="secondary" className="text-center">
+                    Configure Google OAuth in .env to enable Google sign-in.
+                  </Text>
+                ) : null}
+              </VStack>
 
-              <TextInput
-                type="email"
-                label="Email address"
-                htmlName="email"
-                autoComplete="email"
-                placeholder="alex@example.com"
-                value={email}
-                onChange={setEmail}
-                status={emailError ? { type: 'error', message: emailError } : undefined}
-                isRequired
-                hasAutoFocus={!isRegister}
-              />
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <div className="h-px flex-1 bg-[var(--color-border)]" />
+                <Text as="span" type="supporting" color="secondary">
+                  or
+                </Text>
+                <div className="h-px flex-1 bg-[var(--color-border)]" />
+              </div>
 
-              <TextInput
-                type="password"
-                label="Password"
-                htmlName="password"
-                autoComplete={isRegister ? 'new-password' : 'current-password'}
-                description={isRegister && !passwordError ? 'At least 8 characters.' : undefined}
-                value={password}
-                onChange={setPassword}
-                status={passwordError ? { type: 'error', message: passwordError } : undefined}
-                isRequired
-              />
+              <form onSubmit={handleSubmit} noValidate>
+                <VStack gap={4}>
+                  {isRegister ? (
+                    <TextInput
+                      label="Full name"
+                      htmlName="name"
+                      autoComplete="name"
+                      placeholder="Alex Rivera"
+                      value={name}
+                      onChange={setName}
+                      status={nameError ? { type: 'error', message: nameError } : undefined}
+                      isRequired
+                      hasAutoFocus
+                    />
+                  ) : null}
 
-              {error ? <Banner status="error" title={error} /> : null}
+                  <TextInput
+                    type="email"
+                    label="Email address"
+                    htmlName="email"
+                    autoComplete="email"
+                    placeholder="alex@example.com"
+                    value={email}
+                    onChange={setEmail}
+                    status={emailError ? { type: 'error', message: emailError } : undefined}
+                    isRequired
+                    hasAutoFocus={!isRegister}
+                  />
 
-              <Button
-                type="submit"
-                variant="primary"
-                width="100%"
-                label={
-                  pending === 'submit'
-                    ? isRegister
-                      ? 'Creating account…'
-                      : 'Signing in…'
-                    : isRegister
-                      ? 'Create account'
-                      : 'Sign in'
-                }
-                isLoading={pending === 'submit'}
-                isDisabled={pending !== null && pending !== 'submit'}
-              />
-            </VStack>
-          </form>
+                  <TextInput
+                    type="password"
+                    label="Password"
+                    htmlName="password"
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
+                    description={isRegister && !passwordError ? 'At least 8 characters.' : undefined}
+                    value={password}
+                    onChange={setPassword}
+                    status={passwordError ? { type: 'error', message: passwordError } : undefined}
+                    isRequired
+                  />
 
-          {!isRegister && demoEnabled ? (
+                  {error ? <Banner status="error" title={error} /> : null}
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    width="100%"
+                    label={
+                      pending === 'submit'
+                        ? isRegister
+                          ? 'Creating account…'
+                          : 'Signing in…'
+                        : isRegister
+                          ? 'Create account'
+                          : 'Sign in'
+                    }
+                    isLoading={pending === 'submit'}
+                    isDisabled={pending !== null && pending !== 'submit'}
+                  />
+                </VStack>
+              </form>
+            </>
+          )}
+
+          {!isRegister && showDemoLogin ? (
             <>
               <Divider />
               <VStack gap={2} hAlign="center">
@@ -240,37 +272,40 @@ export function AuthCard({
                   onClick={() => void handleDemoLogin()}
                 />
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                  Explores sample paycheques with demo@payday.local
+                  Explores sample paycheques with demo access
                 </Text>
               </VStack>
             </>
           ) : null}
 
-          <Divider />
-
-          <div className="text-center text-[14px] text-[var(--color-text-secondary)]">
-            {isRegister ? (
-              <>
-                Already have an account?{' '}
-                <Link
-                  href="/login"
-                  className="font-medium text-[var(--color-text-accent)] hover:underline"
-                >
-                  Sign in
-                </Link>
-              </>
-            ) : (
-              <>
-                New to ChequeMate?{' '}
-                <Link
-                  href="/register"
-                  className="font-medium text-[var(--color-text-accent)] hover:underline"
-                >
-                  Create an account
-                </Link>
-              </>
-            )}
-          </div>
+          {isRegister || providers.allow_registration ? (
+            <>
+              <Divider />
+              <div className="text-center text-[14px] text-[var(--color-text-secondary)]">
+                {isRegister ? (
+                  <>
+                    Already have an account?{' '}
+                    <Link
+                      href="/login"
+                      className="font-medium text-[var(--color-text-accent)] hover:underline"
+                    >
+                      Sign in
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    New to ChequeMate?{' '}
+                    <Link
+                      href="/register"
+                      className="font-medium text-[var(--color-text-accent)] hover:underline"
+                    >
+                      Create an account
+                    </Link>
+                  </>
+                )}
+              </div>
+            </>
+          ) : null}
         </VStack>
       </Card>
     </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -13,8 +14,18 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useThemeMode, type ThemeMode } from '@/app/providers';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import type { UserProfile } from '@/types/payday';
-import { logoutAction, updateProfileAction } from '../actions/auth-actions';
+import type { UserProfile, UserRole } from '@/types/payday';
+import {
+  logoutAction,
+  stopImpersonationAction,
+  updateProfileAction,
+} from '../actions/auth-actions';
+
+function roleBadgeProps(role: UserRole) {
+  if (role === 'ADMIN') return { variant: 'orange' as const, label: 'Admin' };
+  if (role === 'DEVELOPER') return { variant: 'teal' as const, label: 'Developer' };
+  return { variant: 'neutral' as const, label: 'User' };
+}
 
 export function UserMenu({ user }: { user: UserProfile | null }) {
   const router = useRouter();
@@ -25,7 +36,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [error, setError] = useState('');
-  const [pending, setPending] = useState<'save' | 'logout' | null>(null);
+  const [pending, setPending] = useState<'save' | 'logout' | 'stop' | null>(null);
 
   useEffect(() => {
     if (!accountDialogOpen || !user) return;
@@ -38,14 +49,16 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
 
   if (!user) return null;
 
+  const isImpersonating = Boolean(user.impersonated_by);
   const hasPassword = user.has_password !== false;
   const connectedProviders = (user.auth_providers ?? []).map((p) =>
     p === 'google' ? 'Google' : p
   );
+  const badge = roleBadgeProps(user.role);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || isImpersonating) return;
 
     if (hasPassword && newPassword && !currentPassword) {
       setError('Enter your current password to set a new password.');
@@ -68,6 +81,21 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
     setPending(null);
     closeAccountDialog();
     toast('Account updated');
+    router.refresh();
+  }
+
+  async function handleStopImpersonation() {
+    if (pending) return;
+    setPending('stop');
+    const result = await stopImpersonationAction();
+    if (!result.success) {
+      setError(result.error);
+      setPending(null);
+      return;
+    }
+    closeAccountDialog();
+    toast('Returned to your account');
+    router.push(result.data?.role === 'ADMIN' ? '/admin' : '/system/users');
     router.refresh();
   }
 
@@ -102,6 +130,32 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
 
         <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 py-0.5">
           <VStack gap={4}>
+            <HStack gap={2} hAlign="between" vAlign="center">
+              <Text as="span" type="label" color="secondary">
+                Account role
+              </Text>
+              <Badge variant={badge.variant} label={badge.label} />
+            </HStack>
+
+            {user.impersonated_by ? (
+              <Banner
+                status="warning"
+                collapsible={false}
+                title={`Impersonating ${user.email}`}
+                description={`Signed in as ${user.impersonated_by.email} (${user.impersonated_by.role}). Credential changes are disabled until you return to your own account.`}
+                endContent={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    label={pending === 'stop' ? 'Returning…' : 'Return to my account'}
+                    isLoading={pending === 'stop'}
+                    onClick={() => void handleStopImpersonation()}
+                  />
+                }
+              />
+            ) : null}
+
             <VStack gap={2}>
               <Text as="span" type="label" weight="medium">
                 Appearance
@@ -127,6 +181,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               autoComplete="name"
               value={name}
               onChange={setName}
+              isDisabled={isImpersonating}
               isRequired
             />
 
@@ -141,36 +196,38 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               </HStack>
             ) : null}
 
-            <VStack
-              gap={3}
-              padding={4}
-              className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
-            >
-              <Text as="span" type="label" weight="semibold" color="secondary">
-                {hasPassword ? 'Change password' : 'Set a password'}
-              </Text>
-              {hasPassword ? (
+            {!isImpersonating ? (
+              <VStack
+                gap={3}
+                padding={4}
+                className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+              >
+                <Text as="span" type="label" weight="semibold" color="secondary">
+                  {hasPassword ? 'Change password' : 'Set a password'}
+                </Text>
+                {hasPassword ? (
+                  <TextInput
+                    type="password"
+                    label="Current password"
+                    htmlName="current_password"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={setCurrentPassword}
+                    isOptional
+                  />
+                ) : null}
                 <TextInput
                   type="password"
-                  label="Current password"
-                  htmlName="current_password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={setCurrentPassword}
+                  label={hasPassword ? 'New password' : 'Password'}
+                  htmlName="new_password"
+                  autoComplete="new-password"
+                  description={!hasPassword ? 'Optional. Lets you sign in with email too.' : undefined}
+                  value={newPassword}
+                  onChange={setNewPassword}
                   isOptional
                 />
-              ) : null}
-              <TextInput
-                type="password"
-                label={hasPassword ? 'New password' : 'Password'}
-                htmlName="new_password"
-                autoComplete="new-password"
-                description={!hasPassword ? 'Optional. Lets you sign in with email too.' : undefined}
-                value={newPassword}
-                onChange={setNewPassword}
-                isOptional
-              />
-            </VStack>
+              </VStack>
+            ) : null}
 
             {error ? <Banner status="error" title={error} /> : null}
           </VStack>
@@ -191,17 +248,19 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
             <Button
               type="button"
               variant="secondary"
-              label="Cancel"
+              label="Close"
               isDisabled={pending !== null}
               onClick={closeAccountDialog}
             />
-            <Button
-              type="submit"
-              variant="primary"
-              label={pending === 'save' ? 'Saving…' : 'Save account'}
-              isLoading={pending === 'save'}
-              isDisabled={pending !== null && pending !== 'save'}
-            />
+            {!isImpersonating ? (
+              <Button
+                type="submit"
+                variant="primary"
+                label={pending === 'save' ? 'Saving…' : 'Save account'}
+                isLoading={pending === 'save'}
+                isDisabled={pending !== null && pending !== 'save'}
+              />
+            ) : null}
           </HStack>
         </HStack>
       </form>

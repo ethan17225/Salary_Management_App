@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { redirectIfPureAdmin } from '@/features/admin/services/guards';
 import { getSourceById, SourceDetailView } from '@/features/sources';
 
 type PageProps = {
@@ -7,6 +8,7 @@ type PageProps = {
 };
 
 export default async function SourceDetailPage({ params, searchParams }: PageProps) {
+  await redirectIfPureAdmin();
   const { id } = await params;
   const filters = await searchParams;
   const year = typeof filters.year === 'string' ? filters.year : undefined;

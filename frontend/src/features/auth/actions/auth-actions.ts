@@ -100,6 +100,23 @@ export async function logoutAction(): Promise<ActionState> {
   }
 }
 
+export async function stopImpersonationAction(): Promise<ActionState<UserProfile>> {
+  try {
+    const res = await db.request<{ user: UserProfile; token: string }>(
+      'POST',
+      'auth/impersonation/stop'
+    );
+    await setSessionCookie(res.token);
+    revalidatePath('/', 'layout');
+    return { success: true, data: res.user };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Could not restore your session.',
+    };
+  }
+}
+
 export async function updateProfileAction(rawInput: unknown): Promise<ActionState<UserProfile>> {
   const parsed = updateProfileSchema.safeParse(rawInput);
   if (!parsed.success) {
