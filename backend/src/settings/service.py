@@ -50,13 +50,15 @@ async def update_goal(db: AsyncSession, payload: GoalUpdate, user_id: int) -> No
     await db.commit()
 
 
-async def get_full_state(db: AsyncSession, user: User) -> StateResponse:
+async def get_full_state(
+    db: AsyncSession, user: User, *, impersonator: User | None = None
+) -> StateResponse:
     # ponytail: full-state payload; paginate /api/paycheques if >10k rows
     sources = await sources_service.list_sources(db, user.id)
     paycheques = await paycheques_service.list_paycheques(db, user.id)
     settings_map = await get_settings_dict(db, user.id)
     allocations = await list_allocations(db, user.id)
-    user_profile = await auth_service.build_user_response(db, user)
+    user_profile = await auth_service.build_user_response(db, user, impersonator=impersonator)
     return StateResponse(
         user=user_profile,
         sources=[SourceResponse.model_validate(s) for s in sources],

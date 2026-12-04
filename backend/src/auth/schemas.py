@@ -1,5 +1,5 @@
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
@@ -9,6 +9,7 @@ from src.auth.constants import (
     MAX_USER_NAME_LENGTH,
     MIN_PASSWORD_LENGTH,
     ErrorCode,
+    UserRole,
 )
 from src.models import CustomModel
 
@@ -105,17 +106,42 @@ class UserUpdate(CustomModel):
         return _validate_password(value, enforce_min=True)
 
 
+class ImpersonatorInfo(CustomModel):
+    id: int
+    email: str
+    name: str
+    role: UserRole
+
+
 class UserResponse(CustomModel):
     id: int
     email: str
     name: str
+    role: UserRole = UserRole.USER
+    is_active: bool = True
+    last_login_at: str | None = None
     created_at: str
     has_password: bool = True
     auth_providers: list[str] = Field(default_factory=list)
+    impersonated_by: ImpersonatorInfo | None = None
 
 
 class AuthProvidersResponse(CustomModel):
     google: bool
+    demo_login: bool = False
+    allow_registration: bool = True
+    maintenance_mode: bool = False
+    maintenance_message: str = ""
+
+
+class PublicAppStatus(CustomModel):
+    maintenance_mode: bool = False
+    maintenance_message: str = ""
+    announcement_enabled: bool = False
+    announcement_text: str = ""
+    announcement_status: Literal["info", "warning", "error", "success"] = "info"
+    allow_registration: bool = True
+    demo_login: bool = False
 
 
 class AuthResponse(CustomModel):

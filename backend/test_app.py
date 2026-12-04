@@ -66,9 +66,9 @@ async def db_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]
             else:
                 await conn.execute(
                     text(
-                        "TRUNCATE TABLE import_pipeline_logs, benchmark_runs, paycheques, "
-                        "source_aliases, sources, allocation_rules, settings, user_identities, "
-                        "users RESTART IDENTITY CASCADE"
+                        "TRUNCATE TABLE audit_logs, app_settings, import_pipeline_logs, "
+                        "benchmark_runs, paycheques, source_aliases, sources, allocation_rules, "
+                        "settings, user_identities, users RESTART IDENTITY CASCADE"
                     )
                 )
     else:
@@ -1997,9 +1997,8 @@ async def test_multi_user_tenant_isolation(
         )
         assert imp_a.status_code == 200
         assert imp_a.json()["imported_count"] == 1
-        logs_a = (await client_a.get("/api/paycheques/import-logs")).json()
-        assert len(logs_a) == 1
-        log_a_id = logs_a[0]["id"]
+        # Regular USER accounts are forbidden from viewing telemetry logs
+        assert (await client_a.get("/api/paycheques/import-logs")).status_code == 403
 
         # User B creates their own paycheque, goal, and preset — neither overwrites nor sees User A
         pay_b = await client_b.post(
@@ -2019,11 +2018,10 @@ async def test_multi_user_tenant_isolation(
         assert len(state_a_after["allocations"]) == 3
         assert len(state_b_after["allocations"]) == 4
 
-        # CSV export and import logs are scoped per user
+        # CSV export is scoped per user and regular USERs cannot inspect import logs
         assert "3500.00" not in (await client_a.get("/api/export.csv")).text
         assert "2000.00" not in (await client_b.get("/api/export.csv")).text
-        assert (await client_b.get("/api/paycheques/import-logs")).json() == []
-        assert (await client_b.get(f"/api/paycheques/import-logs/{log_a_id}")).status_code == 404
+        assert (await client_b.get("/api/paycheques/import-logs")).status_code == 403
 
         # Cross-tenant access by ID is blocked with 404 / 409
         assert (
@@ -2758,10 +2756,29 @@ async def test_seed_demo_user_script(
         assert sum(r["weight_bps"] for r in state["allocations"] if r["active"] == 1) == 9500
 
         assert (await ac.get("/api/allocations")).status_code == 200
-        logs = (await ac.get("/api/paycheques/import-logs")).json()
-        assert len(logs) == 14
-        runs = (await ac.get("/api/benchmarks")).json()
-        assert len(runs) == 2
+        assert (await ac.get("/api/paycheques/import-logs")).status_code == 403
+        assert (await ac.get("/api/benchmarks")).status_code == 403
+
+        # Developer (user #1) can inspect Alex's seeded logs and batch runs via system filters
+        async with db_session_factory() as session:
+            dev_user = await session.get(User, 1)
+            assert dev_user is not None
+            dev_token = create_access_token(
+                dev_user.id,
+                dev_user.email,
+                dev_user.password_hash,
+                token_version=dev_user.token_version,
+                role=dev_user.role,
+            )
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {dev_token}"},
+        ) as dev_ac:
+            logs = (await dev_ac.get(f"/api/paycheques/import-logs?user_id={user.id}")).json()
+            assert len(logs) == 14
+            runs = (await dev_ac.get(f"/api/benchmarks?user_id={user.id}")).json()
+            assert len(runs) == 2
 
 
 def _make_rsa_jwk_and_signer(kid: str = "test-kid-1"):
@@ -2827,7 +2844,7 @@ async def test_oauth_google_flow(
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         prov = await ac.get("/api/auth/providers")
         assert prov.status_code == 200
-        assert prov.json() == {"google": False}
+        assert prov.json()["google"] is False
 
         unconf = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
         assert unconf.status_code == 302
@@ -2882,7 +2899,7 @@ async def test_oauth_google_flow(
 
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         prov = await ac.get("/api/auth/providers")
-        assert prov.json() == {"google": True}
+        assert prov.json()["google"] is True
 
         # 3. Google start + new OAuth user callback
         g_start = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
@@ -3065,6 +3082,340 @@ async def test_oauth_google_flow(
         )
         assert g_cancel.status_code == 303
         assert g_cancel.headers["location"] == "http://localhost:8080/login?oauth_error=cancelled"
+
+
+@pytest.mark.asyncio
+async def test_rbac_system_impersonation_and_admin_controls(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    from src.auth.constants import UserRole
+    from src.auth.utils import hash_password
+
+    async with db_session_factory() as db:
+        dev = await db.get(User, 1)
+        assert dev is not None
+        assert dev.role == UserRole.DEVELOPER.value
+
+        admin = User(
+            email="admin@example.com",
+            name="Platform Admin",
+            password_hash=hash_password("adminpass123"),
+            role=UserRole.ADMIN.value,
+            is_active=1,
+            token_version=1,
+            created_at="2026-12-03T00:00:00",
+        )
+        admin2 = User(
+            email="admin2@example.com",
+            name="Second Admin",
+            password_hash=hash_password("adminpass123"),
+            role=UserRole.ADMIN.value,
+            is_active=1,
+            token_version=1,
+            created_at="2026-12-03T00:00:00",
+        )
+        db.add_all([admin, admin2])
+        await db.commit()
+        await db.refresh(admin)
+        await db.refresh(admin2)
+
+    transport = ASGITransport(app=app)
+    async with (
+        AsyncClient(transport=transport, base_url="http://test") as user_ac,
+        AsyncClient(transport=transport, base_url="http://test") as dev_ac,
+        AsyncClient(transport=transport, base_url="http://test") as admin_ac,
+    ):
+        # 1. Signup defaults to USER and blocks System/Admin endpoints
+        reg = await user_ac.post(
+            "/api/auth/register",
+            json={"name": "Regular User", "email": "user1@example.com", "password": "password123"},
+        )
+        assert reg.status_code == 201
+        user_obj = reg.json()["user"]
+        assert user_obj["role"] == "USER"
+        user_id = user_obj["id"]
+
+        for method, path in (
+            ("GET", "/api/paycheques/import-logs"),
+            ("GET", "/api/benchmarks"),
+            ("GET", "/api/system/users"),
+            ("GET", "/api/admin/overview"),
+            ("GET", "/api/admin/config"),
+        ):
+            assert (await user_ac.request(method, path)).status_code == 403
+
+        # User creates a source + paycheque so we can test FK-safe delete & inspector later
+        src_resp = await user_ac.post(
+            "/api/sources",
+            json={"name": "Acme Corp", "kind": "job", "color": "#0d7480"},
+        )
+        assert src_resp.status_code == 201
+        src_id = src_resp.json()["id"]
+        pay_resp = await user_ac.post(
+            "/api/paycheques",
+            json={"source_id": src_id, "paid_on": "2026-10-15", "amount": "1500.00"},
+        )
+        assert pay_resp.status_code == 201
+        pay_id = pay_resp.json()["id"]
+
+        # 2. Sign in Developer & Admin
+        dev_login = await dev_ac.post(
+            "/api/auth/login",
+            json={"email": "demo@payday.local", "password": "payday123"},
+        )
+        assert dev_login.status_code == 200
+        assert dev_login.json()["user"]["role"] == "DEVELOPER"
+
+        admin_login = await admin_ac.post(
+            "/api/auth/login",
+            json={"email": "admin@example.com", "password": "adminpass123"},
+        )
+        assert admin_login.status_code == 200
+        assert admin_login.json()["user"]["role"] == "ADMIN"
+
+        # 3. Developer System CRUD (Import Logs, Batch Logs, Users except ADMIN)
+        assert (await dev_ac.get("/api/admin/overview")).status_code == 403
+
+        imp_create = await dev_ac.post(
+            "/api/paycheques/import-logs",
+            json={
+                "user_id": user_id,
+                "stage": "parse",
+                "status": "error",
+                "filename": "broken_stub.pdf",
+                "parser_used": "vision",
+                "duration_ms": 420,
+                "row_count": 0,
+                "warning_count": 1,
+                "error_message": "Timeout during vision pass",
+            },
+        )
+        assert imp_create.status_code == 201
+        imp_log_id = imp_create.json()["id"]
+        assert imp_create.json()["user_email"] == "user1@example.com"
+
+        imp_upd = await dev_ac.put(
+            f"/api/paycheques/import-logs/{imp_log_id}",
+            json={"status": "ok", "warning_count": 0, "error_message": None},
+        )
+        assert imp_upd.status_code == 200
+        assert imp_upd.json()["status"] == "ok"
+
+        batch_create = await dev_ac.post(
+            "/api/benchmarks",
+            json={
+                "user_id": user_id,
+                "status": "ok",
+                "label": "manual-eval",
+                "sample_count": 5,
+                "docs_clean": 4,
+                "field_total": 20,
+                "field_correct": 18,
+                "duration_ms": 1200,
+            },
+        )
+        assert batch_create.status_code == 201
+        batch_id = batch_create.json()["id"]
+        batch_upd = await dev_ac.put(
+            f"/api/benchmarks/{batch_id}",
+            json={"docs_clean": 5, "field_correct": 20},
+        )
+        assert batch_upd.status_code == 200
+        assert batch_upd.json()["docs_clean"] == 5
+
+        # Developer cannot create, modify, suspend, revoke, or delete an ADMIN
+        assert (
+            await dev_ac.post(
+                "/api/system/users",
+                json={
+                    "name": "Evil Admin",
+                    "email": "evil@example.com",
+                    "password": "password123",
+                    "role": "ADMIN",
+                },
+            )
+        ).status_code == 403
+        assert (
+            await dev_ac.put(f"/api/system/users/{admin.id}", json={"name": "Hacked"})
+        ).status_code == 403
+        assert (
+            await dev_ac.post(f"/api/system/users/{admin.id}/revoke-sessions")
+        ).status_code == 403
+        assert (await dev_ac.delete(f"/api/system/users/{admin.id}")).status_code == 403
+
+        # Developer can create another DEVELOPER and USER
+        dev2_resp = await dev_ac.post(
+            "/api/system/users",
+            json={
+                "name": "Dev Two",
+                "email": "dev2@example.com",
+                "password": "password123",
+                "role": "DEVELOPER",
+            },
+        )
+        assert dev2_resp.status_code == 201
+        dev2_id = dev2_resp.json()["id"]
+
+        # 4. Impersonation matrix:
+        # Developer can impersonate USER, cannot impersonate DEVELOPER or ADMIN
+        assert (await dev_ac.post(f"/api/system/users/{dev2_id}/impersonate")).status_code == 403
+        assert (await dev_ac.post(f"/api/system/users/{admin.id}/impersonate")).status_code == 403
+
+        imp_user = await dev_ac.post(f"/api/system/users/{user_id}/impersonate")
+        assert imp_user.status_code == 200
+        imp_user_data = imp_user.json()["user"]
+        assert imp_user_data["id"] == user_id
+        assert imp_user_data["impersonated_by"]["email"] == "demo@payday.local"
+
+        # Impersonating USER: sees USER's paycheques, blocks profile edit & nested impersonation
+        imp_state = (await dev_ac.get("/api/state")).json()
+        assert len(imp_state["paycheques"]) == 1
+        assert (
+            await dev_ac.put("/api/auth/profile", json={"name": "Nope"})
+        ).status_code == 403
+        assert (await dev_ac.post(f"/api/system/users/{dev2_id}/impersonate")).status_code == 403
+
+        # Stop impersonation restores developer session
+        stop_dev = await dev_ac.post("/api/auth/impersonation/stop")
+        assert stop_dev.status_code == 200
+        assert stop_dev.json()["user"]["role"] == "DEVELOPER"
+        assert stop_dev.json()["user"]["impersonated_by"] is None
+
+        # Admin can impersonate DEVELOPER & USER, never another ADMIN
+        assert (
+            await admin_ac.post(f"/api/system/users/{admin2.id}/impersonate")
+        ).status_code == 403
+        imp_dev = await admin_ac.post(f"/api/system/users/{dev2_id}/impersonate")
+        assert imp_dev.status_code == 200
+        assert imp_dev.json()["user"]["impersonated_by"]["role"] == "ADMIN"
+        # Impersonating session cannot hit /api/admin/* or chain-impersonate
+        assert (await admin_ac.get("/api/admin/overview")).status_code == 403
+        assert (await admin_ac.post(f"/api/system/users/{user_id}/impersonate")).status_code == 400
+        assert (await admin_ac.post("/api/auth/impersonation/stop")).status_code == 200
+
+        # Revoking actor's sessions invalidates active impersonation token
+        imp_token = (await dev_ac.post(f"/api/system/users/{user_id}/impersonate")).json()["token"]
+        assert (await dev_ac.post("/api/auth/impersonation/stop")).status_code == 200
+        assert (
+            await admin_ac.post(f"/api/system/users/{dev.id}/revoke-sessions")
+        ).status_code == 200
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {imp_token}"},
+        ) as stale_imp:
+            assert (await stale_imp.get("/api/auth/me")).status_code == 401
+
+        # 5. Admin Overview, Runtime Config, Data Inspector, Audit Log, Session Revoke
+        overview = await admin_ac.get("/api/admin/overview")
+        assert overview.status_code == 200
+        ov = overview.json()
+        assert ov["users"]["total"] >= 5
+        assert ov["finance"]["paycheques_total"] >= 1
+        assert ov["pipeline"]["import_logs_total"] >= 1
+
+        # Disable registration & enable maintenance mode
+        cfg_upd = await admin_ac.put(
+            "/api/admin/config",
+            json={
+                "allow_registration": False,
+                "maintenance_mode": True,
+                "maintenance_message": "Scheduled DB upgrade",
+                "announcement_enabled": True,
+                "announcement_text": "Maintenance window active",
+                "announcement_status": "warning",
+                "max_upload_mb": 2,
+            },
+        )
+        assert cfg_upd.status_code == 200
+        assert cfg_upd.json()["config"]["maintenance_mode"] is True
+
+        # Non-admin blocked by maintenance mode (503), Admin still allowed (200)
+        assert (await user_ac.get("/api/state")).status_code == 503
+        assert (await admin_ac.get("/api/admin/overview")).status_code == 200
+
+        async with AsyncClient(transport=transport, base_url="http://test") as anon_ac:
+            assert (
+                await anon_ac.post(
+                    "/api/auth/register",
+                    json={
+                        "name": "Blocked",
+                        "email": "blocked@example.com",
+                        "password": "password123",
+                    },
+                )
+            ).status_code == 503
+
+        # Turn off maintenance mode, keep allow_registration=False
+        await admin_ac.put("/api/admin/config", json={"maintenance_mode": False})
+        async with AsyncClient(transport=transport, base_url="http://test") as anon_ac:
+            assert (
+                await anon_ac.post(
+                    "/api/auth/register",
+                    json={
+                        "name": "Blocked",
+                        "email": "blocked@example.com",
+                        "password": "password123",
+                    },
+                )
+            ).status_code == 403
+
+        # Reset config restores defaults
+        cfg_reset = await admin_ac.post("/api/admin/config/reset")
+        assert cfg_reset.status_code == 200
+        assert cfg_reset.json()["config"]["allow_registration"] is True
+
+        # Data Inspector & support delete
+        ws = await admin_ac.get(f"/api/admin/users/{user_id}/workspace")
+        assert ws.status_code == 200
+        assert len(ws.json()["sources"]) == 1
+        assert len(ws.json()["paycheques"]) == 1
+        # Source with paycheque returns 409; deleting paycheque then source succeeds
+        assert (
+            await admin_ac.delete(f"/api/admin/users/{user_id}/sources/{src_id}")
+        ).status_code == 409
+        assert (
+            await admin_ac.delete(f"/api/admin/users/{user_id}/paycheques/{pay_id}")
+        ).status_code == 200
+        assert (
+            await admin_ac.delete(f"/api/admin/users/{user_id}/sources/{src_id}")
+        ).status_code == 200
+
+        # Last active ADMIN guard (delete admin2, then admin cannot self-demote or suspend)
+        assert (await admin_ac.delete(f"/api/system/users/{admin2.id}")).status_code == 200
+        assert (
+            await admin_ac.put(f"/api/system/users/{admin.id}", json={"role": "DEVELOPER"})
+        ).status_code == 400
+        assert (
+            await admin_ac.put(f"/api/system/users/{admin.id}", json={"is_active": False})
+        ).status_code == 400
+
+        # Revoke all non-admin sessions invalidates user_ac but keeps admin_ac active
+        rev_all = await admin_ac.post("/api/admin/sessions/revoke-all")
+        assert rev_all.status_code == 200
+        assert rev_all.json()["revoked_users_count"] >= 2
+        assert (await user_ac.get("/api/auth/me")).status_code == 401
+        assert (await admin_ac.get("/api/auth/me")).status_code == 200
+
+        # FK-safe user deletion on user with remaining logs/sources/paycheques
+        assert (await admin_ac.delete(f"/api/system/users/{user_id}")).status_code == 200
+
+        # Prune logs & Audit log CSV export
+        assert (
+            await admin_ac.post(
+                "/api/paycheques/import-logs/prune", json={"older_than_days": 0}
+            )
+        ).status_code == 200
+        assert (
+            await admin_ac.post("/api/benchmarks/prune", json={"older_than_days": 0})
+        ).status_code == 200
+
+        audit_list = await admin_ac.get("/api/admin/audit-logs")
+        assert audit_list.status_code == 200
+        assert any(a["action"] == "user.delete" for a in audit_list.json())
+        audit_csv = await admin_ac.get("/api/admin/audit-logs/export.csv")
+        assert audit_csv.status_code == 200
+        assert "actor_email,actor_role,action" in audit_csv.text
 
 
 if __name__ == "__main__":

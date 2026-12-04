@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.admin.config_service import get_active_parse_config
 from src.config import settings
 from src.exceptions import BadRequestError, is_fk_violation
 from src.paycheques import import_logs
@@ -64,16 +65,25 @@ async def parse_and_log(
     t0 = time.monotonic()
     trace = PipelineTrace()
     file_sha256 = hashlib.sha256(content).hexdigest()
+    active_cfg = get_active_parse_config()
+    effective_ocr = active_cfg.ocr_runtime if active_cfg is not None else settings.OCR_RUNTIME
+    effective_vision = (
+        active_cfg.vision_model_name
+        if active_cfg is not None and active_cfg.effective_vision_base_url
+        else (
+            settings.VISION_MODEL_NAME
+            if active_cfg is None and settings.effective_vision_base_url
+            else None
+        )
+    )
     log_meta: dict[str, Any] = {
         "user_id": user_id,
         "stage": "parse",
         "filename": filename,
         "file_size_bytes": len(content),
         "file_sha256": file_sha256,
-        "ocr_runtime": settings.OCR_RUNTIME,
-        "vision_model": (
-            settings.VISION_MODEL_NAME if settings.effective_vision_base_url else None
-        ),
+        "ocr_runtime": effective_ocr,
+        "vision_model": effective_vision,
         "benchmark_run_id": benchmark_run_id,
     }
     try:

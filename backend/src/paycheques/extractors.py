@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pdfplumber
 
+from src.admin.config_service import get_active_parse_config
 from src.config import settings
 
 MAX_PDF_TEXT_PAGES = 15
@@ -220,8 +221,23 @@ VISION_PROMPT = (
 )
 
 
+def _effective_vision_base_url() -> str | None:
+    cfg = get_active_parse_config()
+    return cfg.effective_vision_base_url if cfg is not None else settings.effective_vision_base_url
+
+
+def _effective_vision_model_name() -> str:
+    cfg = get_active_parse_config()
+    return cfg.vision_model_name if cfg is not None else settings.VISION_MODEL_NAME
+
+
+def _effective_vision_timeout_seconds() -> float:
+    cfg = get_active_parse_config()
+    return cfg.vision_timeout_seconds if cfg is not None else settings.VISION_TIMEOUT_SECONDS
+
+
 def vision_available() -> bool:
-    return settings.effective_vision_base_url is not None
+    return _effective_vision_base_url() is not None
 
 
 def _encode_vision_jpeg_b64(img) -> str:
@@ -250,7 +266,7 @@ def _parse_json_object(raw: str) -> dict:
 async def vision_extract(images: list, known_sources: Sequence[str] = ()) -> dict:
     import httpx
 
-    base_url = (settings.effective_vision_base_url or "").rstrip("/")
+    base_url = (_effective_vision_base_url() or "").rstrip("/")
     prompt = VISION_PROMPT
     clean_sources = [s.strip() for s in known_sources if s.strip()][:20]
     if clean_sources:
@@ -264,13 +280,13 @@ async def vision_extract(images: list, known_sources: Sequence[str] = ()) -> dic
         )
     content_blocks.append({"type": "text", "text": prompt})
 
-    timeout = httpx.Timeout(settings.VISION_TIMEOUT_SECONDS, connect=2.0)
+    timeout = httpx.Timeout(_effective_vision_timeout_seconds(), connect=2.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.post(
             f"{base_url}/chat/completions",
             headers={"Authorization": f"Bearer {settings.VISION_API_KEY}"},
             json={
-                "model": settings.VISION_MODEL_NAME,
+                "model": _effective_vision_model_name(),
                 "temperature": 0.0,
                 "response_format": {"type": "json_object"},
                 "messages": [{"role": "user", "content": content_blocks}],

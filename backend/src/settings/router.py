@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from src.auth.dependencies import CurrentUserDep
+from src.auth.dependencies import AuthContextDep, CurrentUserDep
 from src.database import DBDep
 from src.models import ErrorResponse, OkResponse
 from src.settings import service
@@ -18,8 +18,8 @@ router = APIRouter(
     summary="Get full application state",
     description="Returns all sources, paycheques, and settings in a single snapshot.",
 )
-async def get_state(db: DBDep, current_user: CurrentUserDep) -> StateResponse:
-    return await service.get_full_state(db, current_user)
+async def get_state(db: DBDep, ctx: AuthContextDep) -> StateResponse:
+    return await service.get_full_state(db, ctx.user, impersonator=ctx.impersonator)
 
 
 @router.put(

@@ -5,7 +5,9 @@ from typing import Any
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.admin.router import router as admin_router
 from src.allocations import router as allocations_router
+from src.auth.router import app_status_router
 from src.auth.router import router as auth_router
 from src.benchmarks.router import router as benchmarks_router
 from src.config import settings
@@ -16,6 +18,7 @@ from src.paycheques.router import export_router as paycheques_export_router
 from src.paycheques.router import router as paycheques_router
 from src.settings.router import router as settings_router
 from src.sources.router import router as sources_router
+from src.system.router import router as system_router
 
 SHOW_DOCS_IN = {"local", "staging"}
 
@@ -57,6 +60,7 @@ async def add_no_store_header(
 
 register_exception_handlers(app)
 
+app.include_router(app_status_router)
 app.include_router(auth_router)
 app.include_router(sources_router)
 app.include_router(paycheques_router)
@@ -64,6 +68,8 @@ app.include_router(paycheques_export_router)
 app.include_router(settings_router)
 app.include_router(allocations_router)
 app.include_router(benchmarks_router)
+app.include_router(system_router)
+app.include_router(admin_router)
 
 
 @app.get(

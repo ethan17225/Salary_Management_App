@@ -4,16 +4,24 @@ import hashlib
 import json
 import logging
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.auth.models import User
 from src.benchmarks.models import BenchmarkRun
-from src.benchmarks.schemas import BenchmarkManifest, BenchmarkResult
+from src.benchmarks.schemas import (
+    BenchmarkManifest,
+    BenchmarkResult,
+    BenchmarkRunCreate,
+    BenchmarkRunSummary,
+    BenchmarkRunUpdate,
+)
 from src.config import settings
+from src.exceptions import BadRequestError
 from src.paycheques import extractors
 from src.paycheques.schemas import ParsedPaychequeRow
 from src.paycheques.service import parse_and_log
@@ -143,18 +151,164 @@ async def run_benchmark(
     return run
 
 
-async def list_runs(db: AsyncSession, user_id: int, limit: int = 100) -> list[BenchmarkRun]:
-    res = await db.execute(
-        select(BenchmarkRun)
-        .where(BenchmarkRun.user_id == user_id)
-        .order_by(BenchmarkRun.id.desc())
-        .limit(limit)
+def serialize_run_summary(
+    run: BenchmarkRun,
+    *,
+    user_email: str | None = None,
+    user_name: str | None = None,
+) -> BenchmarkRunSummary:
+    return BenchmarkRunSummary(
+        id=run.id,
+        user_id=run.user_id,
+        user_email=user_email,
+        user_name=user_name,
+        created_at=run.created_at,
+        finished_at=run.finished_at,
+        status=run.status,  # type: ignore[arg-type]
+        label=run.label,
+        ocr_runtime=run.ocr_runtime,
+        vision_model=run.vision_model,
+        prompt_sha256=run.prompt_sha256,
+        sample_count=run.sample_count,
+        docs_clean=run.docs_clean,
+        field_total=run.field_total,
+        field_correct=run.field_correct,
+        duration_ms=run.duration_ms,
+        error_message=run.error_message,
     )
-    return list(res.scalars().all())
 
 
-async def get_run(db: AsyncSession, run_id: int, user_id: int) -> BenchmarkRun | None:
-    res = await db.execute(
-        select(BenchmarkRun).where(BenchmarkRun.id == run_id, BenchmarkRun.user_id == user_id)
+async def list_runs(
+    db: AsyncSession,
+    user_id: int | None = None,
+    limit: int = 100,
+    status_filter: str | None = None,
+) -> list[tuple[BenchmarkRun, str | None, str | None]]:
+    stmt = select(BenchmarkRun, User.email, User.name).outerjoin(
+        User, User.id == BenchmarkRun.user_id
     )
-    return res.scalar_one_or_none()
+    if user_id is not None:
+        stmt = stmt.where(BenchmarkRun.user_id == user_id)
+    if status_filter is not None:
+        stmt = stmt.where(BenchmarkRun.status == status_filter)
+    stmt = stmt.order_by(BenchmarkRun.id.desc()).limit(limit)
+    res = await db.execute(stmt)
+    return [(row[0], row[1], row[2]) for row in res.all()]
+
+
+async def get_run(
+    db: AsyncSession, run_id: int, user_id: int | None = None
+) -> tuple[BenchmarkRun, str | None, str | None] | None:
+    stmt = (
+        select(BenchmarkRun, User.email, User.name)
+        .outerjoin(User, User.id == BenchmarkRun.user_id)
+        .where(BenchmarkRun.id == run_id)
+    )
+    if user_id is not None:
+        stmt = stmt.where(BenchmarkRun.user_id == user_id)
+    res = await db.execute(stmt)
+    row = res.first()
+    if row is None:
+        return None
+    return (row[0], row[1], row[2])
+
+
+async def create_manual_run(
+    db: AsyncSession,
+    *,
+    owner_user_id: int,
+    payload: BenchmarkRunCreate,
+) -> tuple[BenchmarkRun, str | None, str | None]:
+    target_user = await db.get(User, owner_user_id)
+    if target_user is None:
+        raise BadRequestError("Target user does not exist.")
+    now = _now()
+    run = BenchmarkRun(
+        user_id=owner_user_id,
+        created_at=now,
+        finished_at=None if payload.status == "running" else now,
+        status=payload.status,
+        label=(payload.label or "").strip() or None,
+        ocr_runtime=(payload.ocr_runtime or "").strip() or None,
+        vision_model=(payload.vision_model or "").strip() or None,
+        sample_count=payload.sample_count,
+        docs_clean=payload.docs_clean,
+        field_total=payload.field_total,
+        field_correct=payload.field_correct,
+        duration_ms=payload.duration_ms,
+        error_message=(payload.error_message or "").strip() or None,
+        results_json="[]",
+    )
+    db.add(run)
+    await db.flush()
+    return (run, target_user.email, target_user.name)
+
+
+async def update_run(
+    db: AsyncSession,
+    run: BenchmarkRun,
+    payload: BenchmarkRunUpdate,
+) -> tuple[BenchmarkRun, str | None, str | None]:
+    fields = payload.model_fields_set
+    new_sample_count = (
+        payload.sample_count if payload.sample_count is not None else run.sample_count
+    )
+    new_docs_clean = payload.docs_clean if payload.docs_clean is not None else run.docs_clean
+    new_field_total = payload.field_total if payload.field_total is not None else run.field_total
+    new_field_correct = (
+        payload.field_correct if payload.field_correct is not None else run.field_correct
+    )
+    if new_docs_clean > new_sample_count:
+        raise BadRequestError("Clean files cannot exceed sample count.")
+    if new_field_correct > new_field_total:
+        raise BadRequestError("Correct fields cannot exceed total fields.")
+
+    if "status" in fields and payload.status is not None:
+        run.status = payload.status
+        if payload.status != "running" and run.finished_at is None:
+            run.finished_at = _now()
+    if "label" in fields:
+        run.label = (payload.label or "").strip() or None
+    if "ocr_runtime" in fields:
+        run.ocr_runtime = (payload.ocr_runtime or "").strip() or None
+    if "vision_model" in fields:
+        run.vision_model = (payload.vision_model or "").strip() or None
+    if "duration_ms" in fields and payload.duration_ms is not None:
+        run.duration_ms = payload.duration_ms
+    if "error_message" in fields:
+        run.error_message = (payload.error_message or "").strip() or None
+
+    run.sample_count = new_sample_count
+    run.docs_clean = new_docs_clean
+    run.field_total = new_field_total
+    run.field_correct = new_field_correct
+
+    await db.flush()
+    owner = await db.get(User, run.user_id)
+    return (run, owner.email if owner else None, owner.name if owner else None)
+
+
+async def delete_run(db: AsyncSession, run: BenchmarkRun) -> None:
+    await db.delete(run)
+    await db.flush()
+
+
+async def prune_runs(
+    db: AsyncSession,
+    *,
+    older_than_days: int,
+    status_filter: str | None = None,
+    user_id: int | None = None,
+) -> int:
+    stmt = delete(BenchmarkRun)
+    if older_than_days > 0:
+        cutoff = (datetime.now(UTC) - timedelta(days=older_than_days)).isoformat(
+            timespec="milliseconds"
+        )
+        stmt = stmt.where(BenchmarkRun.created_at < cutoff)
+    if status_filter is not None:
+        stmt = stmt.where(BenchmarkRun.status == status_filter)
+    if user_id is not None:
+        stmt = stmt.where(BenchmarkRun.user_id == user_id)
+    res = await db.execute(stmt)
+    return int(res.rowcount or 0)

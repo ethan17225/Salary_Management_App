@@ -5,12 +5,15 @@ import httpx
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import RedirectResponse
 
+from src.admin.config_service import get_effective_app_config, record_audit_log
 from src.auth import oauth, service
-from src.auth.dependencies import CurrentUserDep
+from src.auth.constants import ErrorCode, UserRole
+from src.auth.dependencies import AuthContextDep
 from src.auth.models import User
 from src.auth.schemas import (
     AuthProvidersResponse,
     AuthResponse,
+    PublicAppStatus,
     UserLogin,
     UserRegister,
     UserResponse,
@@ -19,7 +22,12 @@ from src.auth.schemas import (
 from src.auth.utils import create_access_token
 from src.config import settings
 from src.database import DBDep
-from src.exceptions import BadRequestError, NotFoundError
+from src.exceptions import (
+    BadRequestError,
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+)
 from src.models import ErrorResponse, OkResponse
 
 logger = logging.getLogger(__name__)
@@ -29,12 +37,17 @@ router = APIRouter(
     tags=["auth"],
 )
 
+app_status_router = APIRouter(
+    prefix="/api",
+    tags=["auth"],
+)
 
-def _set_session_cookie(response: Response, token: str) -> None:
+
+def set_session_cookie(response: Response, token: str, *, max_age: int | None = None) -> None:
     response.set_cookie(
         key=settings.AUTH_COOKIE_NAME,
         value=token,
-        max_age=settings.AUTH_TOKEN_TTL_SECONDS,
+        max_age=settings.AUTH_TOKEN_TTL_SECONDS if max_age is None else max_age,
         httponly=True,
         samesite="lax",
         secure=settings.AUTH_COOKIE_SECURE,
@@ -47,8 +60,14 @@ async def _issue_session_response(
     db: DBDep,
     user: User,
 ) -> AuthResponse:
-    token = create_access_token(user.id, user.email, user.password_hash)
-    _set_session_cookie(response, token)
+    token = create_access_token(
+        user.id,
+        user.email,
+        user.password_hash,
+        token_version=user.token_version,
+        role=user.role,
+    )
+    set_session_cookie(response, token)
     return AuthResponse(user=await service.build_user_response(db, user), token=token)
 
 
@@ -62,6 +81,25 @@ def _oauth_error_redirect(reason: str, *, clear_cookie: bool = False) -> Redirec
     return resp
 
 
+@app_status_router.get(
+    "/app-status",
+    status_code=status.HTTP_200_OK,
+    summary="Public application status",
+    description="Returns maintenance mode, announcement banner, and signup availability.",
+)
+async def get_app_status(db: DBDep) -> PublicAppStatus:
+    cfg = await get_effective_app_config(db)
+    return PublicAppStatus(
+        maintenance_mode=cfg.maintenance_mode,
+        maintenance_message=cfg.maintenance_message,
+        announcement_enabled=cfg.announcement_enabled,
+        announcement_text=cfg.announcement_text,
+        announcement_status=cfg.announcement_status,
+        allow_registration=cfg.allow_registration,
+        demo_login=settings.ENVIRONMENT == "local" and cfg.enable_demo_login,
+    )
+
+
 @router.post(
     "/register",
     status_code=status.HTTP_201_CREATED,
@@ -69,6 +107,10 @@ def _oauth_error_redirect(reason: str, *, clear_cookie: bool = False) -> Redirec
     description="Registers a new user account and starts an authenticated session.",
     responses={
         status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse, "description": "Validation error"},
+        status.HTTP_403_FORBIDDEN: {
+            "model": ErrorResponse,
+            "description": "Registration disabled",
+        },
         status.HTTP_409_CONFLICT: {"model": ErrorResponse, "description": "Email already exists"},
     },
 )
@@ -77,6 +119,11 @@ async def register(
     db: DBDep,
     response: Response,
 ) -> AuthResponse:
+    cfg = await get_effective_app_config(db)
+    if cfg.maintenance_mode:
+        raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
+    if not cfg.allow_registration:
+        raise ForbiddenError(ErrorCode.REGISTRATION_DISABLED)
     user = await service.register_user(db, payload)
     return await _issue_session_response(response, db, user)
 
@@ -92,6 +139,7 @@ async def register(
             "model": ErrorResponse,
             "description": "Invalid credentials",
         },
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse, "description": "Account suspended"},
     },
 )
 async def login(
@@ -99,7 +147,10 @@ async def login(
     db: DBDep,
     response: Response,
 ) -> AuthResponse:
+    cfg = await get_effective_app_config(db)
     user = await service.authenticate_user(db, payload)
+    if cfg.maintenance_mode and user.role != UserRole.ADMIN.value:
+        raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
     return await _issue_session_response(response, db, user)
 
 
@@ -107,14 +158,17 @@ async def login(
     "/demo",
     status_code=status.HTTP_200_OK,
     summary="Sign in to demo account",
-    description="Starts an authenticated session for the seeded Demo User account.",
+    description="Starts an authenticated session for the seeded demo account.",
 )
 async def login_demo(
     db: DBDep,
     response: Response,
 ) -> AuthResponse:
-    if settings.ENVIRONMENT != "local" or not settings.ENABLE_DEMO_LOGIN:
+    cfg = await get_effective_app_config(db)
+    if settings.ENVIRONMENT != "local" or not cfg.enable_demo_login:
         raise NotFoundError()
+    if cfg.maintenance_mode:
+        raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
     user = await service.login_demo_user(db)
     return await _issue_session_response(response, db, user)
 
@@ -142,8 +196,8 @@ async def logout(response: Response) -> OkResponse:
         },
     },
 )
-async def get_me(current_user: CurrentUserDep, db: DBDep) -> UserResponse:
-    return await service.build_user_response(db, current_user)
+async def get_me(ctx: AuthContextDep, db: DBDep) -> UserResponse:
+    return await service.build_user_response(db, ctx.user, impersonator=ctx.impersonator)
 
 
 @router.put(
@@ -157,26 +211,66 @@ async def get_me(current_user: CurrentUserDep, db: DBDep) -> UserResponse:
             "model": ErrorResponse,
             "description": "Authentication required",
         },
+        status.HTTP_403_FORBIDDEN: {
+            "model": ErrorResponse,
+            "description": "Cannot edit credentials while impersonating",
+        },
     },
 )
 async def update_profile(
     payload: UserUpdate,
-    current_user: CurrentUserDep,
+    ctx: AuthContextDep,
     db: DBDep,
     response: Response,
 ) -> AuthResponse:
-    updated = await service.update_user_profile(db, current_user, payload)
+    if ctx.is_impersonating:
+        raise ForbiddenError("Cannot modify account credentials while impersonating.")
+    updated = await service.update_user_profile(db, ctx.user, payload)
     return await _issue_session_response(response, db, updated)
+
+
+@router.post(
+    "/impersonation/stop",
+    status_code=status.HTTP_200_OK,
+    summary="Stop impersonating user",
+    description="Restores the original administrator or developer session.",
+)
+async def stop_impersonation(
+    ctx: AuthContextDep,
+    db: DBDep,
+    response: Response,
+) -> AuthResponse:
+    if ctx.impersonator is None:
+        raise BadRequestError("No active impersonation session.")
+    actor = ctx.impersonator
+    await record_audit_log(
+        db,
+        actor=actor,
+        action="impersonation.stop",
+        target_type="user",
+        target_id=ctx.user.id,
+        summary=f"Stopped impersonating {ctx.user.email}",
+        details={"target_email": ctx.user.email, "target_role": ctx.user.role},
+        commit=True,
+    )
+    return await _issue_session_response(response, db, actor)
 
 
 @router.get(
     "/providers",
     status_code=status.HTTP_200_OK,
-    summary="List configured OAuth providers",
-    description="Reports whether Google sign-in is configured.",
+    summary="List configured auth providers and flags",
+    description="Reports Google OAuth, demo login, registration, and maintenance flags.",
 )
-async def get_auth_providers() -> AuthProvidersResponse:
-    return AuthProvidersResponse(google=settings.google_oauth_enabled)
+async def get_auth_providers(db: DBDep) -> AuthProvidersResponse:
+    cfg = await get_effective_app_config(db)
+    return AuthProvidersResponse(
+        google=settings.google_oauth_enabled,
+        demo_login=settings.ENVIRONMENT == "local" and cfg.enable_demo_login,
+        allow_registration=cfg.allow_registration,
+        maintenance_mode=cfg.maintenance_mode,
+        maintenance_message=cfg.maintenance_message,
+    )
 
 
 @router.get(
@@ -226,6 +320,7 @@ async def google_oauth_callback(
         return _oauth_error_redirect("failed", clear_cookie=True)
 
     try:
+        cfg = await get_effective_app_config(db)
         state_claims = oauth.verify_oauth_state_token(state, "google")
         raw_cookie = request.cookies.get(oauth.OAUTH_STATE_COOKIE_NAME)
         if not raw_cookie:
@@ -244,16 +339,36 @@ async def google_oauth_callback(
             f"{settings.public_app_origin}/api/auth/oauth/google/callback",
             cookie_data["nonce"],
         )
-        user = await service.authenticate_oauth_user(db, identity)
+        user = await service.authenticate_oauth_user(
+            db, identity, allow_registration=cfg.allow_registration
+        )
+        if cfg.maintenance_mode and user.role != UserRole.ADMIN.value:
+            raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
+    except ForbiddenError as exc:
+        reason = (
+            "suspended"
+            if exc.detail == ErrorCode.ACCOUNT_SUSPENDED
+            else "registration_closed"
+        )
+        return _oauth_error_redirect(reason, clear_cookie=True)
+    except ServiceUnavailableError:
+        return _oauth_error_redirect("maintenance", clear_cookie=True)
     except (oauth.OAuthError, BadRequestError, httpx.HTTPError) as exc:
         logger.warning("Google OAuth callback failed: %s", exc)
         return _oauth_error_redirect("failed", clear_cookie=True)
 
-    token = create_access_token(user.id, user.email, user.password_hash)
+    token = create_access_token(
+        user.id,
+        user.email,
+        user.password_hash,
+        token_version=user.token_version,
+        role=user.role,
+    )
+    dest = "/admin" if user.role == UserRole.ADMIN.value else "/"
     resp = RedirectResponse(
-        f"{settings.public_app_origin}/",
+        f"{settings.public_app_origin}{dest}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
-    _set_session_cookie(resp, token)
+    set_session_cookie(resp, token)
     resp.delete_cookie(key=oauth.OAUTH_STATE_COOKIE_NAME, path="/api/auth/oauth")
     return resp

@@ -9,14 +9,27 @@ from src.auth.constants import (
     DEMO_USER_EMAIL,
     MAX_EMAIL_LENGTH,
     MAX_USER_NAME_LENGTH,
+    SHOWCASE_DEMO_EMAIL,
     ErrorCode,
+    UserRole,
 )
 from src.auth.exceptions import DuplicateEmailError, InvalidCredentialsError
 from src.auth.models import User, UserIdentity
 from src.auth.oauth import OAuthIdentity
-from src.auth.schemas import _EMAIL_PATTERN, UserLogin, UserRegister, UserResponse, UserUpdate
+from src.auth.schemas import (
+    _EMAIL_PATTERN,
+    ImpersonatorInfo,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+    UserUpdate,
+)
 from src.auth.utils import hash_password, verify_password
-from src.exceptions import BadRequestError, NotFoundError, is_unique_violation
+from src.exceptions import BadRequestError, ForbiddenError, NotFoundError, is_unique_violation
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
@@ -40,25 +53,49 @@ async def get_user_auth_providers(db: AsyncSession, user_id: int) -> list[str]:
     return list(res.scalars().all())
 
 
-async def build_user_response(db: AsyncSession, user: User) -> UserResponse:
+async def build_user_response(
+    db: AsyncSession,
+    user: User,
+    *,
+    impersonator: User | None = None,
+) -> UserResponse:
     providers = await get_user_auth_providers(db, user.id)
+    imp_info = (
+        ImpersonatorInfo(
+            id=impersonator.id,
+            email=impersonator.email,
+            name=impersonator.name,
+            role=UserRole(impersonator.role),
+        )
+        if impersonator is not None
+        else None
+    )
     return UserResponse(
         id=user.id,
         email=user.email,
         name=user.name,
+        role=UserRole(user.role),
+        is_active=bool(user.is_active),
+        last_login_at=user.last_login_at,
         created_at=user.created_at,
         has_password=user.has_password,
         auth_providers=providers,
+        impersonated_by=imp_info,
     )
 
 
 async def register_user(db: AsyncSession, payload: UserRegister) -> User:
     password_hash = await asyncio.to_thread(hash_password, payload.password)
+    now = _now_iso()
     user = User(
         email=payload.email,
         name=payload.name,
         password_hash=password_hash,
-        created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        role=UserRole.USER.value,
+        is_active=1,
+        token_version=1,
+        last_login_at=now,
+        created_at=now,
     )
     db.add(user)
     try:
@@ -78,10 +115,21 @@ async def authenticate_user(db: AsyncSession, payload: UserLogin) -> User:
         verify_password, payload.password, user.password_hash
     ):
         raise InvalidCredentialsError()
+    if user.is_active != 1:
+        raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
+    user.last_login_at = _now_iso()
+    await db.commit()
+    await db.refresh(user)
     return user
 
 
-async def authenticate_oauth_user(db: AsyncSession, identity: OAuthIdentity) -> User:
+async def authenticate_oauth_user(
+    db: AsyncSession,
+    identity: OAuthIdentity,
+    *,
+    allow_registration: bool = True,
+) -> User:
+    now = _now_iso()
     stmt = select(UserIdentity).where(
         UserIdentity.provider == identity.provider,
         UserIdentity.provider_subject == identity.subject,
@@ -90,15 +138,21 @@ async def authenticate_oauth_user(db: AsyncSession, identity: OAuthIdentity) -> 
     if existing_identity is not None:
         user = await get_user_by_id(db, existing_identity.user_id)
         if user is not None:
+            if user.is_active != 1:
+                raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
+            user.last_login_at = now
+            await db.commit()
+            await db.refresh(user)
             return user
 
     email = (identity.email or "").strip().lower()
     if len(email) > MAX_EMAIL_LENGTH or not _EMAIL_PATTERN.fullmatch(email):
         raise BadRequestError(ErrorCode.INVALID_EMAIL)
 
-    now = datetime.now(UTC).isoformat(timespec="seconds")
     user = await get_user_by_email(db, email)
     if user is not None:
+        if user.is_active != 1:
+            raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
         if not identity.email_verified:
             raise BadRequestError("Email must be verified by provider.")
         db.add(
@@ -110,12 +164,17 @@ async def authenticate_oauth_user(db: AsyncSession, identity: OAuthIdentity) -> 
                 created_at=now,
             )
         )
+        user.last_login_at = now
         try:
             await db.commit()
         except IntegrityError as exc:
             await db.rollback()
             raise BadRequestError("Could not link provider account.") from exc
+        await db.refresh(user)
         return user
+
+    if not allow_registration:
+        raise ForbiddenError(ErrorCode.REGISTRATION_DISABLED)
 
     raw_name = (identity.name or "").strip()
     fallback_name = email.split("@", 1)[0].strip()
@@ -124,6 +183,10 @@ async def authenticate_oauth_user(db: AsyncSession, identity: OAuthIdentity) -> 
         email=email,
         name=display_name,
         password_hash="",
+        role=UserRole.USER.value,
+        is_active=1,
+        token_version=1,
+        last_login_at=now,
         created_at=now,
     )
     db.add(user)
@@ -149,7 +212,12 @@ async def authenticate_oauth_user(db: AsyncSession, identity: OAuthIdentity) -> 
 async def login_demo_user(db: AsyncSession) -> User:
     user = await get_user_by_email(db, DEMO_USER_EMAIL)
     if user is None:
+        user = await get_user_by_email(db, SHOWCASE_DEMO_EMAIL)
+    if user is None or user.is_active != 1 or user.role == UserRole.ADMIN.value:
         raise NotFoundError("Demo account is not available.")
+    user.last_login_at = _now_iso()
+    await db.commit()
+    await db.refresh(user)
     return user
 
 
@@ -163,6 +231,7 @@ async def update_user_profile(db: AsyncSession, user: User, payload: UserUpdate)
             ):
                 raise BadRequestError(ErrorCode.CURRENT_PASSWORD_INCORRECT)
         user.password_hash = await asyncio.to_thread(hash_password, payload.new_password)
+        user.token_version += 1
 
     user.name = payload.name
     await db.commit()

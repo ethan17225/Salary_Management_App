@@ -187,6 +187,9 @@ class PaychequeImportResponse(CustomModel):
 
 class ImportPipelineLogSummary(CustomModel):
     id: int
+    user_id: int
+    user_email: str | None = None
+    user_name: str | None = None
     created_at: str
     stage: Literal["parse", "import"]
     status: Literal["ok", "error"]
@@ -211,3 +214,43 @@ class ImportPipelineLogDetail(ImportPipelineLogSummary):
     steps: list[dict[str, Any]] = Field(default_factory=list)
     response: dict[str, Any] | None = None
     linked_import_ids: list[int] = Field(default_factory=list)
+
+
+class ImportLogCreate(CustomModel):
+    user_id: int | None = Field(default=None, ge=1)
+    stage: Literal["parse", "import"] = "parse"
+    status: Literal["ok", "error"] = "ok"
+    filename: str | None = Field(default=None, max_length=255)
+    parser_used: Literal["tabular", "pdf_text", "vision", "ocr"] | None = None
+    ocr_runtime: str | None = Field(default=None, max_length=40)
+    vision_model: str | None = Field(default=None, max_length=120)
+    used_llm_fallback: bool = False
+    duration_ms: int = Field(default=0, ge=0, le=86_400_000)
+    row_count: int = Field(default=0, ge=0, le=100_000)
+    warning_count: int = Field(default=0, ge=0, le=100_000)
+    error_message: str | None = Field(default=None, max_length=1000)
+
+
+class ImportLogUpdate(CustomModel):
+    stage: Literal["parse", "import"] | None = None
+    status: Literal["ok", "error"] | None = None
+    filename: str | None = Field(default=None, max_length=255)
+    parser_used: Literal["tabular", "pdf_text", "vision", "ocr"] | None = None
+    ocr_runtime: str | None = Field(default=None, max_length=40)
+    vision_model: str | None = Field(default=None, max_length=120)
+    used_llm_fallback: bool | None = None
+    duration_ms: int | None = Field(default=None, ge=0, le=86_400_000)
+    row_count: int | None = Field(default=None, ge=0, le=100_000)
+    warning_count: int | None = Field(default=None, ge=0, le=100_000)
+    error_message: str | None = Field(default=None, max_length=1000)
+
+
+class LogPruneRequest(CustomModel):
+    older_than_days: int = Field(default=30, ge=0, le=3650)
+    status: Literal["ok", "error"] | None = None
+    user_id: int | None = Field(default=None, ge=1)
+
+
+class LogPruneResponse(CustomModel):
+    ok: bool = True
+    deleted_count: int

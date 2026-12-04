@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.allocations import AllocationRule
-from src.auth.constants import DEMO_USER_EMAIL
+from src.auth.constants import DEMO_USER_EMAIL, UserRole
 from src.auth.models import User
 from src.auth.utils import hash_password
 from src.benchmarks.models import BenchmarkRun
@@ -28,7 +28,7 @@ from src.sources.models import Source, SourceAlias
 
 DEFAULT_EMAIL = "alex@payday.local"
 DEFAULT_NAME = "Alex Rivera"
-DEFAULT_PASSWORD = "payday123"
+DEFAULT_PASSWORD = "doimklamchosuagaugau"
 
 
 def _sha256(label: str) -> str:
@@ -91,6 +91,9 @@ async def seed_demo_user(
         email=normalized_email,
         name=name.strip(),
         password_hash=hash_password(password),
+        role=UserRole.USER.value,
+        is_active=1,
+        token_version=1,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
     db.add(user)

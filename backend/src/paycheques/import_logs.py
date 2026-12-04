@@ -1,16 +1,20 @@
-"""Structured trace collector and SQLite persistence for import pipeline telemetry."""
+"""Structured trace collector and persistence for import pipeline telemetry."""
 
 import json
 import logging
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.auth.models import User
+from src.exceptions import BadRequestError
 from src.paycheques.models import ImportPipelineLog
 from src.paycheques.schemas import (
+    ImportLogCreate,
+    ImportLogUpdate,
     ImportPipelineLogDetail,
     ImportPipelineLogSummary,
     ParseResponse,
@@ -155,14 +159,18 @@ async def save_import_log(
 async def list_import_logs(
     db: AsyncSession,
     *,
-    user_id: int,
+    user_id: int | None = None,
     limit: int = 50,
     stage: str | None = None,
     status_filter: str | None = None,
     parser_used: str | None = None,
     has_warnings: bool | None = None,
-) -> list[ImportPipelineLog]:
-    stmt = select(ImportPipelineLog).where(ImportPipelineLog.user_id == user_id)
+) -> list[tuple[ImportPipelineLog, str | None, str | None]]:
+    stmt = select(ImportPipelineLog, User.email, User.name).outerjoin(
+        User, User.id == ImportPipelineLog.user_id
+    )
+    if user_id is not None:
+        stmt = stmt.where(ImportPipelineLog.user_id == user_id)
     if stage is not None:
         stmt = stmt.where(ImportPipelineLog.stage == stage)
     if status_filter is not None:
@@ -175,33 +183,134 @@ async def list_import_logs(
         stmt = stmt.where(ImportPipelineLog.warning_count == 0)
     stmt = stmt.order_by(ImportPipelineLog.id.desc()).limit(limit)
     res = await db.execute(stmt)
-    return list(res.scalars().all())
+    return [(row[0], row[1], row[2]) for row in res.all()]
 
 
 async def get_import_log(
-    db: AsyncSession, log_id: int, user_id: int
-) -> ImportPipelineLog | None:
-    res = await db.execute(
-        select(ImportPipelineLog).where(
-            ImportPipelineLog.id == log_id,
-            ImportPipelineLog.user_id == user_id,
-        )
+    db: AsyncSession, log_id: int, user_id: int | None = None
+) -> tuple[ImportPipelineLog, str | None, str | None] | None:
+    stmt = (
+        select(ImportPipelineLog, User.email, User.name)
+        .outerjoin(User, User.id == ImportPipelineLog.user_id)
+        .where(ImportPipelineLog.id == log_id)
     )
-    return res.scalar_one_or_none()
+    if user_id is not None:
+        stmt = stmt.where(ImportPipelineLog.user_id == user_id)
+    res = await db.execute(stmt)
+    row = res.first()
+    if row is None:
+        return None
+    return (row[0], row[1], row[2])
 
 
 async def list_linked_import_ids(
-    db: AsyncSession, parse_log_id: int, user_id: int
+    db: AsyncSession, parse_log_id: int, user_id: int | None = None
 ) -> list[int]:
-    res = await db.execute(
-        select(ImportPipelineLog.id)
-        .where(
-            ImportPipelineLog.parse_log_id == parse_log_id,
-            ImportPipelineLog.user_id == user_id,
-        )
-        .order_by(ImportPipelineLog.id.desc())
-    )
+    stmt = select(ImportPipelineLog.id).where(ImportPipelineLog.parse_log_id == parse_log_id)
+    if user_id is not None:
+        stmt = stmt.where(ImportPipelineLog.user_id == user_id)
+    stmt = stmt.order_by(ImportPipelineLog.id.desc())
+    res = await db.execute(stmt)
     return [row_id for (row_id,) in res.all()]
+
+
+async def create_manual_import_log(
+    db: AsyncSession,
+    *,
+    owner_user_id: int,
+    payload: ImportLogCreate,
+) -> tuple[ImportPipelineLog, str | None, str | None]:
+    target_user = await db.get(User, owner_user_id)
+    if target_user is None:
+        raise BadRequestError("Target user does not exist.")
+    entry = ImportPipelineLog(
+        user_id=owner_user_id,
+        created_at=datetime.now(UTC).isoformat(timespec="milliseconds"),
+        stage=payload.stage,
+        status=payload.status,
+        filename=(payload.filename or "").strip() or None,
+        parser_used=payload.parser_used,
+        ocr_runtime=(payload.ocr_runtime or "").strip() or None,
+        vision_model=(payload.vision_model or "").strip() or None,
+        used_llm_fallback=1 if payload.used_llm_fallback else 0,
+        duration_ms=payload.duration_ms,
+        row_count=payload.row_count,
+        warning_count=payload.warning_count,
+        error_message=(payload.error_message or "").strip() or None,
+        steps_json=json.dumps(
+            [
+                {
+                    "step": "manual_entry",
+                    "status": payload.status,
+                    "duration_ms": payload.duration_ms,
+                    "output": {"source": "system_console"},
+                }
+            ]
+        ),
+    )
+    db.add(entry)
+    await db.flush()
+    return (entry, target_user.email, target_user.name)
+
+
+async def update_import_log(
+    db: AsyncSession,
+    entry: ImportPipelineLog,
+    payload: ImportLogUpdate,
+) -> tuple[ImportPipelineLog, str | None, str | None]:
+    fields = payload.model_fields_set
+    if "stage" in fields and payload.stage is not None:
+        entry.stage = payload.stage
+    if "status" in fields and payload.status is not None:
+        entry.status = payload.status
+    if "filename" in fields:
+        entry.filename = (payload.filename or "").strip() or None
+    if "parser_used" in fields:
+        entry.parser_used = payload.parser_used
+    if "ocr_runtime" in fields:
+        entry.ocr_runtime = (payload.ocr_runtime or "").strip() or None
+    if "vision_model" in fields:
+        entry.vision_model = (payload.vision_model or "").strip() or None
+    if "used_llm_fallback" in fields and payload.used_llm_fallback is not None:
+        entry.used_llm_fallback = 1 if payload.used_llm_fallback else 0
+    if "duration_ms" in fields and payload.duration_ms is not None:
+        entry.duration_ms = payload.duration_ms
+    if "row_count" in fields and payload.row_count is not None:
+        entry.row_count = payload.row_count
+    if "warning_count" in fields and payload.warning_count is not None:
+        entry.warning_count = payload.warning_count
+    if "error_message" in fields:
+        entry.error_message = (payload.error_message or "").strip() or None
+
+    await db.flush()
+    owner = await db.get(User, entry.user_id)
+    return (entry, owner.email if owner else None, owner.name if owner else None)
+
+
+async def delete_import_log(db: AsyncSession, entry: ImportPipelineLog) -> None:
+    await db.delete(entry)
+    await db.flush()
+
+
+async def prune_import_logs(
+    db: AsyncSession,
+    *,
+    older_than_days: int,
+    status_filter: str | None = None,
+    user_id: int | None = None,
+) -> int:
+    stmt = delete(ImportPipelineLog)
+    if older_than_days > 0:
+        cutoff = (datetime.now(UTC) - timedelta(days=older_than_days)).isoformat(
+            timespec="milliseconds"
+        )
+        stmt = stmt.where(ImportPipelineLog.created_at < cutoff)
+    if status_filter is not None:
+        stmt = stmt.where(ImportPipelineLog.status == status_filter)
+    if user_id is not None:
+        stmt = stmt.where(ImportPipelineLog.user_id == user_id)
+    res = await db.execute(stmt)
+    return int(res.rowcount or 0)
 
 
 def _safe_json_loads(raw: str | None, fallback: Any) -> Any:
@@ -213,7 +322,12 @@ def _safe_json_loads(raw: str | None, fallback: Any) -> Any:
         return fallback
 
 
-def serialize_log_summary(entry: ImportPipelineLog) -> ImportPipelineLogSummary:
+def serialize_log_summary(
+    entry: ImportPipelineLog,
+    *,
+    user_email: str | None = None,
+    user_name: str | None = None,
+) -> ImportPipelineLogSummary:
     steps = _safe_json_loads(entry.steps_json, [])
     step_names = (
         [str(s.get("step")) for s in steps if isinstance(s, dict) and s.get("step")]
@@ -222,6 +336,9 @@ def serialize_log_summary(entry: ImportPipelineLog) -> ImportPipelineLogSummary:
     )
     return ImportPipelineLogSummary(
         id=entry.id,
+        user_id=entry.user_id,
+        user_email=user_email,
+        user_name=user_name,
         created_at=entry.created_at,
         stage=entry.stage,  # type: ignore[arg-type]
         status=entry.status,  # type: ignore[arg-type]
@@ -244,9 +361,13 @@ def serialize_log_summary(entry: ImportPipelineLog) -> ImportPipelineLogSummary:
 
 
 def serialize_log_detail(
-    entry: ImportPipelineLog, linked_import_ids: list[int] | None = None
+    entry: ImportPipelineLog,
+    linked_import_ids: list[int] | None = None,
+    *,
+    user_email: str | None = None,
+    user_name: str | None = None,
 ) -> ImportPipelineLogDetail:
-    summary = serialize_log_summary(entry)
+    summary = serialize_log_summary(entry, user_email=user_email, user_name=user_name)
     steps = _safe_json_loads(entry.steps_json, [])
     response = _safe_json_loads(entry.response_json, None)
     return ImportPipelineLogDetail(

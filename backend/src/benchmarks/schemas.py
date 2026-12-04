@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from src.models import CustomModel
 from src.paycheques.utils import parse_cents
@@ -60,6 +60,9 @@ class BenchmarkResult(CustomModel):
 
 class BenchmarkRunSummary(CustomModel):
     id: int
+    user_id: int
+    user_email: str | None = None
+    user_name: str | None = None
     created_at: str
     finished_at: str | None = None
     status: Literal["running", "ok", "error"]
@@ -77,3 +80,44 @@ class BenchmarkRunSummary(CustomModel):
 
 class BenchmarkRunDetail(BenchmarkRunSummary):
     results: list[BenchmarkResult] = Field(default_factory=list)
+
+
+class BenchmarkRunCreate(CustomModel):
+    user_id: int | None = Field(default=None, ge=1)
+    status: Literal["running", "ok", "error"] = "ok"
+    label: str | None = Field(default=None, max_length=200)
+    ocr_runtime: str | None = Field(default=None, max_length=40)
+    vision_model: str | None = Field(default=None, max_length=120)
+    sample_count: int = Field(default=0, ge=0, le=100_000)
+    docs_clean: int = Field(default=0, ge=0, le=100_000)
+    field_total: int = Field(default=0, ge=0, le=1_000_000)
+    field_correct: int = Field(default=0, ge=0, le=1_000_000)
+    duration_ms: int = Field(default=0, ge=0, le=86_400_000)
+    error_message: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_counts(self) -> "BenchmarkRunCreate":
+        if self.docs_clean > self.sample_count:
+            raise ValueError("Clean files cannot exceed sample count.")
+        if self.field_correct > self.field_total:
+            raise ValueError("Correct fields cannot exceed total fields.")
+        return self
+
+
+class BenchmarkRunUpdate(CustomModel):
+    status: Literal["running", "ok", "error"] | None = None
+    label: str | None = Field(default=None, max_length=200)
+    ocr_runtime: str | None = Field(default=None, max_length=40)
+    vision_model: str | None = Field(default=None, max_length=120)
+    sample_count: int | None = Field(default=None, ge=0, le=100_000)
+    docs_clean: int | None = Field(default=None, ge=0, le=100_000)
+    field_total: int | None = Field(default=None, ge=0, le=1_000_000)
+    field_correct: int | None = Field(default=None, ge=0, le=1_000_000)
+    duration_ms: int | None = Field(default=None, ge=0, le=86_400_000)
+    error_message: str | None = Field(default=None, max_length=1000)
+
+
+class BenchmarkPruneRequest(CustomModel):
+    older_than_days: int = Field(default=30, ge=0, le=3650)
+    status: Literal["running", "ok", "error"] | None = None
+    user_id: int | None = Field(default=None, ge=1)

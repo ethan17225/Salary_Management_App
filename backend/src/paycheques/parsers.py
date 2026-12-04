@@ -18,6 +18,7 @@ from typing import Literal
 
 import openpyxl
 
+from src.admin.config_service import get_active_parse_config
 from src.config import settings
 from src.exceptions import AppError, BadRequestError
 from src.paycheques import extractors
@@ -303,7 +304,11 @@ def check_row(
             row.warnings.append("Ignored cheque number; enter cheque amount manually")
             row.confidence = min(row.confidence, 0.3)
             ignored_reason = True
-        elif net_c and net_c > settings.MAX_SINGLE_PAYCHEQUE_WARN_CENTS:
+        elif net_c and net_c > (
+            cfg.max_single_paycheque_warn_cents
+            if (cfg := get_active_parse_config()) is not None
+            else settings.MAX_SINGLE_PAYCHEQUE_WARN_CENTS
+        ):
             row.warnings.append("Unusually large amount — verify against source document")
             row.confidence = min(row.confidence, 0.35)
 
@@ -2180,9 +2185,14 @@ async def _try_vision_parse(
             vision_data = await extractors.vision_extract(images, known_sources=known_sources)
             got_vision = True
             if trace is not None:
+                model_name = (
+                    cfg.vision_model_name
+                    if (cfg := get_active_parse_config()) is not None
+                    else settings.VISION_MODEL_NAME
+                )
                 trace.record(
                     "vision_extract",
-                    {"model": settings.VISION_MODEL_NAME, "raw_output": vision_data},
+                    {"model": model_name, "raw_output": vision_data},
                     duration_ms=int((time.monotonic() - t_vis) * 1000),
                 )
             rows = _rows_from_vision(
@@ -2209,9 +2219,14 @@ async def _try_vision_parse(
                 )
             got_vision = True
             if trace is not None:
+                model_name = (
+                    cfg.vision_model_name
+                    if (cfg := get_active_parse_config()) is not None
+                    else settings.VISION_MODEL_NAME
+                )
                 trace.record(
                     "vision_extract",
-                    {"model": settings.VISION_MODEL_NAME, "pages": raw_pages},
+                    {"model": model_name, "pages": raw_pages},
                     duration_ms=int((time.monotonic() - t_vis) * 1000),
                 )
             valid_rows = [r for r in rows if r.paid_on or r.amount]
@@ -2223,9 +2238,14 @@ async def _try_vision_parse(
         )
     except Exception as exc:
         if trace is not None:
+            model_name = (
+                cfg.vision_model_name
+                if (cfg := get_active_parse_config()) is not None
+                else settings.VISION_MODEL_NAME
+            )
             trace.record(
                 "vision_row" if got_vision else "vision_extract",
-                {"model": settings.VISION_MODEL_NAME, "error": str(exc)},
+                {"model": model_name, "error": str(exc)},
                 status="error",
                 duration_ms=int((time.monotonic() - t_vis) * 1000),
             )

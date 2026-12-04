@@ -68,6 +68,11 @@ def create_access_token(
     email: str,
     password_hash: str,
     *,
+    token_version: int = 1,
+    role: str = "USER",
+    impersonated_by: int | None = None,
+    actor_token_version: int | None = None,
+    actor_password_hash: str | None = None,
     ttl_seconds: int | None = None,
 ) -> str:
     now = int(time.time())
@@ -75,17 +80,21 @@ def create_access_token(
     header = _b64url_encode(
         json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8")
     )
+    claims: dict[str, Any] = {
+        "sub": str(user_id),
+        "email": email,
+        "pwd": password_fingerprint(password_hash),
+        "tv": token_version,
+        "role": role,
+        "iat": now,
+        "exp": now + ttl,
+    }
+    if impersonated_by is not None:
+        claims["imp_by"] = impersonated_by
+        claims["imp_tv"] = actor_token_version if actor_token_version is not None else 1
+        claims["imp_pwd"] = password_fingerprint(actor_password_hash or "")
     payload = _b64url_encode(
-        json.dumps(
-            {
-                "sub": str(user_id),
-                "email": email,
-                "pwd": password_fingerprint(password_hash),
-                "iat": now,
-                "exp": now + ttl,
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
+        json.dumps(claims, separators=(",", ":")).encode("utf-8")
     )
     signing_input = f"{header}.{payload}".encode("ascii")
     sig = hmac.new(
@@ -133,9 +142,34 @@ def decode_access_token(token: str) -> dict[str, Any]:
     if user_id <= 0:
         raise ValueError("Invalid token subject")
 
+    raw_tv = payload.get("tv", 1)
+    try:
+        tv = int(raw_tv)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Invalid token version") from exc
+    if tv < 1:
+        raise ValueError("Invalid token version")
+
+    raw_imp_by = payload.get("imp_by")
+    imp_by: int | None = None
+    imp_tv: int | None = None
+    if raw_imp_by is not None:
+        try:
+            imp_by = int(raw_imp_by)
+            imp_tv = int(payload.get("imp_tv", 1))
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Invalid impersonation claim") from exc
+        if imp_by <= 0 or imp_tv < 1:
+            raise ValueError("Invalid impersonation claim")
+
     return {
         "user_id": user_id,
         "email": str(payload.get("email") or ""),
         "pwd": str(payload.get("pwd") or ""),
+        "tv": tv,
+        "role": str(payload.get("role") or "USER"),
+        "imp_by": imp_by,
+        "imp_tv": imp_tv,
+        "imp_pwd": str(payload.get("imp_pwd") or ""),
         "exp": exp,
     }

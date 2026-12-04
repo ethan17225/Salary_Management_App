@@ -14,7 +14,8 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import Pool
 
-from src.auth.constants import DEMO_USER_EMAIL, DEMO_USER_NAME, DEMO_USER_PASSWORD
+from src.admin.models import AppSetting, AuditLog  # noqa: F401
+from src.auth.constants import DEMO_USER_EMAIL, DEMO_USER_NAME, DEMO_USER_PASSWORD, UserRole
 from src.auth.models import User, UserIdentity  # noqa: F401
 from src.auth.utils import hash_password
 from src.config import normalize_database_url, settings
@@ -192,6 +193,9 @@ async def seed_database(session: AsyncSession) -> None:
         email=DEMO_USER_EMAIL,
         name=DEMO_USER_NAME,
         password_hash=hash_password(DEMO_USER_PASSWORD),
+        role=UserRole.DEVELOPER.value,
+        is_active=1,
+        token_version=1,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
     session.add(user)
@@ -262,10 +266,40 @@ def ensure_schema_migrations(conn: Any) -> None:
             name          TEXT NOT NULL
                           CHECK (length(trim(name)) BETWEEN 1 AND 80),
             password_hash TEXT NOT NULL,
+            role          TEXT NOT NULL DEFAULT 'USER'
+                          CHECK (role IN ('USER', 'DEVELOPER', 'ADMIN')),
+            is_active     INTEGER NOT NULL DEFAULT 1
+                          CHECK (is_active IN (0, 1)),
+            token_version INTEGER NOT NULL DEFAULT 1
+                          CHECK (token_version >= 1),
+            last_login_at TEXT NULL,
             created_at    TEXT NOT NULL
         )
         """,
     )
+    user_cols = _table_columns(conn, "users")
+    if user_cols:
+        if "role" not in user_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'USER' "
+                "CHECK (role IN ('USER', 'DEVELOPER', 'ADMIN'))",
+            )
+        if "is_active" not in user_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 "
+                "CHECK (is_active IN (0, 1))",
+            )
+        if "token_version" not in user_cols:
+            _exec_sql(
+                conn,
+                "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1 "
+                "CHECK (token_version >= 1)",
+            )
+        if "last_login_at" not in user_cols:
+            _exec_sql(conn, "ALTER TABLE users ADD COLUMN last_login_at TEXT NULL")
+    _exec_sql(conn, "CREATE INDEX IF NOT EXISTS idx_users_role ON users (role)")
 
     source_cols = _table_columns(conn, "sources")
     if source_cols:
@@ -442,13 +476,14 @@ def ensure_schema_migrations(conn: Any) -> None:
         else:
             _exec_sql(
                 conn,
-                "INSERT INTO users (id, email, name, password_hash, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO users (id, email, name, password_hash, role, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     1,
                     DEMO_USER_EMAIL,
                     DEMO_USER_NAME,
                     hash_password(DEMO_USER_PASSWORD),
+                    UserRole.DEVELOPER.value,
                     datetime.now(UTC).isoformat(timespec="seconds"),
                 ),
             )
@@ -702,6 +737,46 @@ def ensure_schema_migrations(conn: Any) -> None:
     _exec_sql(
         conn,
         "CREATE INDEX IF NOT EXISTS idx_user_identities_user_id ON user_identities (user_id)",
+    )
+    _exec_sql(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key        TEXT PRIMARY KEY,
+            value      TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            updated_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL
+        )
+        """,
+    )
+    _exec_sql(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at    TEXT NOT NULL,
+            actor_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+            actor_email   TEXT NOT NULL,
+            actor_role    TEXT NOT NULL,
+            action        TEXT NOT NULL,
+            target_type   TEXT NOT NULL,
+            target_id     TEXT NULL,
+            summary       TEXT NOT NULL,
+            details_json  TEXT NOT NULL DEFAULT '{}'
+        )
+        """,
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at)",
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_user_id ON audit_logs (actor_user_id)",
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs (action)",
     )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):

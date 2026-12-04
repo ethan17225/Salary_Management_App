@@ -5,18 +5,25 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response, UploadFile, status
 
-from src.auth.dependencies import CurrentUserDep
-from src.config import settings
+from src.admin.config_service import (
+    get_effective_app_config,
+    record_audit_log,
+    use_parse_runtime_config,
+)
+from src.auth.dependencies import CurrentUserDep, DeveloperContextDep
 from src.database import DBDep
 from src.exceptions import BadRequestError, NotFoundError
 from src.models import CreatedResponse, ErrorResponse, OkResponse
 from src.paycheques import import_logs, service
-from src.paycheques.constants import MAX_UPLOAD_BYTES
 from src.paycheques.dependencies import ValidPaychequeDep
 from src.paycheques.exceptions import FileTooLarge
 from src.paycheques.schemas import (
+    ImportLogCreate,
+    ImportLogUpdate,
     ImportPipelineLogDetail,
     ImportPipelineLogSummary,
+    LogPruneRequest,
+    LogPruneResponse,
     ParseResponse,
     PaychequeCreate,
     PaychequeImportPayload,
@@ -219,12 +226,14 @@ async def parse_paycheque_file(
     user_id = current_user.id
     t0 = time.monotonic()
     filename = file.filename or "upload"
-    ocr_runtime = settings.OCR_RUNTIME
-    vision_model = settings.VISION_MODEL_NAME if settings.effective_vision_base_url else None
+    cfg = await get_effective_app_config(db)
+    ocr_runtime = cfg.ocr_runtime
+    vision_model = cfg.vision_model_name if cfg.effective_vision_base_url else None
+    max_bytes = cfg.max_upload_bytes
 
-    content = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(content) > MAX_UPLOAD_BYTES:
-        err = FileTooLarge()
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        err = FileTooLarge(f"Files must be {cfg.max_upload_mb} MB or smaller.")
         await import_logs.save_import_log(
             db,
             user_id=user_id,
@@ -254,7 +263,8 @@ async def parse_paycheque_file(
         )
         raise err_empty
 
-    result, _, exc = await service.parse_and_log(db, user_id, content, filename)
+    with use_parse_runtime_config(cfg):
+        result, _, exc = await service.parse_and_log(db, user_id, content, filename)
     if exc is not None:
         raise exc
     assert result is not None
@@ -265,12 +275,13 @@ async def parse_paycheque_file(
     "/import-logs",
     status_code=status.HTTP_200_OK,
     summary="List import pipeline logs",
-    description="Returns recent paycheque parse and import telemetry logs.",
+    description="Returns system-wide paycheque parse and import telemetry logs (developer/admin).",
 )
 async def list_import_pipeline_logs(
     db: DBDep,
-    current_user: CurrentUserDep,
+    _ctx: DeveloperContextDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    user_id: Annotated[int | None, Query(ge=1)] = None,
     stage: Annotated[Literal["parse", "import"] | None, Query()] = None,
     status_filter: Annotated[Literal["ok", "error"] | None, Query(alias="status")] = None,
     parser_used: Annotated[Literal["tabular", "pdf_text", "vision", "ocr"] | None, Query()] = None,
@@ -278,21 +289,82 @@ async def list_import_pipeline_logs(
 ) -> list[ImportPipelineLogSummary]:
     entries = await import_logs.list_import_logs(
         db,
-        user_id=current_user.id,
+        user_id=user_id,
         limit=limit,
         stage=stage,
         status_filter=status_filter,
         parser_used=parser_used,
         has_warnings=has_warnings,
     )
-    return [import_logs.serialize_log_summary(entry) for entry in entries]
+    return [
+        import_logs.serialize_log_summary(entry, user_email=email, user_name=name)
+        for entry, email, name in entries
+    ]
+
+
+@router.post(
+    "/import-logs",
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an import pipeline log",
+    description="Adds an import pipeline log entry (developer/admin).",
+)
+async def create_import_pipeline_log(
+    payload: ImportLogCreate,
+    db: DBDep,
+    ctx: DeveloperContextDep,
+) -> ImportPipelineLogSummary:
+    owner_id = payload.user_id or ctx.effective_actor.id
+    entry, email, name = await import_logs.create_manual_import_log(
+        db, owner_user_id=owner_id, payload=payload
+    )
+    await record_audit_log(
+        db,
+        actor=ctx.effective_actor,
+        action="import_log.create",
+        target_type="import_log",
+        target_id=entry.id,
+        summary=f"Created import log #{entry.id} ({entry.stage}/{entry.status})",
+        details={"owner_user_id": owner_id, "filename": entry.filename},
+    )
+    await db.commit()
+    return import_logs.serialize_log_summary(entry, user_email=email, user_name=name)
+
+
+@router.post(
+    "/import-logs/prune",
+    status_code=status.HTTP_200_OK,
+    summary="Prune import pipeline logs",
+    description="Deletes import pipeline logs matching age/status/user filters (developer/admin).",
+)
+async def prune_import_pipeline_logs(
+    payload: LogPruneRequest,
+    db: DBDep,
+    ctx: DeveloperContextDep,
+) -> LogPruneResponse:
+    deleted_count = await import_logs.prune_import_logs(
+        db,
+        older_than_days=payload.older_than_days,
+        status_filter=payload.status,
+        user_id=payload.user_id,
+    )
+    await record_audit_log(
+        db,
+        actor=ctx.effective_actor,
+        action="import_log.prune",
+        target_type="import_log",
+        target_id=payload.user_id,
+        summary=f"Pruned {deleted_count} import log(s)",
+        details=payload.model_dump(mode="json"),
+    )
+    await db.commit()
+    return LogPruneResponse(deleted_count=deleted_count)
 
 
 @router.get(
     "/import-logs/{log_id}",
     status_code=status.HTTP_200_OK,
     summary="Get import pipeline log detail",
-    description="Returns step-by-step parser telemetry and linked import commits for a log entry.",
+    description="Returns step-by-step parser telemetry and linked import commits.",
     responses={
         status.HTTP_404_NOT_FOUND: {
             "model": ErrorResponse,
@@ -301,13 +373,75 @@ async def list_import_pipeline_logs(
     },
 )
 async def get_import_pipeline_log(
-    log_id: int, db: DBDep, current_user: CurrentUserDep
+    log_id: int, db: DBDep, _ctx: DeveloperContextDep
 ) -> ImportPipelineLogDetail:
-    entry = await import_logs.get_import_log(db, log_id, current_user.id)
-    if entry is None:
+    row = await import_logs.get_import_log(db, log_id)
+    if row is None:
         raise NotFoundError("Import log not found.")
-    linked = await import_logs.list_linked_import_ids(db, log_id, current_user.id)
-    return import_logs.serialize_log_detail(entry, linked_import_ids=linked)
+    entry, email, name = row
+    linked = await import_logs.list_linked_import_ids(db, log_id)
+    return import_logs.serialize_log_detail(
+        entry, linked_import_ids=linked, user_email=email, user_name=name
+    )
+
+
+@router.put(
+    "/import-logs/{log_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Update import pipeline log",
+    description="Updates metadata or status on an import pipeline log (developer/admin).",
+)
+async def update_import_pipeline_log(
+    log_id: int,
+    payload: ImportLogUpdate,
+    db: DBDep,
+    ctx: DeveloperContextDep,
+) -> ImportPipelineLogSummary:
+    row = await import_logs.get_import_log(db, log_id)
+    if row is None:
+        raise NotFoundError("Import log not found.")
+    entry, _, _ = row
+    updated, email, name = await import_logs.update_import_log(db, entry, payload)
+    await record_audit_log(
+        db,
+        actor=ctx.effective_actor,
+        action="import_log.update",
+        target_type="import_log",
+        target_id=updated.id,
+        summary=f"Updated import log #{updated.id}",
+        details=payload.model_dump(exclude_unset=True, mode="json"),
+    )
+    await db.commit()
+    return import_logs.serialize_log_summary(updated, user_email=email, user_name=name)
+
+
+@router.delete(
+    "/import-logs/{log_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Delete import pipeline log",
+    description="Deletes an import pipeline log entry (developer/admin).",
+)
+async def delete_import_pipeline_log(
+    log_id: int,
+    db: DBDep,
+    ctx: DeveloperContextDep,
+) -> OkResponse:
+    row = await import_logs.get_import_log(db, log_id)
+    if row is None:
+        raise NotFoundError("Import log not found.")
+    entry, email, _ = row
+    await import_logs.delete_import_log(db, entry)
+    await record_audit_log(
+        db,
+        actor=ctx.effective_actor,
+        action="import_log.delete",
+        target_type="import_log",
+        target_id=log_id,
+        summary=f"Deleted import log #{log_id}",
+        details={"owner_email": email, "filename": entry.filename},
+    )
+    await db.commit()
+    return OkResponse()
 
 
 @export_router.get(
