@@ -1,9 +1,9 @@
 # Graph Report - Salary_Management_App  (2026-12-03)
 
 ## Corpus Check
-- 206 files · ~470,097 words
+- 206 files · ~470,096 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 16 file(s) not represented in the graph (top: (none) 7, .css 5, .example 1)
+- Unclassified: 17 file(s) not represented in the graph (top: (none) 7, .css 5, .example 1)
 
 ## Summary
 - 1501 nodes · 4224 edges · 104 communities (72 shown, 32 thin omitted)
@@ -444,11 +444,11 @@ Nodes (4): Accounts & Tenancy, Concepts, Flagged ambiguities, User Account
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `ImportDialog()` connect `import-dialog.tsx` to `ParsedPaychequeRow`, `paycheque-ledger.tsx`, `react`, `parsers.py`, `.amount_cents`, `Income & Ingestion`?**
-  _High betweenness centrality (0.372) - this node is a cross-community bridge._
+  _High betweenness centrality (0.371) - this node is a cross-community bridge._
 - **Why does `Decision` connect `ParsedPaychequeRow` to `vision_extract`, `clean_money`, `import-dialog.tsx`, `ensure_schema_migrations`, `docs/README.md`, `parse_upload`?**
   _High betweenness centrality (0.279) - this node is a cross-community bridge._
 - **Why does `ParsedPaychequeRow` connect `ParsedPaychequeRow` to `test_app.py`, `clean_money`, `paycheques/service.py`, `parsers.py`, `parse_upload`, `benchmarks/service.py`, `CustomModel`?**
-  _High betweenness centrality (0.140) - this node is a cross-community bridge._
+  _High betweenness centrality (0.141) - this node is a cross-community bridge._
 - **What connects `chequemate-backend`, `name`, `private` to the rest of the system?**
   _239 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `utils.ts` be split into smaller, more focused modules?**

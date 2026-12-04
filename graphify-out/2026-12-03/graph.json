@@ -11916,7 +11916,7 @@
       "file_type": "code",
       "norm_label": "config",
       "source_file": "frontend/src/middleware.ts",
-      "source_location": "L30"
+      "source_location": "L29"
     },
     {
       "id": "frontend_src_middleware_public_paths",
@@ -60105,7 +60105,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "frontend/src/middleware.ts",
-      "source_location": "L30",
+      "source_location": "L29",
       "weight": 1.0
     },
     {

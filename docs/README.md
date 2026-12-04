@@ -26,6 +26,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [07 — Multi-User Authentication & Tenant Isolation](./specs/07-multi-user-authentication-and-tenancy.md) | `shipped` | 2026-11-30 |
 | [08 — Vision Benchmark Runs](./specs/08-vision-benchmark-runs.md) | `shipped` | 2026-12-01 |
 | [09 — Sign in with Google](./specs/09-google-oauth-signin.md) | `shipped` | 2026-12-03 |
+| [10 — Roles, System Dropdown & Admin Console](./specs/10-roles-system-and-admin-console.md) | `active` | 2026-12-03 |
 
 ## Active Plans (`plans/`)
 
@@ -51,3 +52,4 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Local vision model 4b, made accurate with prompt fixes and reconciliation guards](./decisions/2026-12-01-local-vision-model-4b.md) (`2026-12-01`)
 - [Per-year income goals (`goal_cents:<YYYY>`)](./decisions/2026-12-03-per-year-income-goals.md) (`2026-12-03`)
 - [Sign in with Google (backend OIDC, zero new dependencies)](./decisions/2026-12-03-google-oauth-signin.md) (`2026-12-03`)
+- [Role-Based Access Control, Dual-Actor Impersonation & Runtime App Controls](./decisions/2026-12-03-rbac-system-and-admin-console.md) (`2026-12-03`)

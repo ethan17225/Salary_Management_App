@@ -12,8 +12,8 @@
     "semantic_hash": ""
   },
   "backend/src/allocations.py": {
-    "mtime": 1796327289.6475713,
-    "seen": 1796327376.791989,
+    "mtime": 1796327430.9288373,
+    "seen": 1796328011.341214,
     "ast_hash": "ae26eaeb7291c415c879910b76dd9004",
     "semantic_hash": ""
   },
@@ -36,8 +36,8 @@
     "semantic_hash": ""
   },
   "backend/src/main.py": {
-    "mtime": 1796327285.5492752,
-    "seen": 1796327376.7920058,
+    "mtime": 1796327431.1222432,
+    "seen": 1796328011.341235,
     "ast_hash": "5561ce3ae26caba0eb39393849124cb3",
     "semantic_hash": ""
   },
@@ -78,8 +78,8 @@
     "semantic_hash": ""
   },
   "backend/src/paycheques/router.py": {
-    "mtime": 1796327286.5164738,
-    "seen": 1796327376.792042,
+    "mtime": 1796327431.2498772,
+    "seen": 1796328011.341244,
     "ast_hash": "bee66ad202a81bc036a21832fd6218ac",
     "semantic_hash": ""
   },
@@ -90,8 +90,8 @@
     "semantic_hash": ""
   },
   "backend/src/paycheques/service.py": {
-    "mtime": 1796327288.7644978,
-    "seen": 1796327376.792044,
+    "mtime": 1796327431.3269823,
+    "seen": 1796328011.341245,
     "ast_hash": "7854bec4d1be8b89bdf6d95870fd1e1d",
     "semantic_hash": ""
   },
@@ -180,8 +180,8 @@
     "semantic_hash": ""
   },
   "backend/test_app.py": {
-    "mtime": 1796327291.2796986,
-    "seen": 1796327376.792059,
+    "mtime": 1796327431.4898894,
+    "seen": 1796328011.341258,
     "ast_hash": "7c7d92e878717039e4bcafe9d66b4c21",
     "semantic_hash": ""
   },
@@ -264,14 +264,14 @@
     "semantic_hash": ""
   },
   "frontend/src/app/global-error.tsx": {
-    "mtime": 1796327238.3419914,
-    "seen": 1796327376.7920809,
+    "mtime": 1796327431.8016114,
+    "seen": 1796328011.341279,
     "ast_hash": "b2a4080c14bd3938d52661c722c2d86b",
     "semantic_hash": ""
   },
   "frontend/src/app/layout.tsx": {
-    "mtime": 1796327236.6326969,
-    "seen": 1796327376.7920818,
+    "mtime": 1796327431.904168,
+    "seen": 1796328011.34128,
     "ast_hash": "34734781ff32932334a5baf215295f8a",
     "semantic_hash": ""
   },
@@ -300,8 +300,8 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/db.ts": {
-    "mtime": 1796327269.7110887,
-    "seen": 1796327376.7921548,
+    "mtime": 1796327432.7170959,
+    "seen": 1796328011.341346,
     "ast_hash": "066a7fa345323fdb243f6517fc81f167",
     "semantic_hash": ""
   },
@@ -318,8 +318,8 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/utils.ts": {
-    "mtime": 1796327268.784872,
-    "seen": 1796327376.792157,
+    "mtime": 1796327432.8186564,
+    "seen": 1796328011.3413482,
     "ast_hash": "4e84fd3b58e65e961c9ee1d68d14cafc",
     "semantic_hash": ""
   },
@@ -336,20 +336,20 @@
     "semantic_hash": "758da8246a90578db78126211c4e3e82"
   },
   "PROJECT_OVERVIEW.md": {
-    "mtime": 1796327316.6112876,
-    "seen": 1796327376.79218,
+    "mtime": 1796327430.542231,
+    "seen": 1796328011.34137,
     "ast_hash": "86d5ae0d5a590c0e4fc28bb5f9435200",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796327315.832747,
-    "seen": 1796327376.79218,
+    "mtime": 1796327430.6525743,
+    "seen": 1796328011.3413708,
     "ast_hash": "c37cadce76862d84a76e602fda02e20a",
     "semantic_hash": ""
   },
   "docker-compose.yml": {
-    "mtime": 1796327300.8748844,
-    "seen": 1796327376.792181,
+    "mtime": 1796327431.6049151,
+    "seen": 1796328011.341372,
     "ast_hash": "8923e1bd00a0290e58e72ff499aab1bd",
     "semantic_hash": ""
   },
@@ -372,8 +372,8 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1796327317.6557488,
-    "seen": 1796327376.792178,
+    "mtime": 1796327430.3132157,
+    "seen": 1796328011.3413692,
     "ast_hash": "152d2c03d7d4d972a7a479de679c3a65",
     "semantic_hash": ""
   },
@@ -456,14 +456,14 @@
     "semantic_hash": ""
   },
   "frontend/src/features/overview/components/overview-charts.tsx": {
-    "mtime": 1796327264.7443895,
-    "seen": 1796327376.792115,
+    "mtime": 1796327432.1769435,
+    "seen": 1796328011.3413079,
     "ast_hash": "02a44bfe85558074ffefd0e069b31c82",
     "semantic_hash": ""
   },
   "frontend/src/features/overview/components/overview-dashboard.tsx": {
-    "mtime": 1796327263.89827,
-    "seen": 1796327376.792116,
+    "mtime": 1796327432.3271122,
+    "seen": 1796328011.3413079,
     "ast_hash": "4e30d9052b1cc36ee2583cb6a83d4c63",
     "semantic_hash": ""
   },
@@ -528,8 +528,8 @@
     "semantic_hash": ""
   },
   "frontend/src/features/paycheques/components/import-dialog.tsx": {
-    "mtime": 1796327267.5715811,
-    "seen": 1796327376.792125,
+    "mtime": 1796327432.5420377,
+    "seen": 1796328011.341318,
     "ast_hash": "1f328901e842a2e151c2ee86d59df4c3",
     "semantic_hash": ""
   },
@@ -642,8 +642,8 @@
     "semantic_hash": ""
   },
   "frontend/src/features/sources/components/source-dialog.tsx": {
-    "mtime": 1796327265.5631323,
-    "seen": 1796327376.792143,
+    "mtime": 1796327432.6441243,
+    "seen": 1796328011.341335,
     "ast_hash": "34c5025a786e6e5f74721bda17b14d91",
     "semantic_hash": ""
   },
@@ -714,8 +714,8 @@
     "semantic_hash": ""
   },
   "CONCEPTS.md": {
-    "mtime": 1796327318.4877694,
-    "seen": 1796327376.7921789,
+    "mtime": 1796327430.4382257,
+    "seen": 1796328011.3413692,
     "ast_hash": "fe2a6f88eb00d5c66c43826737ad236d",
     "semantic_hash": ""
   },
@@ -870,9 +870,9 @@
     "semantic_hash": ""
   },
   "frontend/src/middleware.ts": {
-    "mtime": 1796074275.1924253,
-    "seen": 1796074431.97328,
-    "ast_hash": "d3cdd721ae5a265725df9a8b1eca9ce4",
+    "mtime": 1796327972.6540995,
+    "seen": 1796328011.3413491,
+    "ast_hash": "858863368c5968b351fca865c6f4871b",
     "semantic_hash": ""
   },
   "docs/decisions/2026-11-30-multi-user-auth-and-tenant-isolation.md": {
@@ -1194,9 +1194,9 @@
     "semantic_hash": ""
   },
   "backend/scripts/seed_demo_user.py": {
-    "mtime": 1796322770.271217,
-    "seen": 1796322801.183723,
-    "ast_hash": "c0111c0f5e94d23aaf9f53efc99aaba8",
+    "mtime": 1796329834.1942391,
+    "seen": 1796329870.686222,
+    "ast_hash": "6f357b3f42fec01076cb3abf261ed56d",
     "semantic_hash": ""
   },
   "backend/alembic/versions/0003_user_oauth_identities.py": {
