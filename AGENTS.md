@@ -83,6 +83,7 @@ Control with `"stop caveman"` / `"normal mode"`, or `/caveman ultra|wenyan|statu
 - **Sources with paycheques can't be deleted** (`ON DELETE RESTRICT`). Respect the existing DB `CHECK` constraints and don't duplicate them in app code.
 - **Schema changes** on PostgreSQL go through Alembic revisions in `backend/alembic/versions/` (`alembic upgrade head`). During the Phase 6 burn-in window, keep SQLite `ensure_schema_migrations` / ORM models dual-dialect safe.
 - **UI:** keep the `?year=` param on navigation, use native `<dialog>`, honor `prefers-reduced-motion`, use `tabular-nums` for numbers, and write plain UX copy.
+- **Browser support:** target Baseline Widely Available; adopt Newly/Limited web platform features only as CSS progressive enhancement without adding polyfill dependencies.
 
 ## 5. Skills (load when relevant)
 
