@@ -2,12 +2,11 @@
 
 import { useState, useTransition, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -207,6 +206,11 @@ export function AdminControlsView({
               }
               value={enableDemoLogin}
               isDisabled={environment !== 'local'}
+              disabledMessage={
+                environment !== 'local'
+                  ? 'Demo login is only available when ENVIRONMENT=local.'
+                  : undefined
+              }
               onChange={setEnableDemoLogin}
             />
             <Switch
@@ -292,6 +296,10 @@ export function AdminControlsView({
             />
             <TextInput
               label="Vision model name"
+              htmlName="vision_model_name"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
+              enterKeyHint="next"
               value={visionModelName}
               onChange={setVisionModelName}
               placeholder="qwen3-vl:4b-instruct"
@@ -299,20 +307,26 @@ export function AdminControlsView({
             />
             <TextInput
               label="Vision timeout (seconds)"
+              htmlName="vision_timeout_seconds"
               inputMode="decimal"
+              enterKeyHint="next"
               value={visionTimeoutSeconds}
               onChange={setVisionTimeoutSeconds}
             />
             <TextInput
               label="Max upload size (MB)"
+              htmlName="max_upload_mb"
               inputMode="numeric"
+              enterKeyHint="next"
               value={maxUploadMb}
               onChange={setMaxUploadMb}
             />
             <TextInput
               label="Outlier warning threshold ($)"
+              htmlName="max_single_paycheque_warn_dollars"
               description="Flags parsed paycheques above this net amount."
               inputMode="numeric"
+              enterKeyHint="done"
               value={warnDollars}
               onChange={setWarnDollars}
             />
@@ -374,85 +388,33 @@ export function AdminControlsView({
         onPruned={() => startTransition(() => router.refresh())}
       />
 
-      <Dialog
+      <AlertDialog
         isOpen={resetOpen}
         onOpenChange={(open) => {
           if (!open && !resetting) setResetOpen(false);
         }}
-        width={420}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title="Reset app controls?"
-            onOpenChange={(open) => {
-              if (!open && !resetting) setResetOpen(false);
-            }}
-          />
-          <Text as="p" color="secondary">
-            Clears all database overrides and restores environment defaults for registration,
-            maintenance mode, announcements, and pipeline limits.
-          </Text>
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={resetting}
-              onClick={() => setResetOpen(false)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={resetting ? 'Resetting…' : 'Reset defaults'}
-              isLoading={resetting}
-              onClick={() => void handleReset()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title="Reset app controls?"
+        description="Clears all database overrides and restores environment defaults for registration, maintenance mode, announcements, and pipeline limits."
+        cancelLabel="Cancel"
+        actionLabel={resetting ? 'Resetting…' : 'Reset defaults'}
+        actionVariant="destructive"
+        isActionLoading={resetting}
+        onAction={() => void handleReset()}
+      />
 
-      <Dialog
+      <AlertDialog
         isOpen={revokeOpen}
         onOpenChange={(open) => {
           if (!open && !revoking) setRevokeOpen(false);
         }}
-        width={440}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title="Sign out all non-admin users?"
-            onOpenChange={(open) => {
-              if (!open && !revoking) setRevokeOpen(false);
-            }}
-          />
-          <Text as="p" color="secondary">
-            Immediately invalidates every active session token for all USER and DEVELOPER accounts.
-            Administrator sessions stay signed in.
-          </Text>
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={revoking}
-              onClick={() => setRevokeOpen(false)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={revoking ? 'Revoking…' : 'Sign out non-admins'}
-              isLoading={revoking}
-              onClick={() => void handleRevokeAll()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title="Sign out all non-admin users?"
+        description="Immediately invalidates every active session token for all USER and DEVELOPER accounts. Administrator sessions stay signed in."
+        cancelLabel="Cancel"
+        actionLabel={revoking ? 'Revoking…' : 'Sign out non-admins'}
+        actionVariant="destructive"
+        isActionLoading={revoking}
+        onAction={() => void handleRevokeAll()}
+      />
     </section>
   );
 }

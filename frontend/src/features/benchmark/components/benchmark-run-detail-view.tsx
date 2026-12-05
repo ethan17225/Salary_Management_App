@@ -3,12 +3,11 @@
 import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
@@ -199,7 +198,7 @@ export function BenchmarkRunDetailView({
       <div className="mt-4">
         <Card padding={5}>
           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-            <Heading level={3} weight="semibold">
+            <Heading level={3} accessibilityLevel={2} weight="semibold">
               Misses by field
             </Heading>
             <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -225,7 +224,7 @@ export function BenchmarkRunDetailView({
       <div className="mt-4">
         <Card padding={0}>
           <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2 flex-wrap">
-            <Heading level={3} weight="semibold">
+            <Heading level={3} accessibilityLevel={2} weight="semibold">
               Results
             </Heading>
             <Text type="supporting" color="secondary">
@@ -241,14 +240,20 @@ export function BenchmarkRunDetailView({
             </div>
           ) : (
             <>
-              <div className="hidden lg:block overflow-x-auto payday-scroll">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Benchmark file results"
+                className="hidden lg:block overflow-x-auto payday-scroll"
+              >
                 <table className="payday-table text-sm [&_td]:px-3 [&_th]:px-3 [&_th]:whitespace-nowrap">
+                  <caption className="sr-only">Benchmark file results</caption>
                   <thead>
                     <tr>
-                      <th>File</th>
-                      <th className="text-right">Right</th>
+                      <th scope="col">File</th>
+                      <th scope="col" className="text-right">Right</th>
                       {fields.map((f) => (
-                        <th key={f}>{FIELD_LABELS[f] ?? f}</th>
+                        <th scope="col" key={f}>{FIELD_LABELS[f] ?? f}</th>
                       ))}
                     </tr>
                   </thead>
@@ -374,45 +379,21 @@ export function BenchmarkRunDetailView({
         onSaved={() => startTransition(() => router.refresh())}
       />
 
-      <Dialog
+      <AlertDialog
         isOpen={deleteOpen}
         onOpenChange={(open) => {
           if (!open && !deleting) setDeleteOpen(false);
         }}
-        width={420}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title={`Delete batch log #${run.id}?`}
-            subtitle={run.label || run.user_email || undefined}
-            onOpenChange={(open) => {
-              if (!open && !deleting) setDeleteOpen(false);
-            }}
-          />
-          <Text as="p" color="secondary">
-            This permanently deletes this batch log and its linked per-file pipeline logs.
-          </Text>
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={deleting}
-              onClick={() => setDeleteOpen(false)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={deleting ? 'Deleting…' : 'Delete batch'}
-              isLoading={deleting}
-              onClick={() => void handleDelete()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title={`Delete batch log #${run.id}?`}
+        description={`${
+          run.label || run.user_email ? `${run.label || run.user_email} — ` : ''
+        }This permanently deletes this batch log and its linked per-file pipeline logs.`}
+        cancelLabel="Cancel"
+        actionLabel={deleting ? 'Deleting…' : 'Delete batch'}
+        actionVariant="destructive"
+        isActionLoading={deleting}
+        onAction={() => void handleDelete()}
+      />
     </section>
   );
 }

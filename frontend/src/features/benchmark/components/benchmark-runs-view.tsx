@@ -4,11 +4,10 @@ import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -228,9 +227,13 @@ export function BenchmarkRunsView({
             <TextInput
               type="search"
               label="Search"
+              htmlName="q"
               startIcon="search"
               hasClear
               autoComplete="off"
+              enterKeyHint="search"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
               value={fSearch}
               onChange={setFSearch}
               placeholder="Label, user, model, #ID…"
@@ -282,18 +285,24 @@ export function BenchmarkRunsView({
             </div>
           ) : (
             <>
-              <div className="hidden md:block overflow-x-auto payday-scroll">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Benchmark batch runs"
+                className="hidden md:block overflow-x-auto payday-scroll"
+              >
                 <table className="payday-table">
+                  <caption className="sr-only">Benchmark batch runs</caption>
                   <thead>
                     <tr>
-                      <th>Batch</th>
-                      <th>Owner</th>
-                      <th>Model</th>
-                      <th className="text-right">Fields right</th>
-                      <th className="text-right">Clean files</th>
-                      <th className="text-right">Duration</th>
-                      <th>Status</th>
-                      <th className="text-right">Actions</th>
+                      <th scope="col">Batch</th>
+                      <th scope="col">Owner</th>
+                      <th scope="col">Model</th>
+                      <th scope="col" className="text-right">Fields right</th>
+                      <th scope="col" className="text-right">Clean files</th>
+                      <th scope="col" className="text-right">Duration</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -357,12 +366,19 @@ export function BenchmarkRunsView({
                           </td>
                           <td className="align-top text-right whitespace-nowrap">
                             <HStack gap={1.5} hAlign="end">
-                              <Button variant="secondary" size="sm" label="Inspect" href={href} />
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                label="Inspect"
+                                aria-label={`Inspect batch #${run.id}`}
+                                href={href}
+                              />
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="sm"
                                 label="Edit"
+                                aria-label={`Edit batch #${run.id}`}
                                 onClick={() => {
                                   setEditingRun(run);
                                   setFormOpen(true);
@@ -373,6 +389,7 @@ export function BenchmarkRunsView({
                                 variant="ghost"
                                 size="sm"
                                 label="Delete"
+                                aria-label={`Delete batch #${run.id}`}
                                 onClick={() => setDeletingRun(run)}
                               />
                             </HStack>
@@ -418,12 +435,19 @@ export function BenchmarkRunsView({
                         {run.vision_model ? <span className="num">{run.vision_model}</span> : null}
                       </div>
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <Button variant="secondary" size="sm" label="Inspect" href={href} />
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          label="Inspect"
+                          aria-label={`Inspect batch #${run.id}`}
+                          href={href}
+                        />
                         <Button
                           type="button"
                           variant="secondary"
                           size="sm"
                           label="Edit"
+                          aria-label={`Edit batch #${run.id}`}
                           onClick={() => {
                             setEditingRun(run);
                             setFormOpen(true);
@@ -434,6 +458,7 @@ export function BenchmarkRunsView({
                           variant="destructive"
                           size="sm"
                           label="Delete"
+                          aria-label={`Delete batch #${run.id}`}
                           onClick={() => setDeletingRun(run)}
                         />
                       </div>
@@ -461,45 +486,23 @@ export function BenchmarkRunsView({
         onPruned={() => startTransition(() => router.refresh())}
       />
 
-      <Dialog
+      <AlertDialog
         isOpen={deletingRun !== null}
         onOpenChange={(open) => {
           if (!open && !deletingPending) setDeletingRun(null);
         }}
-        width={420}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title={`Delete batch log #${deletingRun?.id ?? ''}?`}
-            subtitle={deletingRun?.label || deletingRun?.user_email || undefined}
-            onOpenChange={(open) => {
-              if (!open && !deletingPending) setDeletingRun(null);
-            }}
-          />
-          <Text as="p" color="secondary">
-            This permanently deletes this batch log and its linked per-file pipeline logs.
-          </Text>
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={deletingPending}
-              onClick={() => setDeletingRun(null)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={deletingPending ? 'Deleting…' : 'Delete batch'}
-              isLoading={deletingPending}
-              onClick={() => void confirmDelete()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title={`Delete batch log #${deletingRun?.id ?? ''}?`}
+        description={`${
+          deletingRun?.label || deletingRun?.user_email
+            ? `${deletingRun.label || deletingRun.user_email} — `
+            : ''
+        }This permanently deletes this batch log and its linked per-file pipeline logs.`}
+        cancelLabel="Cancel"
+        actionLabel={deletingPending ? 'Deleting…' : 'Delete batch'}
+        actionVariant="destructive"
+        isActionLoading={deletingPending}
+        onAction={() => void confirmDelete()}
+      />
     </section>
   );
 }

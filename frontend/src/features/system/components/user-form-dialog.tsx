@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -41,6 +42,7 @@ export function UserFormDialog({
   const [role, setRole] = useState<UserRole>('USER');
   const [isActive, setIsActive] = useState(true);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState<'save' | 'revoke' | null>(null);
 
@@ -49,6 +51,7 @@ export function UserFormDialog({
     setError('');
     setPending(null);
     setPassword('');
+    setShowPassword(false);
     if (editingUser) {
       setName(editingUser.name);
       setEmail(editingUser.email);
@@ -148,9 +151,12 @@ export function UserFormDialog({
             <TextInput
               label="Full name"
               htmlName="name"
+              autoComplete="off"
+              enterKeyHint="next"
               value={name}
               onChange={setName}
               placeholder="Alex Rivera"
+              hasAutoFocus
               isRequired
             />
 
@@ -158,6 +164,9 @@ export function UserFormDialog({
               type="email"
               label="Email address"
               htmlName="email"
+              autoComplete="off"
+              hasSpellCheck={false}
+              enterKeyHint="next"
               value={email}
               onChange={setEmail}
               placeholder="user@example.com"
@@ -185,19 +194,41 @@ export function UserFormDialog({
               onChange={setIsActive}
             />
 
-            <TextInput
-              type="password"
-              label={isEdit ? 'Reset password' : 'Password'}
-              description={
-                isEdit
-                  ? 'Optional. Setting a new password signs out existing sessions.'
-                  : 'At least 8 characters.'
-              }
-              value={password}
-              onChange={setPassword}
-              isOptional={isEdit}
-              isRequired={!isEdit}
-            />
+            <div className="grid gap-1.5">
+              <TextInput
+                type={showPassword ? 'text' : 'password'}
+                label={isEdit ? 'Reset password' : 'Password'}
+                htmlName="password"
+                autoComplete="new-password"
+                enterKeyHint="done"
+                description={
+                  isEdit
+                    ? 'Optional. Setting a new password signs out existing sessions.'
+                    : 'At least 8 characters.'
+                }
+                value={password}
+                onChange={setPassword}
+                isOptional={isEdit}
+                isRequired={!isEdit}
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  icon={
+                    showPassword ? (
+                      <EyeSlashIcon className="size-4" aria-hidden="true" />
+                    ) : (
+                      <EyeIcon className="size-4" aria-hidden="true" />
+                    )
+                  }
+                  label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                />
+              </div>
+            </div>
 
             {isEdit ? (
               <div className="p-3.5 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-background-muted)] flex items-center justify-between gap-3 flex-wrap">

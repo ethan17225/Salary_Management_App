@@ -2,15 +2,14 @@
 
 // Client boundary keeps /paycheques/logs/[id] to a single Flight chunk and avoids the
 // Next.js 15.5.29 multi-chunk resolved_model synchronous-ping transition deadlock.
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
@@ -195,17 +194,24 @@ function StepBody({ step }: { step: ImportLogStep }) {
         </HStack>
 
         {submittedRows.length > 0 ? (
-          <div className="overflow-x-auto payday-scroll rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Submitted import rows"
+            style={{ '--scroll-bg': 'var(--color-background-muted)' } as CSSProperties}
+            className="overflow-x-auto payday-scroll rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+          >
             <table className="payday-table text-[13px]">
+              <caption className="sr-only">Submitted import rows</caption>
               <thead>
                 <tr>
-                  <th className="p-2.5">Source</th>
-                  <th className="p-2.5">Pay date</th>
-                  <th className="p-2.5 text-right">Take-home</th>
-                  <th className="p-2.5 text-right">Gross</th>
-                  <th className="p-2.5 text-right">Tax</th>
-                  <th className="p-2.5 text-right">Deductions</th>
-                  <th className="p-2.5">Note</th>
+                  <th scope="col" className="p-2.5">Source</th>
+                  <th scope="col" className="p-2.5">Pay date</th>
+                  <th scope="col" className="p-2.5 text-right">Take-home</th>
+                  <th scope="col" className="p-2.5 text-right">Gross</th>
+                  <th scope="col" className="p-2.5 text-right">Tax</th>
+                  <th scope="col" className="p-2.5 text-right">Deductions</th>
+                  <th scope="col" className="p-2.5">Note</th>
                 </tr>
               </thead>
               <tbody>
@@ -258,7 +264,7 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
     <Card padding={5}>
       <div className="grid gap-4">
         <div className="flex items-center justify-between gap-2">
-          <Heading level={3} weight="semibold">
+          <Heading level={3} accessibilityLevel={2} weight="semibold">
             Returned output
           </Heading>
           {resp ? <CopyJsonButton value={resp} label="Copy response" /> : null}
@@ -534,7 +540,7 @@ export function ImportLogDetailView({
           <Card padding={5}>
             <div className="grid gap-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <Heading level={3} weight="semibold">
+                <Heading level={3} accessibilityLevel={2} weight="semibold">
                   Step timing breakdown
                 </Heading>
                 <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -586,7 +592,7 @@ export function ImportLogDetailView({
         <div className="lg:col-span-7">
           <Card padding={0}>
             <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2">
-              <Heading level={3} weight="semibold">
+              <Heading level={3} accessibilityLevel={2} weight="semibold">
                 Pipeline steps
               </Heading>
               <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -654,7 +660,7 @@ export function ImportLogDetailView({
           <ReturnedOutputCard log={log} />
 
           <Card padding={5}>
-            <Heading level={3} weight="semibold" className="mb-3">
+            <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3">
               Run details
             </Heading>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 text-sm">
@@ -710,45 +716,21 @@ export function ImportLogDetailView({
         onSaved={() => startTransition(() => router.refresh())}
       />
 
-      <Dialog
+      <AlertDialog
         isOpen={deleteOpen}
         onOpenChange={(open) => {
           if (!open && !deleting) setDeleteOpen(false);
         }}
-        width={420}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title={`Delete import log #${log.id}?`}
-            subtitle={log.filename || log.user_email || undefined}
-            onOpenChange={(open) => {
-              if (!open && !deleting) setDeleteOpen(false);
-            }}
-          />
-          <Text as="p" color="secondary">
-            This permanently deletes this import pipeline log entry.
-          </Text>
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={deleting}
-              onClick={() => setDeleteOpen(false)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={deleting ? 'Deleting…' : 'Delete log'}
-              isLoading={deleting}
-              onClick={() => void handleDelete()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title={`Delete import log #${log.id}?`}
+        description={`${
+          log.filename || log.user_email ? `${log.filename || log.user_email} — ` : ''
+        }This permanently deletes this import pipeline log entry.`}
+        cancelLabel="Cancel"
+        actionLabel={deleting ? 'Deleting…' : 'Delete log'}
+        actionVariant="destructive"
+        isActionLoading={deleting}
+        onAction={() => void handleDelete()}
+      />
     </section>
   );
 }

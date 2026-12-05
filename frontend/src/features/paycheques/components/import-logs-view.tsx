@@ -4,11 +4,10 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -333,9 +332,13 @@ export function ImportLogsView({
             <TextInput
               type="search"
               label="Search"
+              htmlName="q"
               startIcon="search"
               hasClear
               autoComplete="off"
+              enterKeyHint="search"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
               value={fSearch}
               onChange={setFSearch}
               placeholder="Filename, user, #ID…"
@@ -392,19 +395,25 @@ export function ImportLogsView({
             </div>
           ) : (
             <>
-              <div className="hidden md:block overflow-x-auto payday-scroll">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Import pipeline logs"
+                className="hidden md:block overflow-x-auto payday-scroll"
+              >
                 <table className="payday-table">
+                  <caption className="sr-only">Import pipeline logs</caption>
                   <thead>
                     <tr>
-                      <th>Run</th>
-                      <th>Owner</th>
-                      <th>Document</th>
-                      <th>Pipeline</th>
-                      <th>Status</th>
-                      <th className="text-right">Rows</th>
-                      <th className="text-right">Duration</th>
-                      <th>Recorded</th>
-                      <th className="text-right">Actions</th>
+                      <th scope="col">Run</th>
+                      <th scope="col">Owner</th>
+                      <th scope="col">Document</th>
+                      <th scope="col">Pipeline</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="text-right">Rows</th>
+                      <th scope="col" className="text-right">Duration</th>
+                      <th scope="col">Recorded</th>
+                      <th scope="col" className="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -499,6 +508,7 @@ export function ImportLogsView({
                                 variant="secondary"
                                 size="sm"
                                 label="Inspect"
+                                aria-label={`Inspect import log #${entry.id}`}
                                 href={detailHref}
                               />
                               <Button
@@ -506,6 +516,7 @@ export function ImportLogsView({
                                 variant="ghost"
                                 size="sm"
                                 label="Edit"
+                                aria-label={`Edit import log #${entry.id}`}
                                 onClick={() => {
                                   setEditingLog(entry);
                                   setFormOpen(true);
@@ -516,6 +527,7 @@ export function ImportLogsView({
                                 variant="ghost"
                                 size="sm"
                                 label="Delete"
+                                aria-label={`Delete import log #${entry.id}`}
                                 onClick={() => setDeletingLog(entry)}
                               />
                             </HStack>
@@ -575,12 +587,19 @@ export function ImportLogsView({
                       ) : null}
 
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <Button variant="secondary" size="sm" label="Inspect" href={detailHref} />
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          label="Inspect"
+                          aria-label={`Inspect import log #${entry.id}`}
+                          href={detailHref}
+                        />
                         <Button
                           type="button"
                           variant="secondary"
                           size="sm"
                           label="Edit"
+                          aria-label={`Edit import log #${entry.id}`}
                           onClick={() => {
                             setEditingLog(entry);
                             setFormOpen(true);
@@ -591,6 +610,7 @@ export function ImportLogsView({
                           variant="destructive"
                           size="sm"
                           label="Delete"
+                          aria-label={`Delete import log #${entry.id}`}
                           onClick={() => setDeletingLog(entry)}
                         />
                       </div>
@@ -618,45 +638,23 @@ export function ImportLogsView({
         onPruned={() => startTransition(() => router.refresh())}
       />
 
-      <Dialog
+      <AlertDialog
         isOpen={deletingLog !== null}
         onOpenChange={(open) => {
           if (!open && !deletingPending) setDeletingLog(null);
         }}
-        width={420}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title={`Delete import log #${deletingLog?.id ?? ''}?`}
-            subtitle={deletingLog?.filename || deletingLog?.user_email || undefined}
-            onOpenChange={(open) => {
-              if (!open && !deletingPending) setDeletingLog(null);
-            }}
-          />
-          <Text as="p" color="secondary">
-            This permanently deletes the selected import pipeline log entry.
-          </Text>
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={deletingPending}
-              onClick={() => setDeletingLog(null)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={deletingPending ? 'Deleting…' : 'Delete log'}
-              isLoading={deletingPending}
-              onClick={() => void confirmDelete()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title={`Delete import log #${deletingLog?.id ?? ''}?`}
+        description={`${
+          deletingLog?.filename || deletingLog?.user_email
+            ? `${deletingLog.filename || deletingLog.user_email} — `
+            : ''
+        }This permanently deletes the selected import pipeline log entry.`}
+        cancelLabel="Cancel"
+        actionLabel={deletingPending ? 'Deleting…' : 'Delete log'}
+        actionVariant="destructive"
+        isActionLoading={deletingPending}
+        onAction={() => void confirmDelete()}
+      />
     </section>
   );
 }

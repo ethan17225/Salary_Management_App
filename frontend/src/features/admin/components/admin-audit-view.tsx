@@ -114,9 +114,13 @@ export function AdminAuditView({ logs }: { logs: AuditLogEntry[] }) {
             <TextInput
               type="search"
               label="Search"
+              htmlName="q"
               startIcon="search"
               hasClear
               autoComplete="off"
+              enterKeyHint="search"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
               value={fSearch}
               onChange={setFSearch}
               placeholder="Actor email, summary, or details…"
@@ -161,15 +165,21 @@ export function AdminAuditView({ logs }: { logs: AuditLogEntry[] }) {
             </div>
           ) : (
             <>
-              <div className="hidden md:block overflow-x-auto payday-scroll">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Admin audit log entries"
+                className="hidden md:block overflow-x-auto payday-scroll"
+              >
                 <table className="payday-table">
+                  <caption className="sr-only">Admin audit log entries</caption>
                   <thead>
                     <tr>
-                      <th>Time</th>
-                      <th>Actor</th>
-                      <th>Action</th>
-                      <th>Target</th>
-                      <th>Summary</th>
+                      <th scope="col">Time</th>
+                      <th scope="col">Actor</th>
+                      <th scope="col">Action</th>
+                      <th scope="col">Target</th>
+                      <th scope="col">Summary</th>
                     </tr>
                   </thead>
                   <tbody>

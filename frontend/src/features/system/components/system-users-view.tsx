@@ -3,15 +3,13 @@
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { PlusIcon } from '@heroicons/react/24/outline';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Selector } from '@astryxdesign/core/Selector';
-import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
@@ -221,9 +219,13 @@ export function SystemUsersView({
             <TextInput
               type="search"
               label="Search"
+              htmlName="q"
               startIcon="search"
               hasClear
               autoComplete="off"
+              enterKeyHint="search"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
               value={fSearch}
               onChange={setFSearch}
               placeholder="Name, email, or #ID…"
@@ -281,17 +283,23 @@ export function SystemUsersView({
             </div>
           ) : (
             <>
-              <div className="hidden md:block overflow-x-auto payday-scroll">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="ChequeMate user accounts"
+                className="hidden md:block overflow-x-auto payday-scroll"
+              >
                 <table className="payday-table">
+                  <caption className="sr-only">ChequeMate user accounts</caption>
                   <thead>
                     <tr>
-                      <th>Account</th>
-                      <th>Role</th>
-                      <th>Status</th>
-                      <th className="text-right">Data</th>
-                      <th className="text-right">Net volume</th>
-                      <th>Last sign-in</th>
-                      <th className="text-right">Actions</th>
+                      <th scope="col">Account</th>
+                      <th scope="col">Role</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="text-right">Data</th>
+                      <th scope="col" className="text-right">Net volume</th>
+                      <th scope="col">Last sign-in</th>
+                      <th scope="col" className="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -349,6 +357,11 @@ export function SystemUsersView({
                                   variant="secondary"
                                   size="sm"
                                   label={impersonatingId === u.id ? 'Switching…' : 'Impersonate'}
+                                  aria-label={
+                                    impersonatingId === u.id
+                                      ? `Switching to ${u.name}`
+                                      : `Impersonate ${u.name}`
+                                  }
                                   isLoading={impersonatingId === u.id}
                                   onClick={() => void handleImpersonate(u)}
                                 />
@@ -358,6 +371,7 @@ export function SystemUsersView({
                                   variant="ghost"
                                   size="sm"
                                   label="Inspect"
+                                  aria-label={`Inspect ${u.name}`}
                                   href={`/admin/inspector?userId=${u.id}`}
                                 />
                               ) : null}
@@ -367,6 +381,7 @@ export function SystemUsersView({
                                   variant="ghost"
                                   size="sm"
                                   label="Edit"
+                                  aria-label={`Edit ${u.name}`}
                                   onClick={() => {
                                     setEditingUser(u);
                                     setFormOpen(true);
@@ -379,6 +394,7 @@ export function SystemUsersView({
                                   variant="ghost"
                                   size="sm"
                                   label="Delete"
+                                  aria-label={`Delete ${u.name}`}
                                   onClick={() => setDeletingUser(u)}
                                 />
                               ) : null}
@@ -423,6 +439,11 @@ export function SystemUsersView({
                             variant="secondary"
                             size="sm"
                             label={impersonatingId === u.id ? 'Switching…' : 'Impersonate'}
+                            aria-label={
+                              impersonatingId === u.id
+                                ? `Switching to ${u.name}`
+                                : `Impersonate ${u.name}`
+                            }
                             isLoading={impersonatingId === u.id}
                             onClick={() => void handleImpersonate(u)}
                           />
@@ -432,6 +453,7 @@ export function SystemUsersView({
                             variant="secondary"
                             size="sm"
                             label="Inspect"
+                            aria-label={`Inspect ${u.name}`}
                             href={`/admin/inspector?userId=${u.id}`}
                           />
                         ) : null}
@@ -441,6 +463,7 @@ export function SystemUsersView({
                             variant="secondary"
                             size="sm"
                             label="Edit"
+                            aria-label={`Edit ${u.name}`}
                             onClick={() => {
                               setEditingUser(u);
                               setFormOpen(true);
@@ -453,6 +476,7 @@ export function SystemUsersView({
                             variant="destructive"
                             size="sm"
                             label="Delete"
+                            aria-label={`Delete ${u.name}`}
                             onClick={() => setDeletingUser(u)}
                           />
                         ) : null}
@@ -474,53 +498,29 @@ export function SystemUsersView({
         onSaved={() => startTransition(() => router.refresh())}
       />
 
-      <Dialog
+      <AlertDialog
         isOpen={deletingUser !== null}
         onOpenChange={(open) => {
           if (!open && !deletingPending) setDeletingUser(null);
         }}
-        width={440}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title={`Delete ${deletingUser?.name ?? 'user'}?`}
-            subtitle={deletingUser?.email}
-            onOpenChange={(open) => {
-              if (!open && !deletingPending) setDeletingUser(null);
-            }}
-          />
-          {deletingUser ? (
-            <Text as="p" color="secondary">
-              This permanently deletes the account and all owned data:{' '}
-              <span className="num font-medium text-[var(--color-text-primary)]">
-                {plural(deletingUser.sources_count, 'source')},{' '}
-                {plural(deletingUser.paycheques_count, 'paycheque')},{' '}
-                {plural(deletingUser.import_logs_count, 'import log')}
-              </span>
-              .
-            </Text>
-          ) : null}
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={deletingPending}
-              onClick={() => setDeletingUser(null)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={deletingPending ? 'Deleting…' : 'Delete user'}
-              isLoading={deletingPending}
-              onClick={() => void confirmDelete()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title={`Delete ${deletingUser?.name ?? 'user'}?`}
+        description={
+          deletingUser
+            ? `${deletingUser.email} — permanently deletes the account and all owned data: ${plural(
+                deletingUser.sources_count,
+                'source'
+              )}, ${plural(deletingUser.paycheques_count, 'paycheque')}, ${plural(
+                deletingUser.import_logs_count,
+                'import log'
+              )}.`
+            : ''
+        }
+        cancelLabel="Cancel"
+        actionLabel={deletingPending ? 'Deleting…' : 'Delete user'}
+        actionVariant="destructive"
+        isActionLoading={deletingPending}
+        onAction={() => void confirmDelete()}
+      />
     </section>
   );
 }

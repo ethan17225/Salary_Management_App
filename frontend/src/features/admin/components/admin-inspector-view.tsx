@@ -3,16 +3,13 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { HStack } from '@astryxdesign/core/HStack';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
-import { Text } from '@astryxdesign/core/Text';
 import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { impersonateUserAction } from '@/features/system/actions/system-actions';
@@ -214,16 +211,22 @@ export function AdminInspectorView({
                   <EmptyState isCompact title="No income sources" />
                 </div>
               ) : (
-                <div className="overflow-x-auto payday-scroll">
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Account income sources"
+                  className="overflow-x-auto payday-scroll"
+                >
                   <table className="payday-table">
+                    <caption className="sr-only">Account income sources</caption>
                     <thead>
                       <tr>
-                        <th>ID</th>
-                        <th>Name</th>
-                        <th>Kind</th>
-                        <th>Schedule</th>
-                        <th>Status</th>
-                        <th className="text-right">Action</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Kind</th>
+                        <th scope="col">Schedule</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" className="text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -253,6 +256,7 @@ export function AdminInspectorView({
                               size="sm"
                               variant="ghost"
                               label="Delete"
+                              aria-label={`Delete source ${s.name}`}
                               onClick={() =>
                                 setPendingAction({
                                   kind: 'source',
@@ -284,16 +288,22 @@ export function AdminInspectorView({
                   <EmptyState isCompact title="No paycheques recorded" />
                 </div>
               ) : (
-                <div className="overflow-x-auto payday-scroll">
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Account paycheques"
+                  className="overflow-x-auto payday-scroll"
+                >
                   <table className="payday-table">
+                    <caption className="sr-only">Account paycheques</caption>
                     <thead>
                       <tr>
-                        <th>ID</th>
-                        <th>Date</th>
-                        <th>Source ID</th>
-                        <th>Note</th>
-                        <th className="text-right">Net</th>
-                        <th className="text-right">Action</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Source ID</th>
+                        <th scope="col">Note</th>
+                        <th scope="col" className="text-right">Net</th>
+                        <th scope="col" className="text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -310,6 +320,7 @@ export function AdminInspectorView({
                               size="sm"
                               variant="ghost"
                               label="Delete"
+                              aria-label={`Delete paycheque #${p.id}`}
                               onClick={() =>
                                 setPendingAction({
                                   kind: 'paycheque',
@@ -339,14 +350,20 @@ export function AdminInspectorView({
                     <EmptyState isCompact title="No allocation rules" />
                   </div>
                 ) : (
-                  <div className="overflow-x-auto payday-scroll">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Account allocation rules"
+                    className="overflow-x-auto payday-scroll"
+                  >
                     <table className="payday-table">
+                      <caption className="sr-only">Account allocation rules</caption>
                       <thead>
                         <tr>
-                          <th>Name</th>
-                          <th>Category</th>
-                          <th className="text-right">Weight</th>
-                          <th className="text-right">Action</th>
+                          <th scope="col">Name</th>
+                          <th scope="col">Category</th>
+                          <th scope="col" className="text-right">Weight</th>
+                          <th scope="col" className="text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -361,6 +378,7 @@ export function AdminInspectorView({
                                 size="sm"
                                 variant="ghost"
                                 label="Delete"
+                                aria-label={`Delete allocation ${r.name}`}
                                 onClick={() =>
                                   setPendingAction({
                                     kind: 'allocation',
@@ -387,12 +405,18 @@ export function AdminInspectorView({
                     <EmptyState isCompact title="No custom settings" />
                   </div>
                 ) : (
-                  <div className="overflow-x-auto payday-scroll">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Account user settings"
+                    className="overflow-x-auto payday-scroll"
+                  >
                     <table className="payday-table">
+                      <caption className="sr-only">Account user settings</caption>
                       <thead>
                         <tr>
-                          <th>Key</th>
-                          <th className="text-right">Value</th>
+                          <th scope="col">Key</th>
+                          <th scope="col" className="text-right">Value</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -490,49 +514,23 @@ export function AdminInspectorView({
         </>
       )}
 
-      <Dialog
+      <AlertDialog
         isOpen={pendingAction !== null}
         onOpenChange={(open) => {
           if (!open && !working) setPendingAction(null);
         }}
-        width={430}
-        purpose="required"
-        padding={5}
-      >
-        <div className="grid gap-4">
-          <DialogHeader
-            title={
-              pendingAction?.kind === 'clear_logs'
-                ? 'Clear user telemetry logs?'
-                : `Delete ${pendingAction?.kind ?? 'record'}?`
-            }
-            subtitle={pendingAction?.label}
-            onOpenChange={(open) => {
-              if (!open && !working) setPendingAction(null);
-            }}
-          />
-          <Text as="p" color="secondary">
-            This support action is permanent and recorded in the admin audit log.
-          </Text>
-          <Divider />
-          <HStack gap={2} hAlign="end">
-            <Button
-              type="button"
-              variant="secondary"
-              label="Cancel"
-              isDisabled={working}
-              onClick={() => setPendingAction(null)}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              label={working ? 'Applying…' : 'Confirm'}
-              isLoading={working}
-              onClick={() => void confirmSupportAction()}
-            />
-          </HStack>
-        </div>
-      </Dialog>
+        title={
+          pendingAction?.kind === 'clear_logs'
+            ? 'Clear user telemetry logs?'
+            : `Delete ${pendingAction?.kind ?? 'record'}?`
+        }
+        description={`${pendingAction?.label ? `${pendingAction.label} — ` : ''}This support action is permanent and recorded in the admin audit log.`}
+        cancelLabel="Cancel"
+        actionLabel={working ? 'Applying…' : 'Confirm'}
+        actionVariant="destructive"
+        isActionLoading={working}
+        onAction={() => void confirmSupportAction()}
+      />
     </section>
   );
 }
