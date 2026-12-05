@@ -362,7 +362,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
             <div className="md:col-span-12 lg:col-span-8">
               <Card padding={5} height="100%">
                 <div className="flex flex-col h-full">
-                  <Heading level={3} weight="semibold" className="mb-3.5 shrink-0">
+                  <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3.5 shrink-0">
                     Monthly income by source
                   </Heading>
                   <MonthlyIncomeChart
@@ -380,7 +380,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
             <div className="md:col-span-12 lg:col-span-4 flex flex-col gap-4">
               <Card padding={5}>
                 <HStack hAlign="between" vAlign="center" gap={2} className="mb-3">
-                  <Heading level={3} weight="semibold">
+                  <Heading level={3} accessibilityLevel={2} weight="semibold">
                     {isAll ? 'All-years goal' : `${activeYear} goal`}
                   </Heading>
                   <GoalDialogTrigger
@@ -481,7 +481,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                             {goalLeft <= 0 ? 'reached' : `${fmt(goalLeft)} remaining`}
                           </Text>
                           <ul className="list-none m-0 pt-2.5 px-0 pb-0 border-t border-[var(--color-border)] grid gap-1.5">
-                            {[...goalYears].reverse().map((y) => (
+                            {goalYears.toReversed().map((y) => (
                               <li
                                 key={y}
                                 className="flex items-center justify-between gap-2 text-[13px]"
@@ -510,7 +510,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               </Card>
 
               <Card padding={5} height="100%">
-                <Heading level={3} weight="semibold" className="mb-3">
+                <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3">
                   Next paydays
                 </Heading>
                 <UpcomingPaydaysList upcoming={upcoming} today={today} />
@@ -522,7 +522,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
             <div className="md:col-span-12 lg:col-span-5">
               <Card padding={5} height="100%">
                 <div className="flex flex-col h-full">
-                  <Heading level={3} weight="semibold" className="mb-3.5 shrink-0">
+                  <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3.5 shrink-0">
                     {isAll
                       ? 'Cumulative income'
                       : `${activeYear} against ${(activeYear as number) - 1}`}
@@ -543,7 +543,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
             <div className="md:col-span-6 lg:col-span-3">
               <Card padding={5} height="100%">
                 <div className="flex flex-col h-full">
-                  <Heading level={3} weight="semibold" className="mb-3.5 shrink-0">
+                  <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3.5 shrink-0">
                     Where it came from
                   </Heading>
                   <SourceSplitChart sources={sources} bySrcEntries={bySrcEntries} sumY={sumY} />
@@ -554,7 +554,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               <Card padding={5} height="100%">
                 <div className="flex flex-col h-full">
                   <div className="flex items-baseline justify-between gap-2 mb-3">
-                    <Heading level={3} weight="semibold">
+                    <Heading level={3} accessibilityLevel={2} weight="semibold">
                       Records
                     </Heading>
                     {paycheques.length ? (
@@ -689,7 +689,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
           <div className="mt-4">
             <Card padding={5}>
               <HStack hAlign="between" vAlign="center" gap={3} className="mb-3">
-                <Heading level={3} weight="semibold">
+                <Heading level={3} accessibilityLevel={2} weight="semibold">
                   Latest paycheques
                 </Heading>
                 <Button

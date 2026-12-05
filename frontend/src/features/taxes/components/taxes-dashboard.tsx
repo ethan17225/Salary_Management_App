@@ -211,7 +211,7 @@ export function TaxesDashboard({
         <Card padding={5}>
           <div className="flex items-center justify-between gap-3 mb-3.5 flex-wrap">
             <div>
-              <Heading level={3} weight="semibold">
+              <Heading level={3} accessibilityLevel={2} weight="semibold">
                 Where your gross pay went
               </Heading>
               <Text as="p" type="supporting" color="secondary">
@@ -231,7 +231,7 @@ export function TaxesDashboard({
             ) : null}
           </div>
           <div
-            className="w-full h-2.5 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex my-3"
+            className="payday-bar-track w-full h-2.5 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex my-3"
             role="img"
             aria-label="Income retention breakdown"
           >
@@ -283,7 +283,7 @@ export function TaxesDashboard({
       <div className="mt-4">
         <Card padding={0}>
           <div className="p-5 border-b border-[var(--color-border)]">
-            <Heading level={3} weight="semibold">
+            <Heading level={3} accessibilityLevel={2} weight="semibold">
               Tax by source
             </Heading>
             <Text as="p" type="supporting" color="secondary">
@@ -291,8 +291,14 @@ export function TaxesDashboard({
               yourself.
             </Text>
           </div>
-          <div className="overflow-x-auto payday-scroll">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Tax breakdown by income source"
+            className="overflow-x-auto payday-scroll"
+          >
             <table className="payday-table">
+              <caption className="sr-only">Tax breakdown by income source</caption>
               <thead>
                 <tr>
                   <th scope="col">Source</th>
@@ -378,7 +384,7 @@ export function TaxesDashboard({
       <div className="mt-4">
         <Card padding={0}>
           <div className="p-5 border-b border-[var(--color-border)]">
-            <Heading level={3} weight="semibold">
+            <Heading level={3} accessibilityLevel={2} weight="semibold">
               Paystub details
             </Heading>
             <Text as="p" type="supporting" color="secondary">
@@ -386,8 +392,14 @@ export function TaxesDashboard({
               to edit.
             </Text>
           </div>
-          <div className="overflow-x-auto payday-scroll">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Paycheques with paystub details"
+            className="overflow-x-auto payday-scroll"
+          >
             <table className="payday-table">
+              <caption className="sr-only">Paycheques with paystub details</caption>
               <thead>
                 <tr>
                   <th scope="col">Date</th>

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -65,9 +66,13 @@ export function AuthCard({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(initialError);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, setPending] = useState<'submit' | 'demo' | 'google' | null>(null);
+  const nameRef = useRef<HTMLInputElement | null>(null);
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
 
   function handleGoogleStart() {
     if (pending || !providers.google) return;
@@ -90,8 +95,16 @@ export function AuthCard({
 
     if (!result.success) {
       setError(result.error);
-      setFieldErrors(result.fieldErrors ?? {});
+      const nextErrors = result.fieldErrors ?? {};
+      setFieldErrors(nextErrors);
       setPending(null);
+      if (nextErrors.name?.length) {
+        nameRef.current?.focus();
+      } else if (nextErrors.email?.length) {
+        emailRef.current?.focus();
+      } else if (nextErrors.password?.length) {
+        passwordRef.current?.focus();
+      }
       return;
     }
 
@@ -198,9 +211,11 @@ export function AuthCard({
                 <VStack gap={4}>
                   {isRegister ? (
                     <TextInput
+                      ref={nameRef}
                       label="Full name"
                       htmlName="name"
                       autoComplete="name"
+                      enterKeyHint="next"
                       placeholder="Alex Rivera"
                       value={name}
                       onChange={setName}
@@ -211,10 +226,13 @@ export function AuthCard({
                   ) : null}
 
                   <TextInput
+                    ref={emailRef}
                     type="email"
                     label="Email address"
                     htmlName="email"
-                    autoComplete="email"
+                    autoComplete="username"
+                    hasSpellCheck={false}
+                    enterKeyHint="next"
                     placeholder="alex@example.com"
                     value={email}
                     onChange={setEmail}
@@ -223,17 +241,38 @@ export function AuthCard({
                     hasAutoFocus={!isRegister}
                   />
 
-                  <TextInput
-                    type="password"
-                    label="Password"
-                    htmlName="password"
-                    autoComplete={isRegister ? 'new-password' : 'current-password'}
-                    description={isRegister && !passwordError ? 'At least 8 characters.' : undefined}
-                    value={password}
-                    onChange={setPassword}
-                    status={passwordError ? { type: 'error', message: passwordError } : undefined}
-                    isRequired
-                  />
+                  <div className="grid gap-1.5">
+                    <TextInput
+                      ref={passwordRef}
+                      type={showPassword ? 'text' : 'password'}
+                      label="Password"
+                      htmlName="password"
+                      autoComplete={isRegister ? 'new-password' : 'current-password'}
+                      enterKeyHint="done"
+                      description={isRegister && !passwordError ? 'At least 8 characters.' : undefined}
+                      value={password}
+                      onChange={setPassword}
+                      status={passwordError ? { type: 'error', message: passwordError } : undefined}
+                      isRequired
+                    />
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        icon={
+                          showPassword ? (
+                            <EyeSlashIcon className="size-4" aria-hidden="true" />
+                          ) : (
+                            <EyeIcon className="size-4" aria-hidden="true" />
+                          )
+                        }
+                        label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                        onClick={() => setShowPassword((prev) => !prev)}
+                      />
+                    </div>
+                  </div>
 
                   {error ? <Banner status="error" title={error} /> : null}
 

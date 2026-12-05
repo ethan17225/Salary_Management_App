@@ -232,7 +232,7 @@ export function SourceDetailView({
         <div className="md:col-span-12 lg:col-span-8">
           <Card padding={5} height="100%">
             <HStack hAlign="between" vAlign="center" gap={3} className="mb-3.5">
-              <Heading level={3} weight="semibold">
+              <Heading level={3} accessibilityLevel={2} weight="semibold">
                 Monthly income · {source.name}
               </Heading>
               <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -251,7 +251,7 @@ export function SourceDetailView({
         <div className="md:col-span-12 lg:col-span-4 flex flex-col gap-4">
           <Card padding={5}>
             <HStack hAlign="between" vAlign="center" gap={3} className="mb-3">
-              <Heading level={3} weight="semibold">
+              <Heading level={3} accessibilityLevel={2} weight="semibold">
                 By year
               </Heading>
               {!srcIsAll ? (
@@ -314,7 +314,7 @@ export function SourceDetailView({
           </Card>
 
           <Card padding={5} height="100%">
-            <Heading level={3} weight="semibold" className="mb-3">
+            <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3">
               Source records
             </Heading>
             <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">

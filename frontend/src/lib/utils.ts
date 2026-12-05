@@ -77,7 +77,7 @@ export const sumCents = (ps: Pick<Paycheque, 'amount_cents'>[]): number =>
 
 export const median = (values: number[]): number => {
   if (!values.length) return 0;
-  const sorted = [...values].sort((x, y) => x - y);
+  const sorted = values.toSorted((x, y) => x - y);
   const mid = sorted.length >> 1;
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
@@ -244,5 +244,33 @@ export function resolveYearFilter(
   ];
 
   return { today, curYear, years, activeYear, isAll, inY, yearOptions };
+}
+
+function legacyCopyText(text: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const previousFocus = document.activeElement as HTMLElement | null;
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    previousFocus?.focus({ preventScroll: true });
+  }
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return legacyCopyText(text);
+  }
 }
 

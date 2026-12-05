@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useId,
   useMemo,
   useState,
   type CSSProperties,
@@ -9,6 +10,7 @@ import {
 } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PlusIcon } from '@heroicons/react/24/outline';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -131,6 +133,8 @@ export function AllocationsDashboard({
   });
   const [formErr, setFormErr] = useState('');
   const [pending, setPending] = useState<'save' | 'preset' | number | null>(null);
+  const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
+  const colorInputId = useId();
 
   const latestAmount = (inY[0] ?? paycheques[0])?.amount_cents
     ? ((inY[0] ?? paycheques[0]).amount_cents / 100).toFixed(2)
@@ -271,17 +275,7 @@ export function AllocationsDashboard({
     }
   }
 
-  async function handleApplyPreset(presetId: string) {
-    const preset = PRESET_CARDS.find((p) => p.id === presetId);
-    // ponytail: native window.confirm() guards preset overwrite; add preview dialog + snapshot undo if needed.
-    if (
-      rules.length > 0 &&
-      !window.confirm(
-        `Replace your ${rules.length} custom buckets with "${preset?.title ?? presetId}"?`
-      )
-    ) {
-      return;
-    }
+  async function applyPresetConfirmed(presetId: string) {
     if (pending !== null) return;
     setPending('preset');
     try {
@@ -290,10 +284,19 @@ export function AllocationsDashboard({
         toast(res.error);
         return;
       }
+      setConfirmPresetId(null);
       toast('Applied allocation preset');
     } finally {
       setPending(null);
     }
+  }
+
+  function handleApplyPreset(presetId: string) {
+    if (rules.length > 0) {
+      setConfirmPresetId(presetId);
+      return;
+    }
+    void applyPresetConfirmed(presetId);
   }
 
   const bucketSummaryById = useMemo(
@@ -353,7 +356,7 @@ export function AllocationsDashboard({
         <Card padding={5}>
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
             <div>
-              <Heading level={3} weight="semibold">
+              <Heading level={3} accessibilityLevel={2} weight="semibold">
                 Pay yourself first
               </Heading>
               <Text as="p" type="supporting" color="secondary">
@@ -376,14 +379,14 @@ export function AllocationsDashboard({
           </div>
 
           <div
-            className="w-full h-3 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex gap-0.5 my-3.5"
+            className="payday-bar-track w-full h-3 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex gap-0.5 my-3.5"
             role="img"
             aria-label="Allocation proportion bar"
           >
             {report.buckets.map((b) => (
               <span
                 key={b.rule_id}
-                className="h-full transition-[width] duration-200 ease-out"
+                className="h-full"
                 style={{
                   width: `${b.weight_bps / 100}%`,
                   background: b.color,
@@ -393,7 +396,7 @@ export function AllocationsDashboard({
             ))}
             {report.unallocatedBps > 0 ? (
               <span
-                className="h-full transition-[width] duration-200 ease-out bg-[var(--color-border-emphasized)]"
+                className="h-full bg-[var(--color-border-emphasized)]"
                 style={{
                   width: `${report.unallocatedBps / 100}%`,
                 }}
@@ -461,6 +464,7 @@ export function AllocationsDashboard({
                         size="sm"
                         variant="secondary"
                         label="Edit"
+                        aria-label={`Edit ${rule.name}`}
                         isDisabled={pending !== null}
                         onClick={() => openRuleModal(rule)}
                       />
@@ -469,6 +473,13 @@ export function AllocationsDashboard({
                         size="sm"
                         variant="secondary"
                         label={busy ? 'Saving…' : isActive ? 'Pause' : 'Activate'}
+                        aria-label={
+                          busy
+                            ? `Saving ${rule.name}`
+                            : isActive
+                              ? `Pause ${rule.name}`
+                              : `Activate ${rule.name}`
+                        }
                         isLoading={busy}
                         isDisabled={pending !== null}
                         onClick={() => void handleToggleActive(rule)}
@@ -478,6 +489,7 @@ export function AllocationsDashboard({
                         size="sm"
                         variant="ghost"
                         label="Delete"
+                        aria-label={`Delete ${rule.name}`}
                         isDisabled={pending !== null}
                         onClick={() => void handleDeleteRule(rule)}
                       />
@@ -494,7 +506,7 @@ export function AllocationsDashboard({
         <Card padding={5}>
           <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
             <div>
-              <Heading level={3} weight="semibold">
+              <Heading level={3} accessibilityLevel={2} weight="semibold">
                 Try a split
               </Heading>
               <Text as="p" type="supporting" color="secondary">
@@ -640,6 +652,7 @@ export function AllocationsDashboard({
               label="Bucket name"
               htmlName="name"
               autoComplete="off"
+              enterKeyHint="next"
               placeholder="TFSA / Index Funds…"
               value={formState.name}
               onChange={(val) => setFormState((f) => ({ ...f, name: val.slice(0, 50) }))}
@@ -662,27 +675,29 @@ export function AllocationsDashboard({
                 htmlName="percentage"
                 inputMode="decimal"
                 autoComplete="off"
+                enterKeyHint="done"
                 value={formState.percentage}
                 onChange={(val) => setFormState((f) => ({ ...f, percentage: val }))}
                 isRequired
               />
             </div>
 
-            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)]">
-              <span>Colour</span>
-              <span className="flex items-center gap-2.5 h-[40px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)]">
+            <div className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)]">
+              <label htmlFor={colorInputId}>Colour</label>
+              <div className="flex items-center gap-2.5 h-[40px] [@media(pointer:coarse)]:h-[44px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] focus-within:outline-2 focus-within:outline-[var(--color-accent)] focus-within:outline-offset-2">
                 <input
+                  id={colorInputId}
                   name="color"
                   type="color"
                   value={formState.color}
                   onChange={(e) => setFormState((f) => ({ ...f, color: e.target.value }))}
-                  className="size-6 border-0 bg-transparent p-0 cursor-pointer"
+                  className="size-6 border-0 bg-transparent p-0 cursor-pointer focus-visible:outline-none"
                 />
                 <span className="num text-[13px] text-[var(--color-text-secondary)] uppercase">
                   {formState.color}
                 </span>
-              </span>
-            </label>
+              </div>
+            </div>
 
             <CheckboxInput
               label="Active in paycheque splits"
@@ -715,6 +730,24 @@ export function AllocationsDashboard({
           </HStack>
         </form>
       </Dialog>
+
+      <AlertDialog
+        isOpen={confirmPresetId !== null}
+        onOpenChange={(open) => {
+          if (!open && pending !== 'preset') setConfirmPresetId(null);
+        }}
+        title="Replace custom buckets?"
+        description={`Replace your ${plural(rules.length, 'bucket')} with "${
+          PRESET_CARDS.find((p) => p.id === confirmPresetId)?.title ?? confirmPresetId ?? ''
+        }"?`}
+        cancelLabel="Cancel"
+        actionLabel={pending === 'preset' ? 'Applying…' : 'Replace buckets'}
+        actionVariant="destructive"
+        isActionLoading={pending === 'preset'}
+        onAction={() => {
+          if (confirmPresetId) void applyPresetConfirmed(confirmPresetId);
+        }}
+      />
     </section>
   );
 }

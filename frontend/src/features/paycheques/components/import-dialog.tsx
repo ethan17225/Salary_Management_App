@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { ArrowUpTrayIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -868,20 +868,25 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
 
               <div
                 ref={tableScrollRef}
-                className="w-full min-w-0 max-h-[46vh] overflow-auto payday-scroll rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-surface)]"
+                tabIndex={0}
+                role="region"
+                aria-label="Imported rows preview"
+                style={{ '--scroll-bg': 'var(--color-background-surface)' } as CSSProperties}
+                className="w-full min-w-0 max-h-[46dvh] overflow-auto payday-scroll rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-surface)]"
               >
                 <table className="payday-table text-sm">
+                  <caption className="sr-only">Parsed paycheques ready to import</caption>
                   <thead className="sticky top-0 z-10 bg-[var(--color-background-surface)]">
                     <tr>
-                      <th className="p-2">Source</th>
-                      <th className="p-2">Pay date</th>
+                      <th scope="col" className="p-2">Source</th>
+                      <th scope="col" className="p-2">Pay date</th>
                       {MONEY_FIELDS.map(([field, label]) => (
-                        <th key={field} className="p-2 text-right">
+                        <th scope="col" key={field} className="p-2 text-right">
                           {label}
                         </th>
                       ))}
-                      <th className="p-2">Status</th>
-                      <th className="p-2">
+                      <th scope="col" className="p-2">Status</th>
+                      <th scope="col" className="p-2">
                         <span className="sr-only">Remove</span>
                       </th>
                     </tr>

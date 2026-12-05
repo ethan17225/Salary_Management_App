@@ -60,7 +60,7 @@ export function SourcePaychequeLedger({
       <Card padding={0}>
         <div className="flex items-center justify-between gap-4 flex-wrap p-5 border-b border-[var(--color-border)]">
           <div>
-            <Heading level={3} weight="semibold">
+            <Heading level={3} accessibilityLevel={2} weight="semibold">
               Paycheques from {source.name}
             </Heading>
             <Text as="p" type="supporting" color="secondary">
@@ -77,6 +77,9 @@ export function SourcePaychequeLedger({
               hasClear
               htmlName="q"
               autoComplete="off"
+              enterKeyHint="search"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
               placeholder="Search notes, dates, or amounts…"
               value={srcSearch}
               onChange={setSrcSearch}
@@ -84,8 +87,14 @@ export function SourcePaychequeLedger({
             />
           </div>
         </div>
-        <div className="overflow-x-auto payday-scroll">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={`Paycheques from ${source.name}`}
+          className="overflow-x-auto payday-scroll"
+        >
           <table className="payday-table">
+            <caption className="sr-only">Paycheques from {source.name}</caption>
             <thead>
               <tr>
                 <th scope="col">Date</th>
@@ -102,10 +111,13 @@ export function SourcePaychequeLedger({
               </tr>
             </thead>
             {srcMonthGroups.length ? (
-              srcMonthGroups.map(([ym, ps]) => {
+              srcMonthGroups.map(([ym, ps], groupIdx) => {
                 const mHrs = ps.reduce((t, p) => t + (p.hours || 0), 0);
                 return (
-                  <tbody key={ym}>
+                  <tbody
+                    key={ym}
+                    className={groupIdx >= 2 ? 'payday-deferred-group' : undefined}
+                  >
                     <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
                       <th scope="rowgroup" colSpan={2}>
                         {monthLabel(ym)}{' '}

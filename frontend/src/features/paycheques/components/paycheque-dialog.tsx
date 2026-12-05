@@ -330,6 +330,7 @@ export function PaychequeDialog({
             htmlName="amount"
             size="lg"
             inputMode="decimal"
+            enterKeyHint="next"
             autoComplete="off"
             placeholder="0.00"
             value={payForm.amount}
@@ -364,6 +365,7 @@ export function PaychequeDialog({
                     label="Gross pay ($)"
                     htmlName="gross"
                     inputMode="decimal"
+                    enterKeyHint="next"
                     autoComplete="off"
                     placeholder="0.00"
                     value={payForm.gross}
@@ -373,6 +375,7 @@ export function PaychequeDialog({
                     label="Tax withheld ($)"
                     htmlName="tax"
                     inputMode="decimal"
+                    enterKeyHint="next"
                     autoComplete="off"
                     placeholder="0.00"
                     value={payForm.tax}
@@ -382,6 +385,7 @@ export function PaychequeDialog({
                     label="Deductions ($)"
                     htmlName="deductions"
                     inputMode="decimal"
+                    enterKeyHint="next"
                     autoComplete="off"
                     placeholder="0.00"
                     value={payForm.deductions}
@@ -465,6 +469,7 @@ export function PaychequeDialog({
               label="Hours worked"
               htmlName="hours"
               inputMode="decimal"
+              enterKeyHint="next"
               autoComplete="off"
               placeholder="e.g. 80"
               value={payForm.hours}
@@ -488,6 +493,7 @@ export function PaychequeDialog({
           <TextInput
             label="Note"
             htmlName="note"
+            enterKeyHint="done"
             autoComplete="off"
             placeholder="Holiday pay, bonus, tips…"
             value={payForm.note}

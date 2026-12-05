@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -30,19 +31,22 @@ function roleBadgeProps(role: UserRole) {
 export function UserMenu({ user }: { user: UserProfile | null }) {
   const router = useRouter();
   const { accountDialogOpen, closeAccountDialog, toast } = useDialogs();
-  const { mode, setMode } = useThemeMode();
+  const { mode, systemMode, setMode } = useThemeMode();
 
   const [name, setName] = useState(user?.name ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState<'save' | 'logout' | 'stop' | null>(null);
+  const currentPasswordRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!accountDialogOpen || !user) return;
     setName(user.name);
     setCurrentPassword('');
     setNewPassword('');
+    setShowPasswords(false);
     setError('');
     setPending(null);
   }, [accountDialogOpen, user]);
@@ -62,6 +66,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
 
     if (hasPassword && newPassword && !currentPassword) {
       setError('Enter your current password to set a new password.');
+      currentPasswordRef.current?.focus();
       return;
     }
 
@@ -169,7 +174,10 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               >
                 <SegmentedControlItem value="light" label="Light" />
                 <SegmentedControlItem value="dark" label="Dark" />
-                <SegmentedControlItem value="system" label="System" />
+                <SegmentedControlItem
+                  value="system"
+                  label={`System (${systemMode === 'dark' ? 'Dark' : 'Light'})`}
+                />
               </SegmentedControl>
             </VStack>
 
@@ -179,6 +187,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               label="Display name"
               htmlName="name"
               autoComplete="name"
+              enterKeyHint="next"
               value={name}
               onChange={setName}
               isDisabled={isImpersonating}
@@ -202,25 +211,45 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
                 padding={4}
                 className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
               >
-                <Text as="span" type="label" weight="semibold" color="secondary">
-                  {hasPassword ? 'Change password' : 'Set a password'}
-                </Text>
+                <HStack gap={2} hAlign="between" vAlign="center">
+                  <Text as="span" type="label" weight="semibold" color="secondary">
+                    {hasPassword ? 'Change password' : 'Set a password'}
+                  </Text>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    icon={
+                      showPasswords ? (
+                        <EyeSlashIcon className="size-4" aria-hidden="true" />
+                      ) : (
+                        <EyeIcon className="size-4" aria-hidden="true" />
+                      )
+                    }
+                    label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+                    aria-pressed={showPasswords}
+                    onClick={() => setShowPasswords((prev) => !prev)}
+                  />
+                </HStack>
                 {hasPassword ? (
                   <TextInput
-                    type="password"
+                    ref={currentPasswordRef}
+                    type={showPasswords ? 'text' : 'password'}
                     label="Current password"
                     htmlName="current_password"
                     autoComplete="current-password"
+                    enterKeyHint="next"
                     value={currentPassword}
                     onChange={setCurrentPassword}
                     isOptional
                   />
                 ) : null}
                 <TextInput
-                  type="password"
+                  type={showPasswords ? 'text' : 'password'}
                   label={hasPassword ? 'New password' : 'Password'}
                   htmlName="new_password"
                   autoComplete="new-password"
+                  enterKeyHint="done"
                   description={!hasPassword ? 'Optional. Lets you sign in with email too.' : undefined}
                   value={newPassword}
                   onChange={setNewPassword}

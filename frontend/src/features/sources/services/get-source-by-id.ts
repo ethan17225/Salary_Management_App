@@ -35,7 +35,7 @@ export const getSourceById = cache(
         counts[w] = (counts[w] || 0) + 1;
       });
       weekday = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-      const asc = [...srcAllPs].reverse();
+      const asc = srcAllPs.toReversed();
       const gaps = asc
         .slice(1)
         .map((p, i) => diffDays(asc[i].paid_on, p.paid_on))

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
@@ -13,7 +13,7 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { ExportButton } from '@/components/ui/export-button';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { dateLabel, fmt, monthLabel, pad, plural, sumCents } from '@/lib/utils';
+import { copyTextToClipboard, dateLabel, fmt, monthLabel, pad, plural, sumCents } from '@/lib/utils';
 import { ImportDialog } from './import-dialog';
 import type { Paycheque, Source } from '@/types/payday';
 import type { PaychequeFilterParams } from '../types/paycheque-types';
@@ -66,7 +66,16 @@ export function PaychequeLedger({
   const [fSearch, setFSearch] = useState(initialFilters?.q || '');
   const [expandedSplitId, setExpandedSplitId] = useState<number | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyAnnouncement, setCopyAnnouncement] = useState('');
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCopyAnnouncementRef = useRef('');
   const { openPaychequeDialog, toast } = useDialogs();
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setFYear(normalizeYearFilter(initialFilters?.year));
@@ -157,13 +166,23 @@ export function PaychequeLedger({
     setFSearch('');
   };
 
-  async function copyCents(key: string, cents: number) {
-    try {
-      await navigator.clipboard.writeText((cents / 100).toFixed(2));
+  async function copyCents(key: string, cents: number, label: string) {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    const ok = await copyTextToClipboard((cents / 100).toFixed(2));
+    const msg = ok ? `Copied ${label}` : 'Copy failed';
+    const uniqueMsg = msg === lastCopyAnnouncementRef.current ? `${msg}\u00A0` : msg;
+    lastCopyAnnouncementRef.current = uniqueMsg;
+    setCopyAnnouncement(uniqueMsg);
+
+    if (ok) {
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500);
-    } catch {
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedKey((cur) => (cur === key ? null : cur));
+        setCopyAnnouncement('');
+      }, 1600);
+    } else {
       toast('Could not copy to clipboard');
+      copyTimerRef.current = setTimeout(() => setCopyAnnouncement(''), 1600);
     }
   }
 
@@ -235,6 +254,9 @@ export function PaychequeLedger({
               startIcon="search"
               hasClear
               autoComplete="off"
+              enterKeyHint="search"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
               value={fSearch}
               onChange={setFSearch}
               placeholder="Note, source, or amount…"
@@ -254,10 +276,19 @@ export function PaychequeLedger({
         </div>
       </Card>
 
+      <span className="sr-only" role="status" aria-live="polite">
+        {copyAnnouncement}
+      </span>
+
       <div className="mt-4">
         <Card padding={0}>
           {monthGroups.length ? (
-            <div className="overflow-x-auto payday-scroll">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Paycheques grouped by month"
+              className="overflow-x-auto payday-scroll"
+            >
               <table className="payday-table">
                 <caption className="sr-only">Paycheques grouped by month</caption>
                 <thead>
@@ -273,8 +304,11 @@ export function PaychequeLedger({
                     </th>
                   </tr>
                 </thead>
-                {monthGroups.map(([ym, ps]) => (
-                  <tbody key={ym}>
+                {monthGroups.map(([ym, ps], groupIdx) => (
+                  <tbody
+                    key={ym}
+                    className={groupIdx >= 2 ? 'payday-deferred-group' : undefined}
+                  >
                     <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
                       <th scope="rowgroup" colSpan={4} className="align-middle">
                         {monthLabel(ym)}{' '}
@@ -374,10 +408,12 @@ export function PaychequeLedger({
                                       size="sm"
                                       variant="ghost"
                                       label={copiedKey === `${p.id}:reserve` ? 'Copied' : 'Copy'}
+                                      aria-label={`Copy Tax reserve amount ${fmt(b.contractorTaxReserveCents)}`}
                                       onClick={() =>
                                         void copyCents(
                                           `${p.id}:reserve`,
-                                          b.contractorTaxReserveCents
+                                          b.contractorTaxReserveCents,
+                                          'Tax reserve'
                                         )
                                       }
                                     />
@@ -409,7 +445,10 @@ export function PaychequeLedger({
                                         size="sm"
                                         variant="ghost"
                                         label={copiedKey === key ? 'Copied' : 'Copy'}
-                                        onClick={() => void copyCents(key, bucket.allocated_cents)}
+                                        aria-label={`Copy ${bucket.name} amount ${fmt(bucket.allocated_cents)}`}
+                                        onClick={() =>
+                                          void copyCents(key, bucket.allocated_cents, bucket.name)
+                                        }
                                       />
                                     </span>
                                   );

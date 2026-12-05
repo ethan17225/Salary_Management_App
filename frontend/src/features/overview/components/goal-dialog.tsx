@@ -103,6 +103,7 @@ export function GoalDialogTrigger({
     if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       handleAddYear();
     }
   };
@@ -188,6 +189,7 @@ export function GoalDialogTrigger({
                         htmlName={`goal-${y}`}
                         size="md"
                         inputMode="decimal"
+                        enterKeyHint="next"
                         autoComplete="off"
                         placeholder="30000"
                         value={val}
@@ -216,6 +218,7 @@ export function GoalDialogTrigger({
                     htmlName="add-year"
                     size="md"
                     inputMode="numeric"
+                    enterKeyHint="done"
                     autoComplete="off"
                     placeholder={String((years[0] ?? curYear) + 1)}
                     value={newYearVal}
