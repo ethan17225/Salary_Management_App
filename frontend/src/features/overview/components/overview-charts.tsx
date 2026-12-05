@@ -18,6 +18,7 @@ import {
   type Plugin,
 } from 'chart.js';
 import { useEffect, useMemo, useRef } from 'react';
+import type { ResolvedThemeMode } from '@/app/providers';
 import { useThemeMode } from '@/app/providers';
 import { formatDollars, MONTHS, pad, shortCurrency } from '@/lib/utils';
 import type { Paycheque, Source } from '@/types/payday';
@@ -37,34 +38,59 @@ Chart.register(
   Tooltip
 );
 
-function resolveCanvasColor(el: Element, cssVar: string, fallback: string): string {
+type ChartThemeTokens = {
+  textPrimary: string;
+  textSecondary: string;
+  border: string;
+  accent: string;
+  surface: string;
+  bodyFont: string;
+};
+
+const tokenCache = new Map<ResolvedThemeMode, ChartThemeTokens>();
+
+function resolveCanvasColors(
+  el: Element,
+  entries: Array<[string, string]>
+): string[] {
   const probe = document.createElement('span');
   probe.style.position = 'absolute';
   probe.style.visibility = 'hidden';
   probe.style.pointerEvents = 'none';
-  probe.style.color = fallback;
-  probe.style.color = `var(${cssVar}, ${fallback})`;
   el.appendChild(probe);
-  const resolved = getComputedStyle(probe).color.trim();
+  const resolved = entries.map(([cssVar, fallback]) => {
+    probe.style.color = fallback;
+    probe.style.color = `var(${cssVar}, ${fallback})`;
+    return getComputedStyle(probe).color.trim() || fallback;
+  });
   probe.remove();
-  return resolved || fallback;
+  return resolved;
 }
 
-export function getChartThemeTokens() {
-  const el = document.querySelector('[data-astryx-theme]') ?? document.body ?? document.documentElement;
+export function getChartThemeTokens(resolvedMode?: ResolvedThemeMode): ChartThemeTokens {
+  if (resolvedMode) {
+    const cached = tokenCache.get(resolvedMode);
+    if (cached) return cached;
+  }
+  const el =
+    document.querySelector('[data-astryx-theme]') ?? document.body ?? document.documentElement;
   const cs = getComputedStyle(el);
-  const textPrimary = resolveCanvasColor(el, '--color-text-primary', '#1E252B');
-  const textSecondary = resolveCanvasColor(el, '--color-text-secondary', '#3E4A54');
-  const border = resolveCanvasColor(el, '--color-border', '#E2E6E9');
-  const accent = resolveCanvasColor(el, '--color-accent', '#E85D3F');
-  const surface = resolveCanvasColor(el, '--color-background-card', '#FFFFFF');
+  const [textPrimary, textSecondary, border, accent, surface] = resolveCanvasColors(el, [
+    ['--color-text-primary', '#1E252B'],
+    ['--color-text-secondary', '#3E4A54'],
+    ['--color-border', '#E2E6E9'],
+    ['--color-accent', '#E85D3F'],
+    ['--color-background-card', '#FFFFFF'],
+  ]);
   const bodyFont =
     cs.getPropertyValue('--font-family-body').trim() || 'Inter, system-ui, sans-serif';
-  return { textPrimary, textSecondary, border, accent, surface, bodyFont };
+  const tokens = { textPrimary, textSecondary, border, accent, surface, bodyFont };
+  if (resolvedMode) tokenCache.set(resolvedMode, tokens);
+  return tokens;
 }
 
-export function configureChartDefaults() {
-  const tokens = getChartThemeTokens();
+export function configureChartDefaults(resolvedMode?: ResolvedThemeMode) {
+  const tokens = getChartThemeTokens(resolvedMode);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   Chart.defaults.color = tokens.textSecondary;
   Chart.defaults.borderColor = tokens.border;
@@ -109,11 +135,12 @@ export function MonthlyIncomeChart({
 }: MonthlyChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bySrc = useMemo(() => new Map(bySrcEntries), [bySrcEntries]);
-  const { mode } = useThemeMode();
+  const { resolvedMode } = useThemeMode();
+  const isDark = resolvedMode === 'dark';
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    const tokens = configureChartDefaults();
+    const tokens = configureChartDefaults(resolvedMode);
     const used = sources.filter((s) => bySrc.has(s.id));
     const { monthKeys, monthLabels } = getChartMonths(isAll, activeYear, timelineMonths);
 
@@ -156,7 +183,7 @@ export function MonthlyIncomeChart({
       goalSegments.length === 1 &&
       goalSegments[0].startIdx === 0 &&
       goalSegments[0].endIdx === monthKeys.length - 1;
-    const goalColor = mode === 'dark' ? '#F2795E' : tokens.accent;
+    const goalColor = isDark ? '#F2795E' : tokens.accent;
 
     if (hasGoalLine) {
       datasets.push({
@@ -305,7 +332,7 @@ export function MonthlyIncomeChart({
             stacked: true,
             border: { display: false },
             grid: {
-              color: mode === 'dark' ? 'rgba(255, 255, 255, 0.09)' : 'rgba(30, 37, 43, 0.08)',
+              color: isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(30, 37, 43, 0.08)',
             },
             ticks: { callback: shortCurrency },
           },
@@ -330,7 +357,7 @@ export function MonthlyIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [sources, inY, bySrc, isAll, activeYear, timelineMonths, goalsByYear, mode]);
+  }, [sources, inY, bySrc, isAll, activeYear, timelineMonths, goalsByYear, resolvedMode, isDark]);
 
   return (
     <div className="relative flex-1 min-h-[320px] w-full">
@@ -367,11 +394,12 @@ export function CumulativeIncomeChart({
   goal = 0,
 }: CumulativeChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { mode } = useThemeMode();
+  const { resolvedMode } = useThemeMode();
+  const isDark = resolvedMode === 'dark';
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    const tokens = configureChartDefaults();
+    const tokens = configureChartDefaults(resolvedMode);
     const curMonth = today ? +today.slice(5, 7) - 1 : 11;
     const { monthLabels } = getChartMonths(isAll, activeYear, timelineMonths);
 
@@ -399,7 +427,7 @@ export function CumulativeIncomeChart({
             (ym) => ((allRun += byMonthAll.get(ym) || 0), allRun / 100)
           ),
           borderColor: tokens.accent,
-          backgroundColor: mode === 'dark' ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
+          backgroundColor: isDark ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
           fill: true,
           tension: 0.3,
           pointRadius: 0,
@@ -412,7 +440,7 @@ export function CumulativeIncomeChart({
           label: String(activeYear),
           data: run(activeYear as number, isCur ? curMonth : 11),
           borderColor: tokens.accent,
-          backgroundColor: mode === 'dark' ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
+          backgroundColor: isDark ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
           fill: true,
           tension: 0.3,
           pointRadius: 0,
@@ -435,7 +463,7 @@ export function CumulativeIncomeChart({
       datasets.push({
         label: `${activeYear} goal pace`,
         data: MONTHS.map((_, m) => (goal * (m + 1)) / 1200),
-        borderColor: mode === 'dark' ? 'rgba(242, 121, 94, 0.65)' : 'rgba(209, 73, 44, 0.60)',
+        borderColor: isDark ? 'rgba(242, 121, 94, 0.65)' : 'rgba(209, 73, 44, 0.60)',
         backgroundColor: 'transparent',
         fill: false,
         borderDash: [4, 4],
@@ -469,7 +497,7 @@ export function CumulativeIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [paycheques, inY, isAll, isCur, activeYear, timelineMonths, today, goal, mode]);
+  }, [paycheques, inY, isAll, isCur, activeYear, timelineMonths, today, goal, resolvedMode, isDark]);
 
   return (
     <div className="relative flex-1 min-h-[260px] w-full">
@@ -495,11 +523,11 @@ interface SplitChartProps {
 export function SourceSplitChart({ sources, bySrcEntries, sumY }: SplitChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bySrc = useMemo(() => new Map(bySrcEntries), [bySrcEntries]);
-  const { mode } = useThemeMode();
+  const { resolvedMode } = useThemeMode();
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    const tokens = configureChartDefaults();
+    const tokens = configureChartDefaults(resolvedMode);
     const used = sources.filter((s) => bySrc.has(s.id));
 
     const chart = new Chart(canvasRef.current, {
@@ -530,7 +558,7 @@ export function SourceSplitChart({ sources, bySrcEntries, sumY }: SplitChartProp
       },
     });
     return () => chart.destroy();
-  }, [sources, bySrc, sumY, mode]);
+  }, [sources, bySrc, sumY, resolvedMode]);
 
   return (
     <div className="relative flex-1 min-h-[260px] w-full">

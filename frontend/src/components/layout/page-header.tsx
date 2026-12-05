@@ -31,7 +31,7 @@ export function PageHeader({
         <div className="mb-3">
           <Link
             href={backLink.href}
-            className="inline-flex items-center gap-1.5 min-h-[36px] -ml-2 px-2 rounded-[var(--radius-element,10px)] text-[14px] font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:text-[var(--color-text-primary)] hover:bg-[var(--color-background-surface)]"
+            className="inline-flex items-center gap-1.5 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] -ml-2 px-2 rounded-[var(--radius-element,10px)] text-[14px] font-medium text-[var(--color-text-secondary)] no-underline transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--color-text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--color-background-surface)]"
           >
             <ArrowLeftIcon className="size-4 shrink-0" aria-hidden="true" />
             {backLink.label}

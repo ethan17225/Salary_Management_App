@@ -26,11 +26,11 @@ export function SourceIncomeChart({
   srcTimeline,
 }: SourceIncomeChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { mode } = useThemeMode();
+  const { resolvedMode } = useThemeMode();
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    configureChartDefaults();
+    configureChartDefaults(resolvedMode);
     const { monthKeys, monthLabels } = getChartMonths(srcIsAll, srcYear, srcTimeline);
     const monthBuckets = monthKeys.map((ym) => srcPs.filter((p) => p.paid_on.startsWith(ym)));
 
@@ -71,7 +71,7 @@ export function SourceIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [source, srcPs, srcIsAll, srcYear, srcTimeline, mode]);
+  }, [source, srcPs, srcIsAll, srcYear, srcTimeline, resolvedMode]);
 
   return (
     <div className="relative h-[320px]">

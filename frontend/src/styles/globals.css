@@ -3,6 +3,9 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 :root {
+  color-scheme: light dark;
+  accent-color: var(--color-accent, #e85d3f);
+  interpolate-size: allow-keywords;
   --up: #15803d;
   --warn: #b45309;
   --down: #dc2626;
@@ -13,13 +16,35 @@
   --mono: var(--font-mono-face), ui-monospace, monospace;
 }
 
+[data-theme="light"] {
+  color-scheme: light;
+  --up: #15803d;
+  --warn: #b45309;
+  --down: #dc2626;
+  --accent-soft: #fff3f0;
+  --logo-slate: #2b343b;
+  --avatar-fg: var(--color-on-dark, #ffffff);
+}
+
 [data-theme="dark"] {
+  color-scheme: dark;
   --up: #4ade80;
   --warn: #fbbf24;
   --down: #f87171;
   --accent-soft: #3a211b;
   --logo-slate: #e2e6e9;
   --avatar-fg: var(--color-on-light, #14191e);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --up: #4ade80;
+    --warn: #fbbf24;
+    --down: #f87171;
+    --accent-soft: #3a211b;
+    --logo-slate: #e2e6e9;
+    --avatar-fg: var(--color-on-light, #14191e);
+  }
 }
 
 @theme inline {
@@ -82,6 +107,13 @@
     }
   }
 
+  @keyframes route-enter {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
+
   @keyframes indeterminate {
     0% {
       transform: translateX(-100%);
@@ -102,12 +134,54 @@
     display: none !important;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 4rem;
+  }
+
   body {
     margin: 0;
     font-family: var(--font-family-body, "Inter"), system-ui, sans-serif;
     background: var(--color-background-body, #faf8f5);
     color: var(--color-text-primary, #1e252b);
+    overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--color-text-primary, #1e252b);
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  :where(h1, h2, h3, th) {
+    text-wrap: balance;
+  }
+
+  :where(p, li) {
+    text-wrap: pretty;
+  }
+
+  :where(button, a, [role="button"], .chip span) {
+    touch-action: manipulation;
+  }
+
+  :where(button, [role="button"], .chip span) {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
 }
 
@@ -115,14 +189,38 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation: none !important;
-      transition: none !important;
+      scroll-behavior: auto !important;
     }
+
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 160ms;
+    animation-timing-function: var(--ease-out);
   }
 }
 
 @layer components {
   .astryx-app-shell-sidenav {
     border-inline-end: 1px solid var(--color-border);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .payday-route-enter {
+      animation: route-enter 160ms var(--ease-out) both;
+    }
   }
 
   /* Scoped ledger tables (never overrides Astryx Table internals) */
@@ -158,34 +256,58 @@
     }
   }
 
-  /* Always-visible subtle scrollbar when a container overflows (including macOS overlay mode) */
-  .payday-scroll::-webkit-scrollbar {
-    height: 8px;
-    width: 8px;
+  /* Defer rendering of below-the-fold month groups in long ledgers */
+  .payday-deferred-group {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 280px;
   }
 
-  .payday-scroll::-webkit-scrollbar-track {
-    background: var(--color-background-muted);
-    border-radius: 99px;
+  /* Accessible custom scrollbars + horizontal scroll affordance shadows */
+  .payday-scroll {
+    --scroll-bg: var(--color-background-card, #ffffff);
+    --scrollbar-thumb: var(--color-border-emphasized);
+    --scrollbar-track: var(--color-background-muted);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    background:
+      linear-gradient(to right, var(--scroll-bg) 30%, transparent) left center / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--scroll-bg) 30%, transparent) right center / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / .14), transparent) left center / 10px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / .14), transparent) right center / 10px 100% no-repeat scroll;
   }
 
-  .payday-scroll::-webkit-scrollbar-thumb {
-    background: var(--color-border-emphasized);
-    border-radius: 99px;
+  .payday-scroll:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
   }
 
-  .payday-scroll::-webkit-scrollbar-thumb:hover {
-    background: var(--color-text-secondary);
-  }
-
-  .payday-scroll::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  @supports not selector(::-webkit-scrollbar) {
+  @media (prefers-contrast: more) {
     .payday-scroll {
-      scrollbar-width: thin;
-      scrollbar-color: var(--color-border-emphasized) transparent;
+      --scrollbar-thumb: var(--color-text-secondary);
+    }
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .payday-scroll {
+      scrollbar-width: auto;
+    }
+
+    .payday-scroll::-webkit-scrollbar {
+      height: 10px;
+      width: 10px;
+    }
+
+    .payday-scroll::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+      border-radius: 99px;
+    }
+
+    .payday-scroll::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 99px;
+    }
+
+    .payday-scroll::-webkit-scrollbar-corner {
+      background: transparent;
     }
   }
 
@@ -198,9 +320,17 @@
     transition: background-size .2s;
   }
 
-  .payday-link:hover,
+  @media (hover: hover) and (pointer: fine) {
+    .payday-link:hover {
+      background-size: 100% 1px;
+    }
+  }
+
   .payday-link:focus-visible {
     background-size: 100% 1px;
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   .payday-compare-highlight {
@@ -218,10 +348,9 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--color-accent-soft);
+    background: var(--accent-soft);
     z-index: -1;
     transform-origin: left center;
-    animation: compare-highlight-in 420ms var(--ease-out) 160ms both;
   }
 
   .payday-compare-highlight::after {
@@ -234,15 +363,24 @@
     border-radius: 99px;
     background: var(--color-accent);
     transform-origin: left center;
-    animation: compare-highlight-in 420ms var(--ease-out) 220ms both;
   }
 
-  .payday-compare-highlight-delay::before {
-    animation-delay: 280ms;
-  }
+  @media (prefers-reduced-motion: no-preference) {
+    .payday-compare-highlight::before {
+      animation: compare-highlight-in 420ms var(--ease-out) 160ms both;
+    }
 
-  .payday-compare-highlight-delay::after {
-    animation-delay: 340ms;
+    .payday-compare-highlight::after {
+      animation: compare-highlight-in 420ms var(--ease-out) 220ms both;
+    }
+
+    .payday-compare-highlight-delay::before {
+      animation-delay: 280ms;
+    }
+
+    .payday-compare-highlight-delay::after {
+      animation-delay: 340ms;
+    }
   }
 
   /* Quick-select radio chips with dynamic user source color */
@@ -276,8 +414,16 @@
     transition: background .15s, border-color .15s, box-shadow .15s, transform .1s;
   }
 
-  .chip span:hover {
-    border-color: var(--color-border-emphasized);
+  @media (pointer: coarse) {
+    .chip span {
+      min-height: 44px;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chip span:hover {
+      border-color: var(--color-border-emphasized);
+    }
   }
 
   .chip span:active {
@@ -295,45 +441,22 @@
     outline-offset: 2px;
   }
 
-  /* Sparkline pure-CSS data-tip tooltip with edge clamping */
-  .spark-col::after {
-    content: attr(data-tip);
-    position: absolute;
-    bottom: calc(100% + 6px);
-    left: 50%;
-    translate: -50% 4px;
-    padding: 4px 8px;
-    border-radius: 6px;
-    background: var(--color-background-inverted);
-    color: var(--color-on-dark);
-    font: 500 12px/1.2 var(--font);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    box-shadow: 0 6px 16px rgb(0 0 0 / .18);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity .12s, translate .12s;
-    z-index: 5;
+  input:is(:autofill, :-webkit-autofill) {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
   }
 
-  .spark-col:first-child::after {
-    left: 0;
-    translate: 0 4px;
-  }
+  @media (forced-colors: active) {
+    .payday-compare-highlight {
+      outline: 1px solid CanvasText;
+      text-decoration: underline;
+    }
 
-  .spark-col:last-child::after {
-    left: auto;
-    right: 0;
-    translate: 0 4px;
-  }
+    .chip input:checked + span {
+      border: 2px solid Highlight;
+    }
 
-  .spark-col:hover::after {
-    opacity: 1;
-    translate: -50% 0;
-  }
-
-  .spark-col:first-child:hover::after,
-  .spark-col:last-child:hover::after {
-    translate: 0 0;
+    .payday-bar-track {
+      border: 1px solid CanvasText;
+    }
   }
 }

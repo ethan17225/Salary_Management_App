@@ -97,10 +97,10 @@ export function YearDropdown({
         ref={triggerRef}
         type="button"
         className={cn(
-          'inline-flex items-center gap-2 min-h-[36px] px-3 rounded-[var(--radius-element,10px)] border bg-[var(--color-background-surface)] text-[var(--color-text-primary)] font-medium text-[14px] cursor-pointer transition-colors duration-150 whitespace-nowrap',
+          'inline-flex items-center gap-2 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] px-3 rounded-[var(--radius-element,10px)] border bg-[var(--color-background-surface)] text-[var(--color-text-primary)] font-medium text-[14px] cursor-pointer transition-colors duration-150 whitespace-nowrap',
           open
             ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/15'
-            : 'border-[var(--color-border-emphasized)] hover:bg-[var(--color-background-muted)]'
+            : 'border-[var(--color-border-emphasized)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--color-background-muted)]'
         )}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -121,7 +121,7 @@ export function YearDropdown({
       {open ? (
         <ul
           id={listboxId}
-          className="absolute top-[calc(100%+6px)] right-0 min-w-[232px] z-30 m-0 p-1.5 list-none bg-[var(--color-background-popover)] text-[var(--color-text-primary)] border border-[var(--color-border-emphasized)] rounded-[var(--radius-container,12px)] shadow-lg origin-top animate-pop"
+          className="absolute top-[calc(100%+6px)] left-0 sm:left-auto sm:right-0 min-w-[232px] max-w-[calc(100vw-2rem)] z-30 m-0 p-1.5 list-none bg-[var(--color-background-popover)] text-[var(--color-text-primary)] border border-[var(--color-border-emphasized)] rounded-[var(--radius-container,12px)] shadow-lg origin-top animate-pop"
           role="listbox"
           aria-label={ariaLabel}
         >
@@ -140,7 +140,7 @@ export function YearDropdown({
                     'w-full min-h-[38px] py-1.5 px-2.5 rounded-[8px] flex items-center gap-2 cursor-pointer font-medium text-[14px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:-outline-offset-2',
                     selected
                       ? 'bg-[var(--color-accent-soft)] text-[var(--color-text-accent)]'
-                      : 'text-[var(--color-text-primary)] hover:bg-[var(--color-background-muted)]'
+                      : 'text-[var(--color-text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--color-background-muted)]'
                   )}
                   onClick={() => handleSelect(val)}
                 >
