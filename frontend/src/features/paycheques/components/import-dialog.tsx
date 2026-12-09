@@ -359,6 +359,8 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
           data.error_count === 1 ? 'it' : 'them'
         } below and import again.`
       );
+    } catch (err) {
+      setErr(err instanceof Error ? err.message : 'Could not import paycheques');
     } finally {
       setPending('');
     }

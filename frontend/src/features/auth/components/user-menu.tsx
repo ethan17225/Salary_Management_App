@@ -15,18 +15,13 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useThemeMode, type ThemeMode } from '@/app/providers';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import type { UserProfile, UserRole } from '@/types/payday';
+import { roleBadge } from '@/lib/utils';
+import type { UserProfile } from '@/types/payday';
 import {
   logoutAction,
   stopImpersonationAction,
   updateProfileAction,
 } from '../actions/auth-actions';
-
-function roleBadgeProps(role: UserRole) {
-  if (role === 'ADMIN') return { variant: 'orange' as const, label: 'Admin' };
-  if (role === 'DEVELOPER') return { variant: 'teal' as const, label: 'Developer' };
-  return { variant: 'neutral' as const, label: 'User' };
-}
 
 export function UserMenu({ user }: { user: UserProfile | null }) {
   const router = useRouter();
@@ -58,7 +53,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   const connectedProviders = (user.auth_providers ?? []).map((p) =>
     p === 'google' ? 'Google' : p
   );
-  const badge = roleBadgeProps(user.role);
+  const badge = roleBadge(user.role);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();

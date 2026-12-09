@@ -1,5 +1,5 @@
 import { redirectIfPureAdmin } from '@/features/admin/services/guards';
-import { getPaychequesData, PaychequesView } from '@/features/paycheques';
+import { getPaychequesData, PaychequeLedger } from '@/features/paycheques';
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -11,9 +11,12 @@ export default async function PaychequesPage({ searchParams }: PageProps) {
   const data = await getPaychequesData();
 
   return (
-    <PaychequesView
-      data={data}
-      filters={{
+    <PaychequeLedger
+      sources={data.sources}
+      paycheques={data.paycheques}
+      allocations={data.allocations}
+      years={data.years}
+      initialFilters={{
         year: typeof filters.year === 'string' ? filters.year : undefined,
         month: typeof filters.month === 'string' ? filters.month : undefined,
         source: typeof filters.source === 'string' ? filters.source : undefined,

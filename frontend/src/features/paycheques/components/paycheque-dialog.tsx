@@ -166,6 +166,7 @@ export function PaychequeDialog({
     const base = `Added ${formatDollars(+payForm.amount)} from ${src?.name ?? 'Unknown'}`;
     const netCents = Math.round(Number(payForm.amount) * 100);
     if (!Number.isFinite(netCents) || netCents <= 0) return base;
+    const grossCents = payForm.gross ? Math.round(Number(payForm.gross) * 100) : null;
     const taxCents = payForm.tax ? Math.round(Number(payForm.tax) * 100) : null;
     const breakdown = computePaychequeBreakdown(
       {
@@ -173,6 +174,7 @@ export function PaychequeDialog({
         source_id: +payForm.source_id,
         paid_on: payForm.paid_on,
         amount_cents: netCents,
+        gross_cents: Number.isFinite(grossCents) ? grossCents : null,
         tax_cents: taxCents,
       },
       src
@@ -222,6 +224,8 @@ export function PaychequeDialog({
       } else {
         closePaychequeDialog();
       }
+    } catch (err) {
+      setPayErr(err instanceof Error ? err.message : 'Failed to save paycheque');
     } finally {
       setPending(null);
     }
@@ -260,6 +264,8 @@ export function PaychequeDialog({
         }
         toast('Paycheque restored');
       });
+    } catch (err) {
+      setPayErr(err instanceof Error ? err.message : 'Failed to delete paycheque');
     } finally {
       setPending(null);
     }

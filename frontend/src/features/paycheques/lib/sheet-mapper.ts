@@ -79,9 +79,18 @@ export function initialSheetOverride(sheet: ParsedSheetPreview): SheetOverride {
   };
 }
 
-function cleanMoneyCell(raw: string | null | undefined): string | null {
+function cleanMoneyCell(raw: string | null | undefined, allowNegativeAbs = false): string | null {
   if (!raw) return null;
-  const cleaned = raw.replace(/[^\d.]/g, '');
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const isParenNeg = /^\(.*\)$/.test(trimmed);
+  const isDashNeg = /^(?:-\s*\$?|\$\s*-)/.test(trimmed);
+  if ((isParenNeg || isDashNeg) && !allowNegativeAbs) return null;
+  const body = isParenNeg
+    ? trimmed.slice(1, -1).trim()
+    : trimmed.replace(/^(?:-\s*\$?|\$\s*-)/, '');
+  if (body.includes('-')) return null;
+  const cleaned = trimmed.replace(/[^\d.]/g, '');
   if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) return null;
   const n = Number(cleaned);
   if (!Number.isFinite(n) || n < 0) return null;
@@ -142,7 +151,8 @@ function cleanFullDateCell(raw: string | null | undefined): string | null {
   }
   const parsed = Date.parse(s);
   if (!Number.isNaN(parsed) && /[a-zA-Z]/.test(s)) {
-    return new Date(parsed).toISOString().slice(0, 10);
+    const dt = new Date(parsed);
+    return formatIsoDate(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
   }
   return null;
 }
@@ -224,8 +234,8 @@ export function buildRowsFromSheetOverride(
     if (!paidOn && !amount) continue;
 
     let gross = cleanMoneyCell(get('gross'));
-    let tax = cleanMoneyCell(get('tax'));
-    let deductions = cleanMoneyCell(get('deductions'));
+    let tax = cleanMoneyCell(get('tax'), true);
+    let deductions = cleanMoneyCell(get('deductions'), true);
     if (
       gross === '0.00' &&
       (tax === null || tax === '0.00') &&

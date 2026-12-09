@@ -1,6 +1,6 @@
 export { getPaychequesData } from './services/get-paycheques';
 export { getImportLogs, getImportLogById } from './services/get-import-logs';
-export { PaychequesView } from './components/paycheques-view';
+export { PaychequeLedger } from './components/paycheque-ledger';
 export { ImportLogsView } from './components/import-logs-view';
 export { ImportLogDetailView } from './components/import-log-detail-view';
 export { PruneImportLogsDialog } from './components/import-log-dialogs';

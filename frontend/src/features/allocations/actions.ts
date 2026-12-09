@@ -1,9 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { db } from '@/lib/db';
 import { allocationPresetSchema, allocationRuleFormSchema } from './schemas';
 import type { ActionState } from '@/types/payday';
+
+const idSchema = z.coerce.number().int().positive();
 
 export async function saveAllocationRuleAction(
   rawInput: unknown
@@ -44,8 +47,12 @@ export async function saveAllocationRuleAction(
 }
 
 export async function deleteAllocationRuleAction(id: number): Promise<ActionState> {
+  const parsedId = idSchema.safeParse(id);
+  if (!parsedId.success) {
+    return { success: false, error: 'Invalid allocation rule ID.' };
+  }
   try {
-    await db.request('DELETE', `allocations/${id}`);
+    await db.request('DELETE', `allocations/${parsedId.data}`);
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {

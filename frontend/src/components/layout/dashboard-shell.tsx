@@ -26,7 +26,8 @@ import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdes
 import { Text } from '@astryxdesign/core/Text';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import type { ActionState, PublicAppStatus, UserProfile, UserRole } from '@/types/payday';
+import { roleBadge, withYearQuery } from '@/lib/utils';
+import type { ActionState, PublicAppStatus, UserProfile } from '@/types/payday';
 
 const USER_NAV_ITEMS = [
   {
@@ -122,22 +123,11 @@ const HASH_ROUTES: Record<string, string> = {
   sources: '/sources',
 };
 
-function withYearParam(href: string, yearParam: string | null): string {
-  if (!yearParam) return href;
-  return `${href}?year=${encodeURIComponent(yearParam)}`;
-}
-
 function userInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'U';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function roleBadge(role: UserRole) {
-  if (role === 'ADMIN') return { variant: 'orange' as const, label: 'Admin' };
-  if (role === 'DEVELOPER') return { variant: 'teal' as const, label: 'Developer' };
-  return { variant: 'neutral' as const, label: 'User' };
 }
 
 function SystemDropdownNav({
@@ -171,7 +161,7 @@ function SystemDropdownNav({
           <SideNavItem
             key={sub.href}
             label={sub.label}
-            href={withYearParam(sub.href, yearParam)}
+            href={withYearQuery(sub.href, yearParam)}
             isSelected={sub.match(pathname)}
             icon={<IconComponent className="size-[17px]" aria-hidden="true" />}
           />
@@ -222,7 +212,7 @@ function SidebarNavContent({
     <SideNavSection title="WORKSPACE">
       {USER_NAV_ITEMS.map((item) => {
         const active = item.match(pathname);
-        const targetHref = item.keepYear ? withYearParam(item.href, yearParam) : item.href;
+        const targetHref = item.keepYear ? withYearQuery(item.href, yearParam) : item.href;
         const IconComponent = item.icon;
         return (
           <SideNavItem
@@ -268,7 +258,7 @@ function HashAndYearSync({
         const dest =
           HASH_ROUTES[h] === '/sources'
             ? HASH_ROUTES[h]
-            : withYearParam(HASH_ROUTES[h], yearParam);
+            : withYearQuery(HASH_ROUTES[h], yearParam);
         router.replace(dest);
         return;
       }

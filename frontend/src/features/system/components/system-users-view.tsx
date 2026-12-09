@@ -13,17 +13,11 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { fmt, formatUtcTimestamp, plural } from '@/lib/utils';
-import type { UserProfile, UserRole } from '@/types/payday';
+import { fmt, formatUtcTimestamp, plural, roleBadge } from '@/lib/utils';
+import type { UserProfile } from '@/types/payday';
 import { deleteSystemUserAction, impersonateUserAction } from '../actions/system-actions';
 import type { SystemUserSummary } from '../types/system-types';
 import { UserFormDialog } from './user-form-dialog';
-
-function roleBadge(role: UserRole) {
-  if (role === 'ADMIN') return { variant: 'orange' as const, label: 'Admin' };
-  if (role === 'DEVELOPER') return { variant: 'teal' as const, label: 'Developer' };
-  return { variant: 'neutral' as const, label: 'User' };
-}
 
 export function SystemUsersView({
   currentUser,
@@ -83,7 +77,7 @@ export function SystemUsersView({
 
   function canEdit(target: SystemUserSummary): boolean {
     if (isImpersonating) return false;
-    if (currentUser.role === 'DEVELOPER' && target.role === 'ADMIN') return false;
+    if (currentUser.role === 'DEVELOPER' && target.role !== 'USER') return false;
     return true;
   }
 

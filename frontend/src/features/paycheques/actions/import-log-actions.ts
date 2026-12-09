@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { db } from '@/lib/db';
 import type { ActionState } from '@/types/payday';
 import {
@@ -9,6 +10,8 @@ import {
   pruneImportLogsSchema,
 } from '../schemas/import-log-schema';
 import type { ImportPipelineLogSummary } from '../types/import-log-types';
+
+const idSchema = z.coerce.number().int().positive();
 
 function revalidateLogPaths(logId?: number) {
   revalidatePath('/system/import-logs');
@@ -49,6 +52,10 @@ export async function updateImportLogAction(
   logId: number,
   rawInput: unknown
 ): Promise<ActionState<ImportPipelineLogSummary>> {
+  const lid = idSchema.safeParse(logId);
+  if (!lid.success) {
+    return { success: false, error: 'Invalid import log ID.' };
+  }
   const parsed = importLogUpdateSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
@@ -61,10 +68,10 @@ export async function updateImportLogAction(
   try {
     const data = await db.request<ImportPipelineLogSummary>(
       'PUT',
-      `paycheques/import-logs/${logId}`,
+      `paycheques/import-logs/${lid.data}`,
       parsed.data
     );
-    revalidateLogPaths(logId);
+    revalidateLogPaths(lid.data);
     return { success: true, data };
   } catch (err) {
     return {
@@ -75,9 +82,13 @@ export async function updateImportLogAction(
 }
 
 export async function deleteImportLogAction(logId: number): Promise<ActionState> {
+  const lid = idSchema.safeParse(logId);
+  if (!lid.success) {
+    return { success: false, error: 'Invalid import log ID.' };
+  }
   try {
-    await db.request('DELETE', `paycheques/import-logs/${logId}`);
-    revalidateLogPaths(logId);
+    await db.request('DELETE', `paycheques/import-logs/${lid.data}`);
+    revalidateLogPaths(lid.data);
     return { success: true };
   } catch (err) {
     return {

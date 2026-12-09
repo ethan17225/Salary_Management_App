@@ -139,6 +139,7 @@ export function computeAggregateAllocations(
     id: number;
     source_id: number;
     amount_cents: number;
+    gross_cents?: number | null;
     tax_cents?: number | null;
   }>,
   rules: AllocationRule[],
@@ -176,7 +177,14 @@ export function computeAggregateAllocations(
     const src = sourcesById?.get(p.source_id);
     const { contractorTaxReserveCents: taxReserveCents, trueSpendableNetCents } =
       computePaychequeBreakdown(
-        { id: p.id, source_id: p.source_id, paid_on: '', amount_cents: p.amount_cents, tax_cents: p.tax_cents },
+        {
+          id: p.id,
+          source_id: p.source_id,
+          paid_on: '',
+          amount_cents: p.amount_cents,
+          gross_cents: p.gross_cents,
+          tax_cents: p.tax_cents,
+        },
         src as Source | undefined
       );
 

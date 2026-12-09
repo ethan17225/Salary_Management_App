@@ -4,7 +4,7 @@ const AMOUNT_MSG = 'Use an amount like 1842.50';
 
 const money = (missingMsg = AMOUNT_MSG) =>
   z
-    .string({ invalid_type_error: missingMsg })
+    .string({ error: missingMsg })
     .transform((v) => v.replace(/[$,\s]/g, ''))
     .pipe(z.string().regex(/^\d+(\.\d{1,2})?$/, AMOUNT_MSG));
 
@@ -15,13 +15,13 @@ const toCents = (v: string | null | undefined) => (v ? Math.round(Number(v) * 10
 export const importRowSchema = z
   .object({
     source_name: z
-      .string({ invalid_type_error: 'Pick a source' })
+      .string({ error: 'Pick a source' })
       .trim()
       .min(1, 'Pick a source')
       .max(60, 'Source name must be 60 characters or fewer'),
     raw_source_name: z.string().trim().max(60).nullable().optional(),
     paid_on: z
-      .string({ invalid_type_error: 'Add the pay date' })
+      .string({ error: 'Add the pay date' })
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Add the pay date'),
     amount: money('Add the take-home amount').refine((v) => Number(v) > 0, {
       message: 'Take-home must be more than 0',

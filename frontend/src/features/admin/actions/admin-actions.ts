@@ -1,10 +1,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { db } from '@/lib/db';
 import type { ActionState } from '@/types/payday';
 import { updateAdminConfigSchema } from '../schemas/admin-schemas';
 import type { AdminAppConfigResponse } from '../types/admin-types';
+
+const idSchema = z.coerce.number().int().positive();
 
 function revalidateAdminAll() {
   revalidatePath('/admin');
@@ -73,8 +76,13 @@ export async function adminDeletePaychequeAction(
   userId: number,
   paychequeId: number
 ): Promise<ActionState> {
+  const uid = idSchema.safeParse(userId);
+  const pid = idSchema.safeParse(paychequeId);
+  if (!uid.success || !pid.success) {
+    return { success: false, error: 'Invalid user or paycheque ID.' };
+  }
   try {
-    await db.request('DELETE', `admin/users/${userId}/paycheques/${paychequeId}`);
+    await db.request('DELETE', `admin/users/${uid.data}/paycheques/${pid.data}`);
     revalidatePath('/admin/inspector');
     revalidatePath('/admin');
     revalidatePath('/admin/audit');
@@ -91,8 +99,13 @@ export async function adminDeleteSourceAction(
   userId: number,
   sourceId: number
 ): Promise<ActionState> {
+  const uid = idSchema.safeParse(userId);
+  const sid = idSchema.safeParse(sourceId);
+  if (!uid.success || !sid.success) {
+    return { success: false, error: 'Invalid user or source ID.' };
+  }
   try {
-    await db.request('DELETE', `admin/users/${userId}/sources/${sourceId}`);
+    await db.request('DELETE', `admin/users/${uid.data}/sources/${sid.data}`);
     revalidatePath('/admin/inspector');
     revalidatePath('/admin');
     revalidatePath('/admin/audit');
@@ -109,8 +122,13 @@ export async function adminDeleteAllocationAction(
   userId: number,
   ruleId: number
 ): Promise<ActionState> {
+  const uid = idSchema.safeParse(userId);
+  const rid = idSchema.safeParse(ruleId);
+  if (!uid.success || !rid.success) {
+    return { success: false, error: 'Invalid user or allocation rule ID.' };
+  }
   try {
-    await db.request('DELETE', `admin/users/${userId}/allocation-rules/${ruleId}`);
+    await db.request('DELETE', `admin/users/${uid.data}/allocation-rules/${rid.data}`);
     revalidatePath('/admin/inspector');
     revalidatePath('/admin');
     revalidatePath('/admin/audit');
@@ -126,12 +144,16 @@ export async function adminDeleteAllocationAction(
 export async function adminClearUserLogsAction(
   userId: number
 ): Promise<ActionState<{ deleted_import_logs: number; deleted_batch_logs: number }>> {
+  const uid = idSchema.safeParse(userId);
+  if (!uid.success) {
+    return { success: false, error: 'Invalid user ID.' };
+  }
   try {
     const data = await db.request<{
       ok: boolean;
       deleted_import_logs: number;
       deleted_batch_logs: number;
-    }>('POST', `admin/users/${userId}/clear-logs`);
+    }>('POST', `admin/users/${uid.data}/clear-logs`);
     revalidatePath('/admin/inspector');
     revalidatePath('/system/import-logs');
     revalidatePath('/system/batch-logs');

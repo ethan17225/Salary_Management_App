@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { db } from '@/lib/db';
 import type { ActionState } from '@/types/payday';
 import {
@@ -9,6 +10,8 @@ import {
   pruneBatchLogsSchema,
 } from '../schemas/benchmark-schema';
 import type { BenchmarkRunSummary } from '../types/benchmark-types';
+
+const idSchema = z.coerce.number().int().positive();
 
 function revalidateBatchPaths(runId?: number) {
   revalidatePath('/system/batch-logs');
@@ -46,6 +49,10 @@ export async function updateBatchLogAction(
   runId: number,
   rawInput: unknown
 ): Promise<ActionState<BenchmarkRunSummary>> {
+  const rid = idSchema.safeParse(runId);
+  if (!rid.success) {
+    return { success: false, error: 'Invalid batch log ID.' };
+  }
   const parsed = batchLogUpdateSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
@@ -58,10 +65,10 @@ export async function updateBatchLogAction(
   try {
     const data = await db.request<BenchmarkRunSummary>(
       'PUT',
-      `benchmarks/${runId}`,
+      `benchmarks/${rid.data}`,
       parsed.data
     );
-    revalidateBatchPaths(runId);
+    revalidateBatchPaths(rid.data);
     return { success: true, data };
   } catch (err) {
     return {
@@ -72,9 +79,13 @@ export async function updateBatchLogAction(
 }
 
 export async function deleteBatchLogAction(runId: number): Promise<ActionState> {
+  const rid = idSchema.safeParse(runId);
+  if (!rid.success) {
+    return { success: false, error: 'Invalid batch log ID.' };
+  }
   try {
-    await db.request('DELETE', `benchmarks/${runId}`);
-    revalidateBatchPaths(runId);
+    await db.request('DELETE', `benchmarks/${rid.data}`);
+    revalidateBatchPaths(rid.data);
     return { success: true };
   } catch (err) {
     return {

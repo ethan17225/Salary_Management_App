@@ -1,4 +1,4 @@
-import type { Paycheque, Source, SourceKind, UpcomingPayday } from '@/types/payday';
+import type { Paycheque, Source, SourceKind, UpcomingPayday, UserRole } from '@/types/payday';
 import type { YearOption } from '@/components/ui/year-dropdown';
 
 export const cn = (...inputs: (string | false | null | undefined)[]): string =>
@@ -110,6 +110,15 @@ export function withYearQuery(href: string, yearParam?: string | null): string {
   if (!yearParam) return href;
   const sep = href.includes('?') ? '&' : '?';
   return `${href}${sep}year=${encodeURIComponent(yearParam)}`;
+}
+
+export function roleBadge(role: UserRole): {
+  variant: 'orange' | 'teal' | 'neutral';
+  label: string;
+} {
+  if (role === 'ADMIN') return { variant: 'orange', label: 'Admin' };
+  if (role === 'DEVELOPER') return { variant: 'teal', label: 'Developer' };
+  return { variant: 'neutral', label: 'User' };
 }
 
 function addMonthsClamped(s: string, months: number): string {

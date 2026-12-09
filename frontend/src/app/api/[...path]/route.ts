@@ -8,7 +8,13 @@ type RouteContext = {
 
 async function proxy(req: Request, { params }: RouteContext): Promise<Response> {
   const { path } = await params;
-  const res = await db.proxy(path.join('/'), req);
+  if (
+    path.length === 0 ||
+    path.some((seg) => !seg || seg === '.' || seg === '..' || seg.includes('/') || seg.includes('\\'))
+  ) {
+    return Response.json({ error: 'Invalid API path.' }, { status: 400 });
+  }
+  const res = await db.proxy(path.map(encodeURIComponent).join('/'), req);
   const headers = new Headers();
   for (const k of ['content-type', 'content-disposition', 'cache-control', 'location']) {
     const v = res.headers.get(k);
@@ -19,7 +25,8 @@ async function proxy(req: Request, { params }: RouteContext): Promise<Response> 
   for (const cookie of setCookies) {
     headers.append('set-cookie', cookie);
   }
-  return new Response(await res.arrayBuffer(), { status: res.status, headers });
+  const body = res.status === 204 || res.status === 304 ? null : await res.arrayBuffer();
+  return new Response(body, { status: res.status, headers });
 }
 
 export { proxy as GET, proxy as POST, proxy as PUT, proxy as DELETE };

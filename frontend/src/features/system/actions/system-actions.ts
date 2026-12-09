@@ -2,11 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
+import { z } from 'zod';
 import { db, SESSION_COOKIE_MAX_AGE_SECONDS, SESSION_COOKIE_NAME } from '@/lib/db';
 import { env } from '@/lib/env';
 import type { ActionState, UserProfile } from '@/types/payday';
 import { createSystemUserSchema, updateSystemUserSchema } from '../schemas/system-schemas';
 import type { SystemUserSummary } from '../types/system-types';
+
+const idSchema = z.coerce.number().int().positive();
 
 function revalidateSystemUsers() {
   revalidatePath('/system/users');
@@ -45,6 +48,10 @@ export async function updateSystemUserAction(
   userId: number,
   rawInput: unknown
 ): Promise<ActionState<SystemUserSummary>> {
+  const uid = idSchema.safeParse(userId);
+  if (!uid.success) {
+    return { success: false, error: 'Invalid user ID.' };
+  }
   const parsed = updateSystemUserSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
@@ -55,7 +62,7 @@ export async function updateSystemUserAction(
   }
 
   try {
-    const data = await db.request<SystemUserSummary>('PUT', `system/users/${userId}`, {
+    const data = await db.request<SystemUserSummary>('PUT', `system/users/${uid.data}`, {
       name: parsed.data.name,
       email: parsed.data.email,
       role: parsed.data.role,
@@ -75,10 +82,14 @@ export async function updateSystemUserAction(
 export async function revokeUserSessionsAction(
   userId: number
 ): Promise<ActionState<SystemUserSummary>> {
+  const uid = idSchema.safeParse(userId);
+  if (!uid.success) {
+    return { success: false, error: 'Invalid user ID.' };
+  }
   try {
     const data = await db.request<SystemUserSummary>(
       'POST',
-      `system/users/${userId}/revoke-sessions`
+      `system/users/${uid.data}/revoke-sessions`
     );
     revalidateSystemUsers();
     return { success: true, data };
@@ -91,8 +102,12 @@ export async function revokeUserSessionsAction(
 }
 
 export async function deleteSystemUserAction(userId: number): Promise<ActionState> {
+  const uid = idSchema.safeParse(userId);
+  if (!uid.success) {
+    return { success: false, error: 'Invalid user ID.' };
+  }
   try {
-    await db.request('DELETE', `system/users/${userId}`);
+    await db.request('DELETE', `system/users/${uid.data}`);
     revalidateSystemUsers();
     return { success: true };
   } catch (err) {
@@ -106,10 +121,14 @@ export async function deleteSystemUserAction(userId: number): Promise<ActionStat
 export async function impersonateUserAction(
   userId: number
 ): Promise<ActionState<UserProfile>> {
+  const uid = idSchema.safeParse(userId);
+  if (!uid.success) {
+    return { success: false, error: 'Invalid user ID.' };
+  }
   try {
     const res = await db.request<{ user: UserProfile; token: string }>(
       'POST',
-      `system/users/${userId}/impersonate`
+      `system/users/${uid.data}/impersonate`
     );
     const cookieStore = await cookies();
     cookieStore.set(SESSION_COOKIE_NAME, res.token, {

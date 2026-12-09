@@ -43,7 +43,8 @@ const MONTH_OPTIONS = [
 ];
 
 function normalizeYearFilter(year?: string): string {
-  return !year || year === 'all' ? '' : year;
+  if (year === 'all') return 'all';
+  return year && /^\d{4}$/.test(year) ? year : 'all';
 }
 
 function normalizeMonthFilter(month?: string): string {
@@ -111,13 +112,12 @@ export function PaychequeLedger({
     const q = fSearch.trim().toLowerCase();
     return paycheques.filter(
       (p) =>
-        (!fYear || p.paid_on.startsWith(`${fYear}-`)) &&
+        (!fYear || fYear === 'all' || p.paid_on.startsWith(`${fYear}-`)) &&
         (!fMonth || p.paid_on.slice(5, 7) === fMonth) &&
         (!fSource || p.source_id === +fSource) &&
         (!q ||
-          `${srcById(p.source_id).name} ${p.note} ${(p.amount_cents / 100).toFixed(2)} ${
-            p.paid_on
-          }`
+          `${srcById(p.source_id).name} ${p.note} ${(p.amount_cents / 100).toFixed(2)} ${p.paid_on
+            }`
             .toLowerCase()
             .includes(q))
     );
@@ -134,9 +134,9 @@ export function PaychequeLedger({
     return [...g];
   }, [filteredRows]);
 
-  const isFiltered = Boolean(fYear || fMonth || fSource || fSearch.trim());
+  const isFiltered = Boolean((fYear && fYear !== 'all') || fMonth || fSource || fSearch.trim());
   const exportParams = new URLSearchParams();
-  if (fYear) exportParams.set('year', fYear);
+  if (fYear && fYear !== 'all') exportParams.set('year', fYear);
   if (fMonth) exportParams.set('month', fMonth);
   if (fSource) exportParams.set('source_id', fSource);
   if (fSearch.trim()) exportParams.set('q', fSearch.trim());
@@ -145,7 +145,7 @@ export function PaychequeLedger({
 
   const yearOptions = useMemo(
     () => [
-      { value: '', label: 'All years' },
+      { value: 'all', label: 'All years' },
       ...years.map((y) => ({ value: String(y), label: String(y) })),
     ],
     [years]
@@ -160,7 +160,7 @@ export function PaychequeLedger({
   );
 
   const clearFilters = () => {
-    setFYear('');
+    setFYear('all');
     setFMonth('');
     setFSource('');
     setFSearch('');
@@ -216,7 +216,7 @@ export function PaychequeLedger({
               htmlName="year"
               options={yearOptions}
               value={fYear}
-              onChange={(val) => setFYear(val ?? '')}
+              onChange={(val) => setFYear(val ?? 'all')}
               width="100%"
             />
           </div>
@@ -359,11 +359,10 @@ export function PaychequeLedger({
                             {canShowSplit ? (
                               <button
                                 type="button"
-                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${
-                                  expandedSplitId === p.id
+                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${expandedSplitId === p.id
                                     ? '!text-[var(--color-text-accent)]'
                                     : 'hover:!text-[var(--color-text-accent)]'
-                                }`}
+                                  }`}
                                 aria-expanded={expandedSplitId === p.id}
                                 aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
                                 title={expandedSplitId === p.id ? 'Hide split' : 'Show split'}

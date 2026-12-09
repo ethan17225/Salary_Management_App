@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  allocateCentsLargestRemainder,
+  computeAggregateAllocations,
+  type AllocationRule,
+} from '@/lib/allocation-engine';
+import { computeAggregateTaxSummary, computePaychequeBreakdown } from '@/lib/tax-intelligence';
+import { iso, resolveYearFilter, roleBadge, withYearQuery } from '@/lib/utils';
+import {
+  buildRowsFromSheetOverride,
+  initialSheetOverride,
+} from '@/features/paycheques/lib/sheet-mapper';
+import type { Paycheque, Source } from '@/types/payday';
+
+const SAMPLE_RULES: AllocationRule[] = [
+  { id: 1, name: 'Essentials', category: 'essentials', weight_bps: 3334, color: '#2563eb', sort_order: 1, active: 1 },
+  { id: 2, name: 'Investments', category: 'investments', weight_bps: 3333, color: '#0d7480', sort_order: 2, active: 1 },
+  { id: 3, name: 'Lifestyle', category: 'lifestyle', weight_bps: 3333, color: '#c2410c', sort_order: 3, active: 1 },
+  { id: 4, name: 'Paused', category: 'savings', weight_bps: 5000, color: '#64748b', sort_order: 4, active: 0 },
+];
+
+test('allocateCentsLargestRemainder conserves every cent', () => {
+  const res = allocateCentsLargestRemainder(100_000, SAMPLE_RULES);
+  assert.deepEqual(
+    res.buckets.map((b) => b.allocated_cents),
+    [33340, 33330, 33330]
+  );
+  assert.equal(res.allocatedTotalCents + res.unallocatedCents, 100_000);
+
+  const partialRules = SAMPLE_RULES.slice(0, 3).map((r) => ({ ...r, weight_bps: 3333 }));
+  const partial = allocateCentsLargestRemainder(100, partialRules);
+  assert.deepEqual(
+    partial.buckets.map((b) => b.allocated_cents),
+    [33, 33, 33]
+  );
+  assert.equal(partial.unallocatedCents, 1);
+  assert.equal(partial.allocatedTotalCents + partial.unallocatedCents, 100);
+});
+
+test('computeAggregateAllocations passes gross_cents so explicit contractor tax is not double-deducted', () => {
+  const contractor: Source = {
+    id: 10,
+    name: 'Maple Design',
+    kind: 'other',
+    color: '#c2410c',
+    archived: 0,
+    is_tax_withheld: 0,
+    tax_reserve_bps: 2500,
+  };
+  const paycheques: Paycheque[] = [
+    {
+      id: 1,
+      source_id: 10,
+      paid_on: '2026-05-01',
+      amount_cents: 150_000,
+      gross_cents: 200_000,
+      tax_cents: 50_000,
+      deductions_cents: 0,
+    },
+    {
+      id: 2,
+      source_id: 10,
+      paid_on: '2026-06-01',
+      amount_cents: 100_000,
+      gross_cents: null,
+      tax_cents: null,
+      deductions_cents: null,
+    },
+  ];
+  const sourcesById = new Map([[10, contractor]]);
+  const allocReport = computeAggregateAllocations(paycheques, SAMPLE_RULES, sourcesById);
+  const taxSummary = computeAggregateTaxSummary(paycheques, sourcesById);
+
+  // Only cheque #2 (no explicit tax) triggers the 25% reserve ($250.00 = 25000 cents).
+  assert.equal(allocReport.totalTaxReserveCents, 25_000);
+  assert.equal(allocReport.totalTaxReserveCents, taxSummary.totalContractorTaxReserveCents);
+  assert.equal(allocReport.totalDistributableCents, taxSummary.totalTrueSpendableNetCents);
+  assert.equal(allocReport.totalAllocatedCents + allocReport.totalUnallocatedCents, allocReport.totalDistributableCents);
+});
+
+test('computePaychequeBreakdown handles gross-to-net invariants and hourly rates', () => {
+  const b = computePaychequeBreakdown({
+    id: 1,
+    source_id: 1,
+    paid_on: '2026-01-15',
+    amount_cents: 200_000,
+    gross_cents: 300_000,
+    tax_cents: 70_000,
+    deductions_cents: 10_000,
+    hours: 80,
+  });
+  assert.equal(b.hasGrossBreakdown, true);
+  assert.equal(b.totalWithheldCents, 100_000);
+  assert.equal(b.unclassifiedWithheldCents, 20_000);
+  assert.equal(b.grossHourlyCents, 3750);
+  assert.equal(b.netHourlyCents, 2500);
+});
+
+test('utils date, year query, and roleBadge helpers behave consistently', () => {
+  assert.equal(withYearQuery('/paycheques', 'all'), '/paycheques?year=all');
+  assert.equal(withYearQuery('/paycheques?source=1', '2026'), '/paycheques?source=1&year=2026');
+  assert.equal(withYearQuery('/sources', null), '/sources');
+
+  const cheques: Paycheque[] = [
+    { id: 1, source_id: 1, paid_on: '2025-12-01', amount_cents: 10_000 },
+    { id: 2, source_id: 1, paid_on: '2026-01-15', amount_cents: 20_000 },
+  ];
+  const allState = resolveYearFilter(cheques, 'all', false, '2026-12-09');
+  assert.equal(allState.activeYear, 'all');
+  assert.equal(allState.inY.length, 2);
+
+  const y2025 = resolveYearFilter(cheques, '2025', false, '2026-12-09');
+  assert.equal(y2025.activeYear, 2025);
+  assert.equal(y2025.inY.length, 1);
+
+  assert.deepEqual(roleBadge('ADMIN'), { variant: 'orange', label: 'Admin' });
+  assert.deepEqual(roleBadge('DEVELOPER'), { variant: 'teal', label: 'Developer' });
+  assert.deepEqual(roleBadge('USER'), { variant: 'neutral', label: 'User' });
+});
+
+test('sheet-mapper rejects negative net amounts and uses local date for text dates', () => {
+  const sheet = {
+    name: 'Sheet1',
+    raw_rows: [
+      ['Date', 'Amount', 'Tax'],
+      ['Jan 15, 2026', '-$500.00', '($120.00)'],
+      ['2026-02-01', '$1,250.00', '-$200.00'],
+      ['2026-03-01', '($75.00)', null],
+      ['2026-04-01', '03-15-26', null],
+    ],
+    header_row_index: 0,
+    default_source: 'Acme',
+    default_year: 2026,
+    default_note: null,
+    inferred_mapping: { paid_on: 0, amount: 1, tax: 2 },
+  };
+  const override = initialSheetOverride(sheet);
+  const rows = buildRowsFromSheetOverride(sheet, override);
+
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0].paid_on, iso(new Date(Date.parse('Jan 15, 2026'))));
+  assert.equal(rows[0].amount, null);
+  assert.equal(rows[0].tax, '120.00');
+  assert.ok(rows[0].warnings.includes('Take-home amount not found'));
+
+  assert.equal(rows[1].paid_on, '2026-02-01');
+  assert.equal(rows[1].amount, '1250.00');
+  assert.equal(rows[1].tax, '200.00');
+  assert.equal(rows[1].warnings.length, 0);
+
+  assert.equal(rows[2].amount, null);
+  assert.equal(rows[3].amount, null);
+});
+

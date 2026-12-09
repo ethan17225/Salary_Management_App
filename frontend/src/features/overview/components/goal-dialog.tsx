@@ -126,6 +126,8 @@ export function GoalDialogTrigger({
       setIsOpen(false);
       const hasRemaining = Object.values(payload).some((v) => v !== '');
       toast(hasRemaining ? 'Goals saved' : 'Goals removed');
+    } catch (err) {
+      setGoalErr(err instanceof Error ? err.message : 'Failed to save goals');
     } finally {
       setPending(null);
     }

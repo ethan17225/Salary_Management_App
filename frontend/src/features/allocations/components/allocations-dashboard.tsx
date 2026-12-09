@@ -216,6 +216,8 @@ export function AllocationsDashboard({
       }
       setIsRuleModalOpen(false);
       toast(formState.id ? 'Bucket updated' : `Added ${formState.name}`);
+    } catch (err) {
+      setFormErr(err instanceof Error ? err.message : 'Failed to save allocation rule');
     } finally {
       setPending(null);
     }
@@ -240,6 +242,8 @@ export function AllocationsDashboard({
         return;
       }
       toast(nextActive ? `Activated ${rule.name}` : `Paused ${rule.name}`);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to update bucket');
     } finally {
       setPending(null);
     }
@@ -268,6 +272,8 @@ export function AllocationsDashboard({
         }
         toast('Bucket restored');
       });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to delete bucket');
     } finally {
       setPending(null);
     }
@@ -284,6 +290,8 @@ export function AllocationsDashboard({
       }
       setConfirmPresetId(null);
       toast('Applied allocation preset');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to apply preset');
     } finally {
       setPending(null);
     }

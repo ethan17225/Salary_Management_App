@@ -113,6 +113,8 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
       if (res.data?.id && onCreated) {
         onCreated(res.data.id);
       }
+    } catch (err) {
+      setSrcErr(err instanceof Error ? err.message : 'Failed to save source');
     } finally {
       setPending(null);
     }
@@ -138,6 +140,9 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
       if (pathname === `/sources/${deletedId}`) {
         router.push('/sources');
       }
+    } catch (err) {
+      setSrcErr(err instanceof Error ? err.message : 'Failed to delete source');
+      setConfirmDelete(false);
     } finally {
       setPending(null);
     }
