@@ -111,13 +111,10 @@ export function SourcePaychequeLedger({
               </tr>
             </thead>
             {srcMonthGroups.length ? (
-              srcMonthGroups.map(([ym, ps], groupIdx) => {
+              srcMonthGroups.map(([ym, ps]) => {
                 const mHrs = ps.reduce((t, p) => t + (p.hours || 0), 0);
                 return (
-                  <tbody
-                    key={ym}
-                    className={groupIdx >= 2 ? 'payday-deferred-group' : undefined}
-                  >
+                  <tbody key={ym}>
                     <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
                       <th scope="rowgroup" colSpan={2}>
                         {monthLabel(ym)}{' '}

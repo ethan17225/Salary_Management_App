@@ -304,11 +304,8 @@ export function PaychequeLedger({
                     </th>
                   </tr>
                 </thead>
-                {monthGroups.map(([ym, ps], groupIdx) => (
-                  <tbody
-                    key={ym}
-                    className={groupIdx >= 2 ? 'payday-deferred-group' : undefined}
-                  >
+                {monthGroups.map(([ym, ps]) => (
+                  <tbody key={ym}>
                     <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
                       <th scope="rowgroup" colSpan={4} className="align-middle">
                         {monthLabel(ym)}{' '}

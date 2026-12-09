@@ -101,9 +101,9 @@ export function GoalDialogTrigger({
 
   const handleAddYearKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       e.stopPropagation();
-      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       handleAddYear();
     }
   };

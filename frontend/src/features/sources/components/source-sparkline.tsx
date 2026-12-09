@@ -1,20 +1,42 @@
 'use client';
 
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { cn, fmt, MONTHS } from '@/lib/utils';
 import type { SparkItem, SparkYearSpan } from '../types/source-types';
 
 export function SourceSparkline({
   sourceName,
+  href,
   items,
   yrs,
   max,
 }: {
   sourceName: string;
+  href?: string;
   items: SparkItem[];
   yrs: SparkYearSpan[];
   max: number;
 }) {
+  const router = useRouter();
+  const [activeIdx, setActiveIdx] = useState(() => Math.max(0, items.length - 1));
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const clampedActiveIdx = items.length ? Math.min(activeIdx, items.length - 1) : 0;
+
+  function handleKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
+    if (!items.length) return;
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % items.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + items.length) % items.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = items.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    setActiveIdx(nextIdx);
+    buttonRefs.current[nextIdx]?.focus();
+  }
+
   return (
     <div>
       <div className="flex justify-between text-[12px] text-[var(--color-text-secondary)] mb-2">
@@ -26,7 +48,7 @@ export function SourceSparkline({
         role="group"
         aria-label={`Last 12 months income for ${sourceName}`}
       >
-        {items.map((it) => {
+        {items.map((it, idx) => {
           const tipLabel = `${MONTHS[it.m - 1]} ${it.y}: ${fmt(it.v)}`;
           return (
             <Tooltip
@@ -37,7 +59,18 @@ export function SourceSparkline({
               delay={120}
             >
               <button
+                ref={(el) => {
+                  buttonRefs.current[idx] = el;
+                }}
                 type="button"
+                tabIndex={idx === clampedActiveIdx ? 0 : -1}
+                onFocus={() => setActiveIdx(idx)}
+                onKeyDown={(e) => handleKeyDown(e, idx)}
+                onClick={() => {
+                  if (href && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+                    router.push(href);
+                  }
+                }}
                 className="group/col relative grid gap-[5px] justify-items-center w-full p-0 border-0 bg-transparent cursor-pointer rounded-[4px] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-1"
                 aria-label={tipLabel}
               >

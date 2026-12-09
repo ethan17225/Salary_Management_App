@@ -256,12 +256,6 @@
     }
   }
 
-  /* Defer rendering of below-the-fold month groups in long ledgers */
-  .payday-deferred-group {
-    content-visibility: auto;
-    contain-intrinsic-size: auto none auto 280px;
-  }
-
   /* Accessible custom scrollbars + horizontal scroll affordance shadows */
   .payday-scroll {
     --scroll-bg: var(--color-background-card, #ffffff);

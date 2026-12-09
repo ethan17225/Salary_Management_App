@@ -448,9 +448,11 @@ export function DashboardShell({
       sideNav={sideNav}
       mobileNav={{ breakpoint: 'lg' }}
     >
-      <div className="mx-auto w-full max-w-[1200px] px-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] sm:px-6 lg:px-8 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] lg:py-8">
-        <div key={pathname} className="payday-route-enter">
-          {children}
+      <div className="pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)]">
+        <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+          <div key={pathname} className="payday-route-enter">
+            {children}
+          </div>
         </div>
       </div>
     </AppShell>

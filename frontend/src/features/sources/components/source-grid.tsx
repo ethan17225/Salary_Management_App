@@ -46,6 +46,7 @@ export function SourceGrid({ summaries }: { summaries: SourceCardSummary[] }) {
 
                 <SourceSparkline
                   sourceName={s.name}
+                  href={`/sources/${s.id}`}
                   items={spark.items}
                   yrs={spark.yrs}
                   max={spark.max}

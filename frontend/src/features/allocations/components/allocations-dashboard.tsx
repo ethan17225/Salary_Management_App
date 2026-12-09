@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useId,
   useMemo,
   useState,
   type CSSProperties,
@@ -134,7 +133,6 @@ export function AllocationsDashboard({
   const [formErr, setFormErr] = useState('');
   const [pending, setPending] = useState<'save' | 'preset' | number | null>(null);
   const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
-  const colorInputId = useId();
 
   const latestAmount = (inY[0] ?? paycheques[0])?.amount_cents
     ? ((inY[0] ?? paycheques[0]).amount_cents / 100).toFixed(2)
@@ -682,11 +680,10 @@ export function AllocationsDashboard({
               />
             </div>
 
-            <div className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)]">
-              <label htmlFor={colorInputId}>Colour</label>
-              <div className="flex items-center gap-2.5 h-[40px] [@media(pointer:coarse)]:h-[44px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] focus-within:outline-2 focus-within:outline-[var(--color-accent)] focus-within:outline-offset-2">
+            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)] cursor-pointer">
+              <span>Colour</span>
+              <span className="flex items-center gap-2.5 h-[40px] [@media(pointer:coarse)]:h-[44px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] focus-within:outline-2 focus-within:outline-[var(--color-accent)] focus-within:outline-offset-2">
                 <input
-                  id={colorInputId}
                   name="color"
                   type="color"
                   value={formState.color}
@@ -696,8 +693,8 @@ export function AllocationsDashboard({
                 <span className="num text-[13px] text-[var(--color-text-secondary)] uppercase">
                   {formState.color}
                 </span>
-              </div>
-            </div>
+              </span>
+            </label>
 
             <CheckboxInput
               label="Active in paycheque splits"
