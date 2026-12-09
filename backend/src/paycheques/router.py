@@ -1,4 +1,3 @@
-import re
 import time
 from datetime import date
 from typing import Annotated, Literal
@@ -458,14 +457,8 @@ async def export_paycheques_csv(
     source_id: Annotated[int | None, Query(ge=1)] = None,
     q: Annotated[str | None, Query()] = None,
 ) -> Response:
-    clean_year = year.strip() if year else ""
-    clean_month = month.strip() if month else ""
-    year_slug = f"-{clean_year}" if clean_year and re.fullmatch(r"\d{4}", clean_year) else ""
-    month_mm = (
-        clean_month.zfill(2)
-        if clean_month and re.fullmatch(r"(0?[1-9]|1[0-2])", clean_month)
-        else ""
-    )
+    clean_year, month_mm = service.normalize_export_period(year, month)
+    year_slug = f"-{clean_year}" if clean_year else ""
     period_slug = (
         f"{year_slug}-{month_mm}"
         if (year_slug and month_mm)
@@ -474,7 +467,7 @@ async def export_paycheques_csv(
     filename = f"chequemate-paycheques{period_slug}-{date.today().isoformat()}.csv"
     return Response(
         content=await service.build_export_csv(
-            db, current_user.id, year=year, month=month, source_id=source_id, q=q
+            db, current_user.id, year=clean_year, month=month_mm, source_id=source_id, q=q
         ),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},

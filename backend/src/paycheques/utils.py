@@ -27,9 +27,12 @@ def parse_cents(
         d = Decimal(str(value).replace(",", "").replace("$", "").strip())
     except InvalidOperation:
         raise ValueError(f"{field} must be a number") from None
-    if not d.is_finite() or (d < 0 if allow_zero else d <= 0) or d >= MAX_DOLLARS:
+    if not d.is_finite():
         raise ValueError(f"{field} must be between 0 and 10,000,000")
-    return int((d * 100).quantize(Decimal(1), ROUND_HALF_UP))
+    cents = int((d * 100).quantize(Decimal(1), ROUND_HALF_UP))
+    if (cents < 0 if allow_zero else cents <= 0) or cents >= MAX_DOLLARS * 100:
+        raise ValueError(f"{field} must be between 0 and 10,000,000")
+    return cents
 
 
 def parse_optional_cents(val: object, field_name: str, allow_zero: bool = True) -> int | None:

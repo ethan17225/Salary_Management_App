@@ -24,6 +24,7 @@ from src.config import settings
 from src.database import DBDep
 from src.exceptions import (
     BadRequestError,
+    ConflictError,
     ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
@@ -351,6 +352,8 @@ async def google_oauth_callback(
             else "registration_closed"
         )
         return _oauth_error_redirect(reason, clear_cookie=True)
+    except ConflictError:
+        return _oauth_error_redirect("account_exists", clear_cookie=True)
     except ServiceUnavailableError:
         return _oauth_error_redirect("maintenance", clear_cookie=True)
     except (oauth.OAuthError, BadRequestError, httpx.HTTPError) as exc:

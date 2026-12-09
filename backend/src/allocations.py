@@ -143,46 +143,6 @@ def parse_weight_bps(payload: dict[str, Any]) -> int:
     return bps
 
 
-def allocate_cents_largest_remainder(
-    amount_cents: int,
-    active_rules: list[dict[str, Any]],
-) -> dict[str, Any]:
-    """Splits `amount_cents` across `active_rules` using the Largest Remainder Method."""
-    safe_amount = max(0, amount_cents)
-    if safe_amount == 0 or not active_rules:
-        quotients = [0] * len(active_rules)
-        pool_cents = 0
-    else:
-        total_bps = sum(int(r["weight_bps"]) for r in active_rules)
-        if total_bps > 10000:
-            raise ValueError(
-                f"Active allocation rules sum to {total_bps} bps, exceeding 10000 bps (100%)"
-            )
-        pool_cents = (safe_amount * total_bps) // 10000
-        pairs = [divmod(safe_amount * int(r["weight_bps"]), 10000) for r in active_rules]
-        quotients = [q for q, _ in pairs]
-        order = sorted(range(len(pairs)), key=lambda i: (-pairs[i][1], i))
-        for idx in order[: pool_cents - sum(quotients)]:
-            quotients[idx] += 1
-
-    return {
-        "distributable_cents": safe_amount,
-        "allocated_total_cents": pool_cents,
-        "unallocated_cents": safe_amount - pool_cents,
-        "buckets": [
-            {
-                "rule_id": r["id"],
-                "name": r["name"],
-                "category": r["category"],
-                "color": r["color"],
-                "weight_bps": int(r["weight_bps"]),
-                "allocated_cents": quotients[i],
-            }
-            for i, r in enumerate(active_rules)
-        ],
-    }
-
-
 class AllocationRule(Base):
     __tablename__ = "allocation_rules"
 

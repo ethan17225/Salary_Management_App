@@ -25,7 +25,16 @@ from src.auth.schemas import (
     UserUpdate,
 )
 from src.auth.utils import hash_password, verify_password
-from src.exceptions import BadRequestError, ForbiddenError, NotFoundError, is_unique_violation
+from src.exceptions import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    is_unique_violation,
+)
+
+# Precomputed scrypt hash so unknown-email/no-password logins still spend full scrypt work.
+_DUMMY_PASSWORD_HASH = hash_password("chequemate-timing-pad-not-a-real-secret")
 
 
 def _now_iso() -> str:
@@ -111,9 +120,11 @@ async def register_user(db: AsyncSession, payload: UserRegister) -> User:
 
 async def authenticate_user(db: AsyncSession, payload: UserLogin) -> User:
     user = await get_user_by_email(db, payload.email)
-    if user is None or not await asyncio.to_thread(
-        verify_password, payload.password, user.password_hash
-    ):
+    hash_to_check = (
+        user.password_hash if (user is not None and user.password_hash) else _DUMMY_PASSWORD_HASH
+    )
+    password_ok = await asyncio.to_thread(verify_password, payload.password, hash_to_check)
+    if user is None or not user.password_hash or not password_ok:
         raise InvalidCredentialsError()
     if user.is_active != 1:
         raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
@@ -148,13 +159,17 @@ async def authenticate_oauth_user(
     email = (identity.email or "").strip().lower()
     if len(email) > MAX_EMAIL_LENGTH or not _EMAIL_PATTERN.fullmatch(email):
         raise BadRequestError(ErrorCode.INVALID_EMAIL)
+    if not identity.email_verified:
+        raise BadRequestError("Email must be verified by provider.")
 
     user = await get_user_by_email(db, email)
     if user is not None:
         if user.is_active != 1:
             raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
-        if not identity.email_verified:
-            raise BadRequestError("Email must be verified by provider.")
+        if user.has_password:
+            raise ConflictError(
+                "An account with this email already exists. Sign in with your password."
+            )
         db.add(
             UserIdentity(
                 user_id=user.id,

@@ -73,6 +73,17 @@ class AppConfig(BaseSettings):
                 raise RuntimeError(
                     "DATABASE_URL must be configured to a PostgreSQL URL outside local environment."
                 )
+            if self.public_app_origin.startswith("https://") and not self.AUTH_COOKIE_SECURE:
+                raise RuntimeError(
+                    "AUTH_COOKIE_SECURE must be true when PUBLIC_APP_URL uses https://."
+                )
+
+    @field_validator("ENABLE_DEMO_SEED", mode="before")
+    @classmethod
+    def empty_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("OCR_RUNTIME", mode="before")
     @classmethod
@@ -106,7 +117,7 @@ class AppConfig(BaseSettings):
     def should_seed_demo(self) -> bool:
         if self.ENABLE_DEMO_SEED is not None:
             return self.ENABLE_DEMO_SEED
-        return self.ENVIRONMENT == "local"
+        return self.ENVIRONMENT == "local" and self.ENABLE_DEMO_LOGIN
 
     @property
     def public_app_origin(self) -> str:

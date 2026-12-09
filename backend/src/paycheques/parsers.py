@@ -28,6 +28,7 @@ from src.paycheques.import_logs import (
     MAX_STORED_ROWS,
     MAX_STORED_TABLES,
     PipelineTrace,
+    redact_tables,
     truncate_text,
 )
 from src.paycheques.schemas import ParsedPaychequeRow, ParsedSheetPreview, ParseResponse
@@ -214,16 +215,28 @@ def parse_written_amount(text: str) -> str | None:
 _CURRENCY_CODE_RE = re.compile(r"\b(?:cad|usd|eur|gbp|aud|nzd)\b", re.I)
 
 
-def clean_money(value: object) -> str | None:
-    """'$1,842.5 CAD' or '(150.00)' -> '1842.50' / '150.00', in exact cents via parse_cents."""
+def clean_money(value: object, *, allow_negative_abs: bool = False) -> str | None:
+    """'$1,842.5 CAD' -> '1842.50'. Rejects negative strings unless allow_negative_abs=True."""
     if value is None or isinstance(value, bool):
         return None
     s = str(value).strip()
     if not s or re.search(r"[a-z]", _CURRENCY_CODE_RE.sub("", s), re.I):
         return None
+    s_no_curr = _CURRENCY_CODE_RE.sub("", s).strip()
+    is_paren_neg = s_no_curr.startswith("(") and s_no_curr.endswith(")")
+    is_dash_neg = bool(re.match(r"^(?:-\s*\$?|\$\s*-)", s_no_curr))
+    if (is_paren_neg or is_dash_neg) and not allow_negative_abs:
+        return None
+    body = (
+        s_no_curr[1:-1].strip()
+        if is_paren_neg
+        else re.sub(r"^(?:-\s*\$?|\$\s*-)", "", s_no_curr)
+    )
+    if "-" in body:
+        return None
     try:
         cents = parse_cents(
-            re.sub(r"[^\d.]", "", s), "Amount", required=False, allow_zero=True
+            re.sub(r"[^\d.]", "", s_no_curr), "Amount", required=False, allow_zero=True
         )
     except ValueError:
         return None
@@ -231,7 +244,7 @@ def clean_money(value: object) -> str | None:
 
 
 def clean_date(value: object) -> str | None:
-    if hasattr(value, "strftime"):  # Excel date/datetime cell
+    if isinstance(value, dt_date):  # Excel date/datetime cell (excludes datetime.time)
         return value.strftime("%Y-%m-%d")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         serial = int(value)
@@ -246,6 +259,8 @@ def clean_date(value: object) -> str | None:
         if 30000 <= serial <= 60000:
             return (_EXCEL_EPOCH + timedelta(days=serial)).strftime("%Y-%m-%d")
     s = re.sub(r"[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?$", "", s)
+    if not s:
+        return None
     if s[0].isalpha():  # handle handwritten dates like "Nov 20 / 26" or "Nov 20 '26"
         raw = " ".join(re.sub(r"[.,/'-]+", " ", s).split())
     else:
@@ -561,6 +576,29 @@ class _HtmlTableParser(HTMLParser):
             self._row = None
 
 
+_MAX_SPREADSHEET_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+_MAX_ZIP_COMPRESSION_RATIO = 100
+_MAX_SPREADSHEET_ROWS = 10_000
+_MAX_SPREADSHEET_COLS = 64
+
+
+def _check_zip_bomb(zf: zipfile.ZipFile) -> None:
+    total_uncompressed = 0
+    total_compressed = 0
+    for info in zf.infolist():
+        if info.file_size > _MAX_SPREADSHEET_UNCOMPRESSED_BYTES:
+            raise BadRequestError("Spreadsheet contents exceed uncompressed size limit.")
+        total_uncompressed += info.file_size
+        total_compressed += max(1, info.compress_size)
+        if total_uncompressed > _MAX_SPREADSHEET_UNCOMPRESSED_BYTES:
+            raise BadRequestError("Spreadsheet contents exceed uncompressed size limit.")
+    if (
+        total_uncompressed > 1024 * 1024
+        and (total_uncompressed / total_compressed) > _MAX_ZIP_COMPRESSION_RATIO
+    ):
+        raise BadRequestError("Spreadsheet compression ratio exceeds safety limit.")
+
+
 def _read_ods_sheets(content: bytes) -> list[tuple[str | None, list[list[object]]]]:
     ns = {
         "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
@@ -568,12 +606,15 @@ def _read_ods_sheets(content: bytes) -> list[tuple[str | None, list[list[object]
         "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
     }
     with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        _check_zip_bomb(zf)
         root = ET.fromstring(zf.read("content.xml"))
     sheets: list[tuple[str | None, list[list[object]]]] = []
     for table in root.findall(".//table:table", ns):
         name = table.attrib.get(f"{{{ns['table']}}}name")
         rows: list[list[object]] = []
         for tr in table.findall("table:table-row", ns):
+            if len(rows) >= _MAX_SPREADSHEET_ROWS:
+                break
             repeat_rows = int(tr.attrib.get(f"{{{ns['table']}}}number-rows-repeated", "1") or 1)
             row_vals: list[object] = []
             for cell in tr:
@@ -592,11 +633,15 @@ def _read_ods_sheets(content: bytes) -> list[tuple[str | None, list[list[object]
                     texts = ["".join(p.itertext()).strip() for p in cell.findall("text:p", ns)]
                     joined = " ".join(t for t in texts if t)
                     val = joined or None
-                row_vals.extend([val] * min(repeat_cols, 64))
+                row_vals.extend([val] * min(repeat_cols, _MAX_SPREADSHEET_COLS))
+                if len(row_vals) >= _MAX_SPREADSHEET_COLS:
+                    row_vals = row_vals[:_MAX_SPREADSHEET_COLS]
+                    break
             while row_vals and row_vals[-1] is None:
                 row_vals.pop()
             if any(v is not None and str(v).strip() for v in row_vals):
-                rows.extend([row_vals] * min(repeat_rows, 50))
+                take = min(repeat_rows, 50, _MAX_SPREADSHEET_ROWS - len(rows))
+                rows.extend([row_vals] * take)
         if rows:
             sheets.append((name, rows))
     return sheets
@@ -605,13 +650,24 @@ def _read_ods_sheets(content: bytes) -> list[tuple[str | None, list[list[object]
 def _read_sheets(content: bytes, mime: str) -> list[tuple[str | None, list[list[object]]]]:
     if mime == XLSX:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            _check_zip_bomb(zf)
             names = set(zf.namelist())
         if "content.xml" in names and "xl/workbook.xml" not in names:
             return _read_ods_sheets(content)
         wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         try:
             return [
-                (ws.title, [list(r) for r in ws.iter_rows(values_only=True)])
+                (
+                    ws.title,
+                    [
+                        list(r)
+                        for r in ws.iter_rows(
+                            max_row=_MAX_SPREADSHEET_ROWS,
+                            max_col=_MAX_SPREADSHEET_COLS,
+                            values_only=True,
+                        )
+                    ],
+                )
                 for ws in wb.worksheets
             ]
         finally:
@@ -889,7 +945,7 @@ def _sum_money_cells(row: Sequence[object], indices: Sequence[int]) -> str | Non
     for idx in indices:
         if idx >= len(row):
             continue
-        cleaned = clean_money(row[idx])
+        cleaned = clean_money(row[idx], allow_negative_abs=True)
         if cleaned is not None:
             cents = parse_cents(cleaned, "Amount", required=False, allow_zero=True)
             if cents is not None:
@@ -1201,18 +1257,6 @@ def parse_table_with_sheets(
     return all_rows, all_unmapped, previews
 
 
-def parse_table(
-    content: bytes,
-    mime: str,
-    known_sources: Sequence[str] = (),
-    source_aliases: Mapping[str, str] | None = None,
-) -> tuple[list[ParsedPaychequeRow], list[str]]:
-    rows, unmapped, _ = parse_table_with_sheets(
-        content, mime, known_sources=known_sources, source_aliases=source_aliases
-    )
-    return rows, unmapped
-
-
 # --- Tiers 2 & 3: one paystub or cheque -> one row ----------------------------------------
 
 _MONEY = r"\$?\s*(\d[\d,]*\.\d{2})"
@@ -1354,15 +1398,6 @@ def _resolve_source_name(
         if known.strip().lower() == lowered:
             return known.strip(), raw_clean
     return raw_clean, raw_clean
-
-
-def _match_known_source(
-    name: str | None,
-    known_sources: Sequence[str],
-    source_aliases: Mapping[str, str] | None = None,
-) -> str | None:
-    resolved, _ = _resolve_source_name(name, known_sources, source_aliases)
-    return resolved
 
 
 def _infer_source_name(
@@ -1535,8 +1570,12 @@ def _row_from_fields(
             paid_on=clean_date(fields.get("paid_on")),
             amount=clean_money(fields.get("amount")),
             gross=None if net_only else clean_money(fields.get("gross")),
-            tax=None if net_only else clean_money(fields.get("tax")),
-            deductions=None if net_only else clean_money(fields.get("deductions")),
+            tax=None if net_only else clean_money(fields.get("tax"), allow_negative_abs=True),
+            deductions=(
+                None
+                if net_only
+                else clean_money(fields.get("deductions"), allow_negative_abs=True)
+            ),
             hours=None if net_only else clean_hours(fields.get("hours")),
             note=note,
             document_type=document_type,
@@ -1578,7 +1617,7 @@ def _reconcile_vision_withholdings(
         label = _clean_text(item.get("label")) or ""
         if _IGNORED_WITHHOLDING_RE.search(label):
             continue
-        amt_c = cents(clean_money(item.get("amount")))
+        amt_c = cents(clean_money(item.get("amount"), allow_negative_abs=True))
         if amt_c is not None and 0 < amt_c <= expected:
             parsed_items.append((label, amt_c))
     item_tax = sum(c for lbl, c in parsed_items if _STATUTORY_TAX_RE.search(lbl))
@@ -1652,8 +1691,8 @@ def _row_from_vision(
 
     net_only = doc_type in {"cheque", "deposit"}
     gross_val = None if net_only else clean_money(data.get("gross"))
-    raw_tax_val = None if net_only else clean_money(data.get("tax"))
-    raw_ded_val = None if net_only else clean_money(data.get("deductions"))
+    raw_tax_val = None if net_only else clean_money(data.get("tax"), allow_negative_abs=True)
+    raw_ded_val = None if net_only else clean_money(data.get("deductions"), allow_negative_abs=True)
     tax_val, ded_val = raw_tax_val, raw_ded_val
     if doc_type == "paystub":
         tax_val, ded_val = _reconcile_vision_withholdings(
@@ -1803,8 +1842,8 @@ def _rows_from_pdf_tables(
                         paid_on=paid_on,
                         amount=amount,
                         gross=clean_money(cell("gross")),
-                        tax=clean_money(cell("tax")),
-                        deductions=clean_money(cell("deductions")),
+                        tax=clean_money(cell("tax"), allow_negative_abs=True),
+                        deductions=clean_money(cell("deductions"), allow_negative_abs=True),
                         hours=clean_hours(cell("hours")),
                         note=(_clean_text(cell("note")) or default_note)[:MAX_NOTE_LENGTH],
                         document_type="tabular",
@@ -2013,9 +2052,20 @@ async def _llm_fallback_for_text(
 
     t0 = time.monotonic()
     cheque_mode = doc_type == "cheque"
-    llm_raw = await asyncio.to_thread(
-        extractors.llm_extract, text, cheque_mode=cheque_mode, doc_type=doc_type
-    )
+    try:
+        llm_raw = await asyncio.to_thread(
+            extractors.llm_extract, text, cheque_mode=cheque_mode, doc_type=doc_type
+        )
+    except Exception as exc:
+        log.warning("LLM fallback failed for %s: %s", doc_type, exc)
+        if trace is not None:
+            trace.record(
+                "llm_extract",
+                {"cheque_mode": cheque_mode, "doc_type": doc_type, "error": str(exc)},
+                status="error",
+                duration_ms=int((time.monotonic() - t0) * 1000),
+            )
+        return row, False
     llm_fields = _sanitize_llm_fields(llm_raw)
     if llm_fields.get("source_name"):
         resolved, raw = _resolve_source_name(
@@ -2180,16 +2230,12 @@ async def _try_vision_parse(
 
     t_vis = time.monotonic()
     got_vision = False
+    model_name = extractors._effective_vision_model_name()
     try:
         if len(images) <= 1:
             vision_data = await extractors.vision_extract(images, known_sources=known_sources)
             got_vision = True
             if trace is not None:
-                model_name = (
-                    cfg.vision_model_name
-                    if (cfg := get_active_parse_config()) is not None
-                    else settings.VISION_MODEL_NAME
-                )
                 trace.record(
                     "vision_extract",
                     {"model": model_name, "raw_output": vision_data},
@@ -2219,11 +2265,6 @@ async def _try_vision_parse(
                 )
             got_vision = True
             if trace is not None:
-                model_name = (
-                    cfg.vision_model_name
-                    if (cfg := get_active_parse_config()) is not None
-                    else settings.VISION_MODEL_NAME
-                )
                 trace.record(
                     "vision_extract",
                     {"model": model_name, "pages": raw_pages},
@@ -2238,11 +2279,6 @@ async def _try_vision_parse(
         )
     except Exception as exc:
         if trace is not None:
-            model_name = (
-                cfg.vision_model_name
-                if (cfg := get_active_parse_config()) is not None
-                else settings.VISION_MODEL_NAME
-            )
             trace.record(
                 "vision_row" if got_vision else "vision_extract",
                 {"model": model_name, "error": str(exc)},
@@ -2306,7 +2342,7 @@ async def parse_upload(
                         "has_cid_garbage": has_cid_garbage,
                         "tables_count": len(tables),
                         "text_preview": truncate_text(text),
-                        "tables_preview": tables[:MAX_STORED_TABLES],
+                        "tables_preview": redact_tables(tables[:MAX_STORED_TABLES]),
                     },
                     duration_ms=int((time.monotonic() - t0) * 1000),
                 )
@@ -2340,13 +2376,16 @@ async def parse_upload(
                 page_texts = [p.strip() for p in text.split("\f") if len(p.strip()) >= 20]
                 if len(page_texts) > 1:
                     page_results = [
-                        _deterministic_text_row(
+                        (
+                            *_deterministic_text_row(
+                                p_text,
+                                filename,
+                                0.9,
+                                known_sources=known_sources,
+                                source_aliases=source_aliases,
+                                trace=trace,
+                            ),
                             p_text,
-                            filename,
-                            0.9,
-                            known_sources=known_sources,
-                            source_aliases=source_aliases,
-                            trace=trace,
                         )
                         for p_text in page_texts
                     ]
@@ -2378,7 +2417,7 @@ async def parse_upload(
                         return ParseResponse(
                             **meta, parser_used="pdf_text", used_llm_fallback=False, rows=[det_row]
                         )
-                    valid_results = [(det_row, found, doc_type, note)]
+                    valid_results = [(det_row, found, doc_type, note, text)]
 
                 vision_resp, images = await _try_vision_parse(
                     content,
@@ -2434,11 +2473,7 @@ async def parse_upload(
                 if len(page_texts) > 1:
                     final_rows: list[ParsedPaychequeRow] = []
                     used_any_llm = False
-                    for (p_row, p_found, p_doc_type, p_note), p_text in zip(
-                        valid_results,
-                        page_texts[: len(valid_results)],
-                        strict=False,
-                    ):
+                    for p_row, p_found, p_doc_type, p_note, p_text in valid_results:
                         r, used_llm = await _llm_fallback_for_text(
                             p_row,
                             p_found,

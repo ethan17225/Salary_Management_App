@@ -193,7 +193,7 @@ async def seed_database(session: AsyncSession) -> None:
         email=DEMO_USER_EMAIL,
         name=DEMO_USER_NAME,
         password_hash=hash_password(DEMO_USER_PASSWORD),
-        role=UserRole.DEVELOPER.value,
+        role=UserRole.USER.value,
         is_active=1,
         token_version=1,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -483,7 +483,7 @@ def ensure_schema_migrations(conn: Any) -> None:
                     DEMO_USER_EMAIL,
                     DEMO_USER_NAME,
                     hash_password(DEMO_USER_PASSWORD),
-                    UserRole.DEVELOPER.value,
+                    UserRole.USER.value,
                     datetime.now(UTC).isoformat(timespec="seconds"),
                 ),
             )

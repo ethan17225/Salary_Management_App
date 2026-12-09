@@ -21,12 +21,12 @@ from src.system.schemas import SystemUserCreate, SystemUserSummary, SystemUserUp
 
 
 async def _count_active_admins(db: AsyncSession) -> int:
-    res = await db.execute(
-        select(func.count())
-        .select_from(User)
-        .where(User.role == UserRole.ADMIN.value, User.is_active == 1)
-    )
-    return int(res.scalar() or 0)
+    stmt = select(User.id).where(User.role == UserRole.ADMIN.value, User.is_active == 1)
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name != "sqlite":
+        stmt = stmt.with_for_update()
+    rows = (await db.execute(stmt)).scalars().all()
+    return len(rows)
 
 
 async def _load_user_aggregates(
@@ -156,7 +156,7 @@ def _ensure_actor_can_manage_target(
     requested_role: str | None = None,
 ) -> None:
     if actor.role == UserRole.DEVELOPER.value:
-        if target_role == UserRole.ADMIN.value:
+        if target_role != UserRole.USER.value:
             raise ForbiddenError(ErrorCode.FORBIDDEN)
         if requested_role == UserRole.ADMIN.value:
             raise ForbiddenError("Developers cannot assign the ADMIN role.")

@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.admin.config_service import get_active_parse_config
+from src.auth.models import User
 from src.config import settings
 from src.exceptions import BadRequestError, is_fk_violation
 from src.paycheques import import_logs
@@ -206,6 +207,12 @@ async def update_paycheque(
     db: AsyncSession, paycheque: Paycheque, payload: PaychequeUpdate, user_id: int
 ) -> Paycheque:
     await _assert_owned_source(db, payload.source_id, user_id)
+    if (
+        paycheque.source_id != payload.source_id
+        or paycheque.paid_on != payload.paid_on
+        or paycheque.amount_cents != payload.amount_cents
+    ):
+        paycheque.import_hash = None
     paycheque.source_id = payload.source_id
     paycheque.paid_on = payload.paid_on
     paycheque.amount_cents = payload.amount_cents
@@ -220,6 +227,23 @@ async def update_paycheque(
 async def delete_paycheque(db: AsyncSession, paycheque: Paycheque) -> None:
     await db.delete(paycheque)
     await db.commit()
+
+
+def normalize_export_period(year: str | None, month: str | None) -> tuple[str, str]:
+    clean_year = year.strip() if year else ""
+    if clean_year == "all":
+        clean_year = ""
+    elif clean_year and not re.fullmatch(r"\d{4}", clean_year):
+        raise BadRequestError("Year must be a 4-digit year.")
+
+    clean_month = month.strip() if month else ""
+    if clean_month == "all":
+        clean_month = ""
+    elif clean_month:
+        if not re.fullmatch(r"(0?[1-9]|1[0-2])", clean_month):
+            raise BadRequestError("Month must be between 01 and 12.")
+        clean_month = clean_month.zfill(2)
+    return clean_year, clean_month
 
 
 async def build_export_csv(
@@ -247,16 +271,11 @@ async def build_export_csv(
         .where(Paycheque.user_id == user_id, Source.user_id == user_id)
         .order_by(Paycheque.paid_on.asc(), Paycheque.id.asc())
     )
-    clean_year = year.strip() if year else ""
-    if clean_year and clean_year != "all":
-        if not re.fullmatch(r"\d{4}", clean_year):
-            raise BadRequestError("Year must be a 4-digit year.")
+    clean_year, clean_month = normalize_export_period(year, month)
+    if clean_year:
         stmt = stmt.where(Paycheque.paid_on.like(f"{clean_year}-%"))
-    clean_month = month.strip() if month else ""
-    if clean_month and clean_month != "all":
-        if not re.fullmatch(r"(0?[1-9]|1[0-2])", clean_month):
-            raise BadRequestError("Month must be between 01 and 12.")
-        stmt = stmt.where(Paycheque.paid_on.like(f"%-{clean_month.zfill(2)}-%"))
+    if clean_month:
+        stmt = stmt.where(Paycheque.paid_on.like(f"%-{clean_month}-%"))
     if source_id is not None:
         stmt = stmt.where(Paycheque.source_id == source_id)
 
@@ -334,6 +353,10 @@ async def import_paycheques_batch(
     if len(raw_rows) > _MAX_IMPORT_ROWS:
         raise BadRequestError(f"Import batch cannot exceed {_MAX_IMPORT_ROWS} rows.")
 
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
     sources_res = await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
     source_map = {name.strip().lower(): sid for sid, name in sources_res.all()}
     aliases_res = await db.execute(select(SourceAlias).where(SourceAlias.user_id == user_id))
@@ -391,49 +414,6 @@ async def import_paycheques_batch(
                     f"Source name must be {MAX_SOURCE_NAME_LENGTH} characters or fewer"
                 )
 
-            source_id = source_map.get(source_name.lower())
-            if not source_id and source_name.lower() in aliases_by_key:
-                source_id = aliases_by_key[source_name.lower()].source_id
-            if not source_id:
-                if not payload.auto_create_sources:
-                    raise ValueError(f"Unknown source '{source_name}'.")
-                raw_kind = str(_pick_alias(norm, "source_kind", "kind") or "job").strip().lower()
-                kind = (
-                    raw_kind
-                    if raw_kind in {k.value for k in SourceKind}
-                    else SourceKind.JOB.value
-                )
-                color = _IMPORT_COLORS[len(source_map) % len(_IMPORT_COLORS)]
-                new_source = Source(
-                    user_id=user_id, name=source_name, kind=kind, color=color, archived=0
-                )
-                db.add(new_source)
-                await db.flush()
-                source_id = new_source.id
-                source_map[source_name.lower()] = source_id
-                created_sources += 1
-
-            raw_source_val = _pick_alias(norm, "raw_source_name", "original_source_name")
-            if raw_source_val is None and len(raw_rows) == len(parse_log_rows):
-                log_row = parse_log_rows[row_num - 1]
-                raw_source_val = log_row.get("raw_source_name") or log_row.get("source_name")
-            raw_source_name = str(raw_source_val or "").strip()
-            raw_key = raw_source_name.lower()
-            if (
-                raw_source_name
-                and len(raw_source_name) <= MAX_SOURCE_NAME_LENGTH
-                and raw_key != source_name.lower()
-                and raw_key not in source_map
-            ):
-                if raw_key in aliases_by_key:
-                    aliases_by_key[raw_key].source_id = source_id
-                else:
-                    alias = SourceAlias(
-                        user_id=user_id, raw_name=raw_source_name, source_id=source_id
-                    )
-                    db.add(alias)
-                    aliases_by_key[raw_key] = alias
-
             raw_date = _pick_alias(norm, "paid_on", "date")
             if raw_date is None:
                 raise ValueError(ErrorCode.INVALID_DATE)
@@ -472,10 +452,55 @@ async def import_paycheques_batch(
             if len(note) > MAX_NOTE_LENGTH:
                 raise ValueError(ErrorCode.NOTE_TOO_LONG)
 
-            import_hash = compute_paycheque_import_hash(source_id, paid_on, amount_cents)
-            if import_hash in seen_hashes:
-                skipped_duplicates += 1
-                continue
+            source_id = source_map.get(source_name.lower())
+            if not source_id and source_name.lower() in aliases_by_key:
+                source_id = aliases_by_key[source_name.lower()].source_id
+            if not source_id and not payload.auto_create_sources:
+                raise ValueError(f"Unknown source '{source_name}'.")
+
+            if source_id is not None:
+                import_hash = compute_paycheque_import_hash(source_id, paid_on, amount_cents)
+                if import_hash in seen_hashes:
+                    skipped_duplicates += 1
+                    continue
+            else:
+                raw_kind = str(_pick_alias(norm, "source_kind", "kind") or "job").strip().lower()
+                kind = (
+                    raw_kind
+                    if raw_kind in {k.value for k in SourceKind}
+                    else SourceKind.JOB.value
+                )
+                color = _IMPORT_COLORS[len(source_map) % len(_IMPORT_COLORS)]
+                new_source = Source(
+                    user_id=user_id, name=source_name, kind=kind, color=color, archived=0
+                )
+                db.add(new_source)
+                await db.flush()
+                source_id = new_source.id
+                source_map[source_name.lower()] = source_id
+                created_sources += 1
+                import_hash = compute_paycheque_import_hash(source_id, paid_on, amount_cents)
+
+            raw_source_val = _pick_alias(norm, "raw_source_name", "original_source_name")
+            if raw_source_val is None and len(raw_rows) == len(parse_log_rows):
+                log_row = parse_log_rows[row_num - 1]
+                raw_source_val = log_row.get("raw_source_name") or log_row.get("source_name")
+            raw_source_name = str(raw_source_val or "").strip()
+            raw_key = raw_source_name.lower()
+            if (
+                raw_source_name
+                and len(raw_source_name) <= MAX_SOURCE_NAME_LENGTH
+                and raw_key != source_name.lower()
+                and raw_key not in source_map
+            ):
+                if raw_key in aliases_by_key:
+                    aliases_by_key[raw_key].source_id = source_id
+                else:
+                    alias = SourceAlias(
+                        user_id=user_id, raw_name=raw_source_name, source_id=source_id
+                    )
+                    db.add(alias)
+                    aliases_by_key[raw_key] = alias
 
             db.add(
                 Paycheque(

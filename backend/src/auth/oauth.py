@@ -60,8 +60,10 @@ def _verify_blob(token: str, purpose: str) -> dict[str, Any]:
     if len(parts) != 2:
         raise OAuthError("Malformed OAuth state.")
     encoded, sig_b64 = parts
-    expected_sig = hmac.new(_signing_key(purpose), encoded.encode("ascii"), hashlib.sha256).digest()
     try:
+        expected_sig = hmac.new(
+            _signing_key(purpose), encoded.encode("ascii"), hashlib.sha256
+        ).digest()
         provided_sig = _b64url_decode(sig_b64)
         payload = json.loads(_b64url_decode(encoded))
     except Exception as exc:
@@ -195,10 +197,10 @@ async def verify_oidc_id_token(
         raise OAuthError("Unknown ID token signing key.")
 
     public_key = _rsa_key_from_jwk(jwk)
-    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
     try:
+        signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
         public_key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())
-    except InvalidSignature as exc:
+    except (InvalidSignature, UnicodeEncodeError) as exc:
         raise OAuthError("Invalid ID token signature.") from exc
 
     if str(payload.get("iss") or "") not in issuers:

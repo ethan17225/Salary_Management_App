@@ -43,9 +43,12 @@ def score_row(row: ParsedPaychequeRow | None, expected: dict[str, Any]) -> dict[
     for field, want in expected.items():
         got = getattr(row, field, None) if row else None
         if field in _MONEY_FIELDS:
-            ok = (parse_cents(got, field, required=False, allow_zero=True) or 0) == (
-                parse_cents(want, field, required=False, allow_zero=True) or 0
-            )
+            try:
+                got_cents = parse_cents(got, field, required=False, allow_zero=True) or 0
+                want_cents = parse_cents(want, field, required=False, allow_zero=True) or 0
+                ok = got_cents == want_cents
+            except ValueError:
+                ok = False
         elif field == "hours":
             ok = (got is None and want is None) or (
                 got is not None and want is not None and round(got, 2) == round(want, 2)

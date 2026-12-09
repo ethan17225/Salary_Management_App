@@ -46,22 +46,6 @@ class AppRuntimeConfig(BaseModel):
         return url or "http://host.docker.internal:11434/v1"
 
 
-APP_SETTING_KEYS = {
-    "allow_registration",
-    "enable_demo_login",
-    "maintenance_mode",
-    "maintenance_message",
-    "announcement_enabled",
-    "announcement_text",
-    "announcement_status",
-    "ocr_runtime",
-    "vision_model_name",
-    "vision_timeout_seconds",
-    "max_upload_mb",
-    "max_single_paycheque_warn_cents",
-}
-
-
 def default_runtime_config() -> AppRuntimeConfig:
     return AppRuntimeConfig(
         allow_registration=True,
@@ -93,9 +77,13 @@ async def get_app_setting_rows(db: AsyncSession) -> dict[str, AppSetting]:
     return {row.key: row for row in res.scalars().all()}
 
 
-async def get_effective_app_config(db: AsyncSession) -> AppRuntimeConfig:
+async def get_effective_app_config(
+    db: AsyncSession,
+    rows: dict[str, AppSetting] | None = None,
+) -> AppRuntimeConfig:
     base = default_runtime_config()
-    rows = await get_app_setting_rows(db)
+    if rows is None:
+        rows = await get_app_setting_rows(db)
     if not rows:
         return base
 

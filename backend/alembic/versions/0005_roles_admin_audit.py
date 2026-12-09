@@ -6,6 +6,7 @@ Create Date: 2026-12-03 16:30:00
 
 """
 
+import os
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -94,22 +95,25 @@ def upgrade() -> None:
     )
     op.create_index("idx_audit_logs_action", "audit_logs", ["action"], unique=False)
 
-    # Idempotent role & primary developer email migration
-    op.execute(
-        "UPDATE users SET role = 'ADMIN' WHERE lower(email) = 'thehai.nguyen.dev@gmail.com'"
-    )
-    op.execute(
-        """
-        UPDATE users
-        SET email = 'ethannguyen17225@gmail.com', role = 'DEVELOPER'
-        WHERE lower(email) = 'demo@payday.local'
-          AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = 'ethannguyen17225@gmail.com')
-        """
-    )
-    op.execute(
-        "UPDATE users SET role = 'DEVELOPER' WHERE lower(email) = 'ethannguyen17225@gmail.com'"
-    )
-    op.execute("UPDATE users SET role = 'USER' WHERE lower(email) = 'alex@payday.local'")
+    # Opt-in owner role & primary developer email migration for private deployments
+    if os.getenv("BOOTSTRAP_OWNER_EMAILS") == "1":
+        op.execute(
+            "UPDATE users SET role = 'ADMIN' WHERE lower(email) = 'thehai.nguyen.dev@gmail.com'"
+        )
+        op.execute(
+            """
+            UPDATE users
+            SET email = 'ethannguyen17225@gmail.com', role = 'DEVELOPER'
+            WHERE lower(email) = 'demo@payday.local'
+              AND NOT EXISTS (
+                  SELECT 1 FROM users WHERE lower(email) = 'ethannguyen17225@gmail.com'
+              )
+            """
+        )
+        op.execute(
+            "UPDATE users SET role = 'DEVELOPER' WHERE lower(email) = 'ethannguyen17225@gmail.com'"
+        )
+        op.execute("UPDATE users SET role = 'USER' WHERE lower(email) = 'alex@payday.local'")
 
 
 def downgrade() -> None:

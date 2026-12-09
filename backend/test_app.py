@@ -24,7 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import src.allocations  # noqa: F401
 from scripts.migrate_sqlite_to_postgres import _read_sqlite_snapshot, migrate_sqlite_to_postgres
-from src.allocations import AllocationRule, allocate_cents_largest_remainder
+from src.allocations import AllocationRule
+from src.auth.constants import UserRole
 from src.auth.models import User
 from src.auth.utils import create_access_token
 from src.config import AppConfig, normalize_database_url, settings
@@ -115,14 +116,41 @@ async def client(
         yield ac
 
 
+@pytest.fixture
+async def dev_client(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncClient]:
+    async with db_session_factory() as session:
+        user = await session.get(User, 1)
+        assert user is not None
+        user.role = UserRole.DEVELOPER.value
+        await session.commit()
+        token = create_access_token(
+            user.id,
+            user.email,
+            user.password_hash,
+            token_version=user.token_version,
+            role=user.role,
+        )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as ac:
+        yield ac
+
+
 def test_parse_cents() -> None:
     assert parse_cents("12.345", "x") == 1235
     assert parse_cents("$1,533.69", "x") == 153369
     assert parse_cents(0.1, "x") == 10
     assert parse_cents("", "x", required=False) is None
     assert parse_cents(None, "x", required=False) is None
+    assert parse_cents("0.001", "x", allow_zero=True) == 0
 
-    for bad in ("0", "-1", "abc", "nan", "inf", ""):
+    for bad in ("0", "0.001", "9999999.999", "-1", "abc", "nan", "inf", ""):
         with pytest.raises(ValueError):
             parse_cents(bad, "x")
 
@@ -477,39 +505,6 @@ async def test_untaxed_source_and_csv_export(client: AsyncClient) -> None:
     assert lines[0] == "date,source,amount,gross,tax,deductions,tax_reserve,hours,note"
     row = next(line for line in lines if "Freelance Design" in line)
     assert "250.00" in row.split(",")
-
-
-def test_largest_remainder_exact_cent_invariant() -> None:
-    rules_100 = [
-        {"id": 1, "name": "A", "category": "essentials", "color": "#3b82f6", "weight_bps": 3334},
-        {"id": 2, "name": "B", "category": "investments", "color": "#10b981", "weight_bps": 3333},
-        {"id": 3, "name": "C", "category": "lifestyle", "color": "#8b5cf6", "weight_bps": 3333},
-    ]
-    res1 = allocate_cents_largest_remainder(100000, rules_100)
-    allocs1 = [b["allocated_cents"] for b in res1["buckets"]]
-    assert allocs1 == [33340, 33330, 33330]
-    assert sum(allocs1) + res1["unallocated_cents"] == 100000
-
-    rules_9999 = [
-        {"id": 1, "name": "A", "category": "essentials", "color": "#3b82f6", "weight_bps": 3333},
-        {"id": 2, "name": "B", "category": "investments", "color": "#10b981", "weight_bps": 3333},
-        {"id": 3, "name": "C", "category": "lifestyle", "color": "#8b5cf6", "weight_bps": 3333},
-    ]
-    res2 = allocate_cents_largest_remainder(100, rules_9999)
-    allocs2 = [b["allocated_cents"] for b in res2["buckets"]]
-    assert allocs2 == [33, 33, 33]
-    assert res2["unallocated_cents"] == 1
-    assert sum(allocs2) + res2["unallocated_cents"] == 100
-
-    rules_50_30_20 = [
-        {"id": 1, "name": "A", "category": "essentials", "color": "#3b82f6", "weight_bps": 5000},
-        {"id": 2, "name": "B", "category": "lifestyle", "color": "#8b5cf6", "weight_bps": 3000},
-        {"id": 3, "name": "C", "category": "investments", "color": "#10b981", "weight_bps": 2000},
-    ]
-    res3 = allocate_cents_largest_remainder(1337, rules_50_30_20)
-    allocs3 = [b["allocated_cents"] for b in res3["buckets"]]
-    assert sum(allocs3) + res3["unallocated_cents"] == 1337
-    assert res3["unallocated_cents"] == 0
 
 
 @pytest.mark.asyncio
@@ -1147,8 +1142,9 @@ async def test_corrupted_adp_pdf_escalates_to_vision_and_reconciles_withholdings
 
 @pytest.mark.asyncio
 async def test_import_pipeline_logs_capture_parse_steps_errors_and_linked_imports(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    dev_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    client = dev_client
     import sqlite3
 
     from PIL import Image
@@ -2512,11 +2508,12 @@ async def test_database_url_ssl_and_seed_guard(monkeypatch: pytest.MonkeyPatch) 
 
 @pytest.mark.asyncio
 async def test_benchmark_batch_scores_files_and_lists_logs_with_their_batch(
-    client: AsyncClient,
+    dev_client: AsyncClient,
     db_session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    client = dev_client
     import json
 
     from PIL import Image
@@ -2698,9 +2695,10 @@ async def test_yearly_goals_settings(
 async def test_seed_demo_user_script(
     db_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    from scripts.seed_demo_user import DEFAULT_EMAIL, DEFAULT_PASSWORD, seed_demo_user
+    from scripts.seed_demo_user import DEFAULT_EMAIL, seed_demo_user
     from src.auth.constants import DEMO_USER_EMAIL
 
+    showcase_pw = "showcase-test-pass-123"
     async with db_session_factory() as db:
         primary_before = (
             await db.execute(
@@ -2709,9 +2707,9 @@ async def test_seed_demo_user_script(
         ).scalar_one()
 
         with pytest.raises(ValueError, match=DEMO_USER_EMAIL):
-            await seed_demo_user(db, email=DEMO_USER_EMAIL)
+            await seed_demo_user(db, email=DEMO_USER_EMAIL, password=showcase_pw)
 
-        user, counts = await seed_demo_user(db)
+        user, counts = await seed_demo_user(db, password=showcase_pw)
         assert user.id != 1
         assert user.email == DEFAULT_EMAIL
         assert counts["sources"] == 8
@@ -2722,12 +2720,12 @@ async def test_seed_demo_user_script(
         assert counts["paycheques"] > 180
 
         # Idempotent without --reset
-        same_user, skipped = await seed_demo_user(db)
+        same_user, skipped = await seed_demo_user(db, password=showcase_pw)
         assert same_user.id == user.id
         assert skipped == {"skipped": 1}
 
         # Clean reset recreates without FK/constraint violations and leaves user 1 untouched
-        reset_user, reset_counts = await seed_demo_user(db, reset=True)
+        reset_user, reset_counts = await seed_demo_user(db, password=showcase_pw, reset=True)
         assert reset_user.email == DEFAULT_EMAIL
         assert reset_counts == counts
         primary_after = (
@@ -2741,7 +2739,7 @@ async def test_seed_demo_user_script(
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         login = await ac.post(
             "/api/auth/login",
-            json={"email": DEFAULT_EMAIL, "password": DEFAULT_PASSWORD},
+            json={"email": DEFAULT_EMAIL, "password": showcase_pw},
         )
         assert login.status_code == 200
         state = (await ac.get("/api/state")).json()
@@ -2759,10 +2757,13 @@ async def test_seed_demo_user_script(
         assert (await ac.get("/api/paycheques/import-logs")).status_code == 403
         assert (await ac.get("/api/benchmarks")).status_code == 403
 
-        # Developer (user #1) can inspect Alex's seeded logs and batch runs via system filters
+        # Promote user #1 to DEVELOPER to verify system filter inspection
         async with db_session_factory() as session:
             dev_user = await session.get(User, 1)
             assert dev_user is not None
+            assert dev_user.role == UserRole.USER.value
+            dev_user.role = UserRole.DEVELOPER.value
+            await session.commit()
             dev_token = create_access_token(
                 dev_user.id,
                 dev_user.email,
@@ -3012,7 +3013,8 @@ async def test_oauth_google_flow(
         assert g_cb_2.status_code == 303
         assert (await ac.get("/api/auth/me")).json()["id"] == oauth_user_id
 
-        # 6. Auto-link existing email/password user on verified email; reject unverified email
+        # 6. Refuse silent OAuth linking to an existing password-protected user;
+        # reject unverified email (both existing and brand-new); allow linking passwordless user
         reg = await ac.post(
             "/api/auth/register",
             json={
@@ -3032,7 +3034,7 @@ async def test_oauth_google_flow(
                 "iss": "https://accounts.google.com",
                 "aud": "google-client-123",
                 "sub": "google-sub-unverified",
-                "email": "existing@example.com",
+                "email": "brandnew.unverified@example.com",
                 "email_verified": False,
                 "nonce": g_qs_u["nonce"][0],
                 "exp": now + 300,
@@ -3048,7 +3050,7 @@ async def test_oauth_google_flow(
             unverified_cb.headers["location"] == "http://localhost:8080/login?oauth_error=failed"
         )
 
-        # Now verified Google login links to existing_id
+        # Verified Google login for password-protected existing@example.com is blocked
         g_start_verified = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
         g_qs_v = parse_qs(urlparse(g_start_verified.headers["location"]).query)
         next_claims.clear()
@@ -3063,9 +3065,30 @@ async def test_oauth_google_flow(
                 "exp": now + 300,
             }
         )
-        g_cb_linked = await ac.get(
+        g_cb_blocked = await ac.get(
             "/api/auth/oauth/google/callback",
             params={"code": "auth-code-v", "state": g_qs_v["state"][0]},
+            follow_redirects=False,
+        )
+        assert g_cb_blocked.status_code == 303
+        assert (
+            g_cb_blocked.headers["location"]
+            == "http://localhost:8080/login?oauth_error=account_exists"
+        )
+
+        # Passwordless account with verified Google email can still link
+        async with db_session_factory() as session:
+            u = await session.get(User, existing_id)
+            assert u is not None
+            u.password_hash = ""
+            await session.commit()
+
+        g_start_pwless = await ac.get("/api/auth/oauth/google/start", follow_redirects=False)
+        g_qs_pl = parse_qs(urlparse(g_start_pwless.headers["location"]).query)
+        next_claims["nonce"] = g_qs_pl["nonce"][0]
+        g_cb_linked = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "auth-code-pl", "state": g_qs_pl["state"][0]},
             follow_redirects=False,
         )
         assert g_cb_linked.status_code == 303
@@ -3073,6 +3096,15 @@ async def test_oauth_google_flow(
         linked_me = (await ac.get("/api/auth/me")).json()
         assert linked_me["id"] == existing_id
         assert linked_me["auth_providers"] == ["google"]
+
+        # Non-ASCII OAuth state returns 303 failed redirect, never 500
+        non_ascii_cb = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "x", "state": "é.sig"},
+            follow_redirects=False,
+        )
+        assert non_ascii_cb.status_code == 303
+        assert non_ascii_cb.headers["location"] == "http://localhost:8080/login?oauth_error=failed"
 
         # 7. Google cancellation redirects to /login?oauth_error=cancelled
         g_cancel = await ac.get(
@@ -3094,7 +3126,9 @@ async def test_rbac_system_impersonation_and_admin_controls(
     async with db_session_factory() as db:
         dev = await db.get(User, 1)
         assert dev is not None
-        assert dev.role == UserRole.DEVELOPER.value
+        assert dev.role == UserRole.USER.value
+        dev.role = UserRole.DEVELOPER.value
+        await db.commit()
 
         admin = User(
             email="admin@example.com",
@@ -3243,7 +3277,7 @@ async def test_rbac_system_impersonation_and_admin_controls(
         ).status_code == 403
         assert (await dev_ac.delete(f"/api/system/users/{admin.id}")).status_code == 403
 
-        # Developer can create another DEVELOPER and USER
+        # Developer can create another DEVELOPER/USER, cannot mutate/impersonate peer DEVELOPER
         dev2_resp = await dev_ac.post(
             "/api/system/users",
             json={
@@ -3255,6 +3289,13 @@ async def test_rbac_system_impersonation_and_admin_controls(
         )
         assert dev2_resp.status_code == 201
         dev2_id = dev2_resp.json()["id"]
+        assert (
+            await dev_ac.put(f"/api/system/users/{dev2_id}", json={"new_password": "hacked123"})
+        ).status_code == 403
+        assert (
+            await dev_ac.post(f"/api/system/users/{dev2_id}/revoke-sessions")
+        ).status_code == 403
+        assert (await dev_ac.delete(f"/api/system/users/{dev2_id}")).status_code == 403
 
         # 4. Impersonation matrix:
         # Developer can impersonate USER, cannot impersonate DEVELOPER or ADMIN
@@ -3365,7 +3406,24 @@ async def test_rbac_system_impersonation_and_admin_controls(
         assert cfg_reset.status_code == 200
         assert cfg_reset.json()["config"]["allow_registration"] is True
 
-        # Data Inspector & support delete
+        # Data Inspector & support delete (including allocation-rule & clear-logs)
+        rule_res = await user_ac.post(
+            "/api/allocations",
+            json={
+                "name": "Tax Reserve",
+                "category": "savings",
+                "percentage": "10",
+                "color": "#0d7480",
+            },
+        )
+        assert rule_res.status_code == 201
+        rule_id = rule_res.json()["id"]
+        assert (
+            await admin_ac.delete(f"/api/admin/users/{user_id}/allocation-rules/{rule_id}")
+        ).status_code == 200
+        clear_res = await admin_ac.post(f"/api/admin/users/{user_id}/clear-logs")
+        assert clear_res.status_code == 200
+
         ws = await admin_ac.get(f"/api/admin/users/{user_id}/workspace")
         assert ws.status_code == 200
         assert len(ws.json()["sources"]) == 1
@@ -3416,6 +3474,254 @@ async def test_rbac_system_impersonation_and_admin_controls(
         audit_csv = await admin_ac.get("/api/admin/audit-logs/export.csv")
         assert audit_csv.status_code == 200
         assert "actor_email,actor_role,action" in audit_csv.text
+
+
+def test_security_config_and_demo_seed_gates() -> None:
+    cfg = AppConfig(ENVIRONMENT="local", ENABLE_DEMO_LOGIN=False, ENABLE_DEMO_SEED="")  # type: ignore[arg-type]
+    assert cfg.ENABLE_DEMO_SEED is None
+    assert cfg.should_seed_demo is False
+    assert AppConfig(ENVIRONMENT="local", ENABLE_DEMO_LOGIN=True).should_seed_demo is True
+    assert (
+        AppConfig(ENVIRONMENT="production", ENABLE_DEMO_SEED=True).should_seed_demo is True
+    )
+    https_insecure = AppConfig(
+        ENVIRONMENT="production",
+        AUTH_SECRET_KEY="x" * 32,
+        DATABASE_URL="postgresql+asyncpg://u:p@db:5432/app",
+        PUBLIC_APP_URL="https://app.example.com",
+        AUTH_COOKIE_SECURE=False,
+    )
+    with pytest.raises(RuntimeError, match="AUTH_COOKIE_SECURE"):
+        https_insecure.validate_security_config()
+
+
+@pytest.mark.asyncio
+async def test_import_batch_atomicity_and_update_hash_reset(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # Invalid row with auto_create_sources=True must not leave orphaned Source or SourceAlias
+    csv_bad = (
+        "date,source,raw_source_name,amount\n"
+        "not-a-date,OrphanCo,ORPHAN CO INC,500.00\n"
+    )
+    bad_res = await client.post(
+        "/api/paycheques/import",
+        json={"csv_text": csv_bad, "auto_create_sources": True},
+    )
+    assert bad_res.status_code == 200
+    assert bad_res.json()["created_sources"] == 0
+    assert bad_res.json()["error_count"] == 1
+    sources = (await client.get("/api/sources")).json()
+    assert all(s["name"] != "OrphanCo" for s in sources)
+
+    # Updating a paycheque clears stale import_hash so old tuple can be re-imported
+    src_id = (
+        await client.post(
+            "/api/sources", json={"name": "HashCo", "kind": "job", "color": "#0d7480"}
+        )
+    ).json()["id"]
+    imp1 = await client.post(
+        "/api/paycheques/import",
+        json={"csv_text": "date,source,amount\n2026-06-01,HashCo,100.00\n"},
+    )
+    assert imp1.json()["imported_count"] == 1
+    pay_id = next(
+        p["id"]
+        for p in (await client.get("/api/state")).json()["paycheques"]
+        if p["source_id"] == src_id and p["paid_on"] == "2026-06-01"
+    )
+    upd = await client.put(
+        f"/api/paycheques/{pay_id}",
+        json={"source_id": src_id, "paid_on": "2026-06-01", "amount": "200.00"},
+    )
+    assert upd.status_code == 200
+    imp2 = await client.post(
+        "/api/paycheques/import",
+        json={"csv_text": "date,source,amount\n2026-06-01,HashCo,100.00\n"},
+    )
+    assert imp2.json()["imported_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_parser_security_edge_cases_and_pii_redaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import zipfile
+
+    from PIL import Image
+
+    from src.paycheques.import_logs import redact_pii, redact_tables
+    from src.paycheques.parsers import _read_ods_sheets, clean_date, clean_money, parse_upload
+
+    # clean_money negative rejection + tax/deduction opt-in
+    assert clean_money("-$45.20") is None
+    assert clean_money("(45.20)") is None
+    assert clean_money("03-15-26") is None
+    assert clean_money("-$45.20", allow_negative_abs=True) == "45.20"
+    assert clean_money("($45.20)", allow_negative_abs=True) == "45.20"
+
+    # clean_date time-only strings & datetime.time
+    from datetime import time as dt_time
+
+    assert clean_date("T12:34:56Z") is None
+    assert clean_date(dt_time(14, 30)) is None
+    assert clean_date(date(2026, 3, 15)) == "2026-03-15"
+
+    # ODS parsing + zip bomb guard
+    ods_xml = (
+        '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+        'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+        "<office:body><office:spreadsheet><table:table table:name='Pay'>"
+        "<table:table-row>"
+        "<table:table-cell office:value-type='string'><text:p>date</text:p></table:table-cell>"
+        "<table:table-cell office:value-type='string'><text:p>amount</text:p></table:table-cell>"
+        "</table:table-row>"
+        "<table:table-row>"
+        "<table:table-cell office:value-type='date' office:date-value='2026-05-01'/>"
+        "<table:table-cell office:value-type='float' office:value='1250.50'/>"
+        "</table:table-row>"
+        "</table:table></office:spreadsheet></office:body></office:document-content>"
+    )
+    ods_buf = io.BytesIO()
+    with zipfile.ZipFile(ods_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("content.xml", ods_xml)
+    sheets = _read_ods_sheets(ods_buf.getvalue())
+    assert sheets == [("Pay", [["date", "amount"], ["2026-05-01", "1250.50"]])]
+
+    bomb_buf = io.BytesIO()
+    with zipfile.ZipFile(bomb_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("content.xml", b"0" * (2 * 1024 * 1024))
+    with pytest.raises(Exception, match="compression ratio"):
+        _read_ods_sheets(bomb_buf.getvalue())
+
+    # Giant PDF MediaBox clamps render scale instead of allocating gigabytes
+    import types
+
+    seen_scales: list[float] = []
+
+    class _FakeBitmap:
+        def to_pil(self):
+            return Image.new("RGB", (100, 100), "white")
+
+        def close(self) -> None:
+            pass
+
+    class _FakePage:
+        def get_width(self) -> float:
+            return 20000.0
+
+        def get_height(self) -> float:
+            return 20000.0
+
+        def render(self, *, scale: float) -> _FakeBitmap:
+            seen_scales.append(scale)
+            return _FakeBitmap()
+
+        def close(self) -> None:
+            pass
+
+    class _FakePdf:
+        def __init__(self, _content: bytes) -> None:
+            pass
+
+        def __len__(self) -> int:
+            return 1
+
+        def __getitem__(self, _idx: int) -> _FakePage:
+            return _FakePage()
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setitem(sys.modules, "pypdfium2", types.SimpleNamespace(PdfDocument=_FakePdf))
+    imgs = extractors.prepare_images(b"%PDF-1.7", "application/pdf", max_dim=1800)
+    assert len(imgs) == 1 and seen_scales == [1800.0 / 20000.0]
+
+    # Oversized raster image pixel guard
+    giant = Image.new("RGB", (6000, 5000), "white")
+    img_buf = io.BytesIO()
+    giant.save(img_buf, format="PNG")
+    with pytest.raises(ValueError, match="pixel budget"):
+        extractors.prepare_images(img_buf.getvalue(), "image/png")
+
+    # Multi-page PDF cover page + stub pairs Page 2 text with LLM fallback (and handles bad JSON)
+    cover = "Welcome to Acme Payroll Portal — Please retain this statement for tax records."
+    stub = "Acme Corp\nPay Date: 2026-09-01\nGross Pay $1,000.00\nNet Pay: missing\n"
+    monkeypatch.setattr(extractors, "pdf_extract", lambda _c: (f"{cover}\n\f\n{stub}", []))
+    monkeypatch.setattr(extractors, "vision_available", lambda: False)
+    monkeypatch.setattr(extractors, "llm_available", lambda: True)
+    seen_texts: list[str] = []
+
+    def _fake_llm(text: str, **_kw: object) -> dict:
+        seen_texts.append(text)
+        return {"amount": "750.00"}
+
+    monkeypatch.setattr(extractors, "llm_extract", _fake_llm)
+    parsed = await parse_upload(b"%PDF-1.7 fake", "bundle.pdf")
+    assert len(seen_texts) == 1 and "Acme Corp" in seen_texts[0] and "Portal" not in seen_texts[0]
+    assert parsed.rows[0].amount == "750.00"
+
+    # Malformed LLM JSON & RuntimeError do not crash parse_upload
+    assert extractors._parse_json_object("{bad json") == {}
+    monkeypatch.setattr(
+        extractors, "llm_extract", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
+    parsed_fallback = await parse_upload(b"%PDF-1.7 fake", "bundle.pdf")
+    assert parsed_fallback.used_llm_fallback is False
+
+    # PII redaction in previews
+    assert redact_pii("SIN 123-456-789 Acct 9876543210") == "SIN [REDACTED-ID] Acct [REDACTED-ACCT]"
+    assert redact_tables([[["123 456 789", "$500.00"]]]) == [[["[REDACTED-ID]", "$500.00"]]]
+
+
+@pytest.mark.asyncio
+async def test_oidc_negative_cases_and_score_row_non_numeric(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+    import time as time_mod
+
+    from src.auth import oauth
+    from src.benchmarks.service import score_row
+    from src.paycheques.schemas import ParsedPaychequeRow
+
+    # Non-numeric money output records a miss instead of raising ValueError
+    misses = score_row(ParsedPaychequeRow(amount="N/A"), {"amount": "100.00"})
+    assert misses == {"amount": {"expected": "100.00", "actual": "N/A"}}
+
+    # Negative OIDC verification checks
+    jwk, sign_jwt = _make_rsa_jwk_and_signer()
+    monkeypatch.setattr(oauth, "fetch_jwks", lambda *_a, **_kw: asyncio.sleep(0, result=[jwk]))
+    now = int(time_mod.time())
+    base = {
+        "iss": "https://accounts.google.com",
+        "aud": "cid-1",
+        "sub": "sub-1",
+        "nonce": "nonce-1",
+        "exp": now + 300,
+    }
+    hs256_hdr = (
+        base64.urlsafe_b64encode(b'{"alg":"HS256","kid":"test-kid-1"}').rstrip(b"=").decode()
+    )
+    bad_cases = [
+        f"{hs256_hdr}.{sign_jwt(base).split('.', 1)[1]}",
+        sign_jwt({**base, "iss": "https://evil.example.com"}),
+        sign_jwt({**base, "aud": "wrong-cid"}),
+        sign_jwt({**base, "exp": now - 120}),
+        sign_jwt({**base, "nonce": "wrong-nonce"}),
+        sign_jwt(base)[:-4] + "AAAA",
+    ]
+    for tok in bad_cases:
+        with pytest.raises(oauth.OAuthError):
+            await oauth.verify_oidc_id_token(
+                tok,
+                jwks_url="https://example.com/jwks",
+                issuers=oauth.GOOGLE_ISSUERS,
+                audience="cid-1",
+                expected_nonce="nonce-1",
+            )
 
 
 if __name__ == "__main__":

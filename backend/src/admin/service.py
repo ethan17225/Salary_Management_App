@@ -7,7 +7,6 @@ from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.admin.config_service import (
-    APP_SETTING_KEYS,
     get_app_setting_rows,
     get_effective_app_config,
     record_audit_log,
@@ -69,22 +68,23 @@ async def get_admin_overview(db: AsyncSession) -> AdminOverviewResponse:
     cutoff_7d = (now - timedelta(days=7)).isoformat(timespec="seconds")
     cutoff_24h = (now - timedelta(hours=24)).isoformat(timespec="milliseconds")
 
-    user_rows = (
-        await db.execute(select(User.role, User.is_active, User.created_at))
+    user_total, active_users, suspended_users, recent_signups_7d = (
+        await db.execute(
+            select(
+                func.count(User.id),
+                func.coalesce(func.sum(case((User.is_active == 1, 1), else_=0)), 0),
+                func.coalesce(func.sum(case((User.is_active != 1, 1), else_=0)), 0),
+                func.coalesce(func.sum(case((User.created_at >= cutoff_7d, 1), else_=0)), 0),
+            )
+        )
+    ).one()
+    role_rows = (
+        await db.execute(select(User.role, func.count(User.id)).group_by(User.role))
     ).all()
     by_role = {r.value: 0 for r in UserRole}
-    active_users = 0
-    suspended_users = 0
-    recent_signups_7d = 0
-    for role, is_active, created_at in user_rows:
+    for role, cnt in role_rows:
         if role in by_role:
-            by_role[role] += 1
-        if is_active == 1:
-            active_users += 1
-        else:
-            suspended_users += 1
-        if created_at >= cutoff_7d:
-            recent_signups_7d += 1
+            by_role[role] = int(cnt or 0)
 
     google_linked = int(
         (
@@ -119,31 +119,30 @@ async def get_admin_overview(db: AsyncSession) -> AdminOverviewResponse:
         (await db.execute(select(func.count(AllocationRule.id)))).scalar() or 0
     )
 
-    log_rows = (
+    logs_total, logs_ok, logs_err, logs_24h, duration_sum = (
         await db.execute(
             select(
-                ImportPipelineLog.status,
-                ImportPipelineLog.parser_used,
-                ImportPipelineLog.duration_ms,
-                ImportPipelineLog.created_at,
+                func.count(ImportPipelineLog.id),
+                func.coalesce(func.sum(case((ImportPipelineLog.status == "ok", 1), else_=0)), 0),
+                func.coalesce(func.sum(case((ImportPipelineLog.status != "ok", 1), else_=0)), 0),
+                func.coalesce(
+                    func.sum(case((ImportPipelineLog.created_at >= cutoff_24h, 1), else_=0)), 0
+                ),
+                func.coalesce(func.sum(func.coalesce(ImportPipelineLog.duration_ms, 0)), 0),
             )
         )
+    ).one()
+    parser_rows = (
+        await db.execute(
+            select(ImportPipelineLog.parser_used, func.count(ImportPipelineLog.id))
+            .where(
+                ImportPipelineLog.parser_used.is_not(None),
+                ImportPipelineLog.parser_used != "",
+            )
+            .group_by(ImportPipelineLog.parser_used)
+        )
     ).all()
-    logs_ok = 0
-    logs_err = 0
-    logs_24h = 0
-    duration_sum = 0
-    by_parser: dict[str, int] = {}
-    for st, parser, dur, created in log_rows:
-        if st == "ok":
-            logs_ok += 1
-        else:
-            logs_err += 1
-        if created >= cutoff_24h:
-            logs_24h += 1
-        duration_sum += int(dur or 0)
-        if parser:
-            by_parser[parser] = by_parser.get(parser, 0) + 1
+    by_parser = {str(parser): int(cnt or 0) for parser, cnt in parser_rows}
 
     batch_total, batch_ok, batch_fc, batch_ft = (
         await db.execute(
@@ -173,12 +172,12 @@ async def get_admin_overview(db: AsyncSession) -> AdminOverviewResponse:
 
     return AdminOverviewResponse(
         users=AdminOverviewUsersStats(
-            total=len(user_rows),
-            active=active_users,
-            suspended=suspended_users,
+            total=int(user_total or 0),
+            active=int(active_users or 0),
+            suspended=int(suspended_users or 0),
             by_role=by_role,
             google_linked_count=google_linked,
-            recent_signups_7d=recent_signups_7d,
+            recent_signups_7d=int(recent_signups_7d or 0),
         ),
         finance=AdminOverviewFinanceStats(
             sources_total=int(src_total or 0),
@@ -190,11 +189,11 @@ async def get_admin_overview(db: AsyncSession) -> AdminOverviewResponse:
             allocation_rules_total=alloc_total,
         ),
         pipeline=AdminOverviewPipelineStats(
-            import_logs_total=len(log_rows),
-            import_logs_ok=logs_ok,
-            import_logs_error=logs_err,
-            import_logs_24h=logs_24h,
-            avg_duration_ms=int(duration_sum / len(log_rows)) if log_rows else 0,
+            import_logs_total=int(logs_total or 0),
+            import_logs_ok=int(logs_ok or 0),
+            import_logs_error=int(logs_err or 0),
+            import_logs_24h=int(logs_24h or 0),
+            avg_duration_ms=int(int(duration_sum or 0) / int(logs_total)) if logs_total else 0,
             by_parser=by_parser,
             batch_runs_total=int(batch_total or 0),
             batch_runs_ok=int(batch_ok or 0),
@@ -216,8 +215,8 @@ async def get_admin_overview(db: AsyncSession) -> AdminOverviewResponse:
 
 
 async def get_admin_config(db: AsyncSession) -> AdminAppConfigResponse:
-    cfg = await get_effective_app_config(db)
     rows = await get_app_setting_rows(db)
+    cfg = await get_effective_app_config(db, rows=rows)
     latest_row = max(rows.values(), key=lambda r: r.updated_at, default=None)
     updated_by_email: str | None = None
     if latest_row is not None and latest_row.updated_by is not None:
@@ -232,7 +231,7 @@ async def get_admin_config(db: AsyncSession) -> AdminAppConfigResponse:
     )
 
 
-def _serialize_setting_value(key: str, val: object) -> str:
+def _serialize_setting_value(val: object) -> str:
     if isinstance(val, bool):
         return "true" if val else "false"
     if isinstance(val, str):
@@ -250,9 +249,9 @@ async def update_admin_config(
     changed_keys: dict[str, object] = {}
 
     for key, val in updates.items():
-        if key not in APP_SETTING_KEYS or val is None:
+        if val is None:
             continue
-        serialized = _serialize_setting_value(key, val)
+        serialized = _serialize_setting_value(val)
         await db.merge(
             AppSetting(
                 key=key,

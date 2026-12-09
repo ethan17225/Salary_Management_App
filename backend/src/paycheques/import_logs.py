@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -28,10 +29,30 @@ MAX_STORED_ROWS = 50
 MAX_STORED_TABLES = 3
 
 
+_SIN_SSN_RE = re.compile(r"\b\d{3}[-\s]?\d{3}[-\s]?\d{3}\b")
+_LONG_DIGITS_RE = re.compile(r"\b\d{7,16}\b")
+
+
+def redact_pii(text: str) -> str:
+    """Mask 9-digit SIN/SSN and long bank/MICR account digit runs before log persistence."""
+    masked = _SIN_SSN_RE.sub("[REDACTED-ID]", text)
+    return _LONG_DIGITS_RE.sub("[REDACTED-ACCT]", masked)
+
+
+def redact_tables(
+    tables: Sequence[Sequence[Sequence[str | None]]],
+) -> list[list[list[str | None]]]:
+    return [
+        [[redact_pii(cell) if cell is not None else None for cell in row] for row in tbl]
+        for tbl in tables
+    ]
+
+
 def truncate_text(text: str, limit: int = MAX_TEXT_PREVIEW_CHARS) -> str:
-    if len(text) <= limit:
-        return text
-    return f"{text[:limit]}... [truncated {len(text) - limit} chars]"
+    safe = redact_pii(text)
+    if len(safe) <= limit:
+        return safe
+    return f"{safe[:limit]}... [truncated {len(safe) - limit} chars]"
 
 
 class PipelineTrace:

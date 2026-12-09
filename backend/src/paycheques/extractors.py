@@ -25,6 +25,7 @@ MAX_PDF_TEXT_PAGES = 15
 MAX_OCR_PAGES = 5
 MAX_OCR_IMAGE_PX = 1800
 MAX_VISION_IMAGE_PX = 1280
+MAX_IMAGE_PIXELS_GUARD = 25_000_000
 OCR_PDF_SCALE = 1.75
 MAX_LLM_CHARS = 1800
 
@@ -130,15 +131,27 @@ def prepare_images(content: bytes, mime: str, max_dim: int = MAX_OCR_IMAGE_PX) -
         import pypdfium2 as pdfium
 
         pdf = pdfium.PdfDocument(content)
+        raw_images = []
         try:
-            raw_images = [
-                pdf[i].render(scale=OCR_PDF_SCALE).to_pil()
-                for i in range(min(len(pdf), MAX_OCR_PAGES))
-            ]
+            for i in range(min(len(pdf), MAX_OCR_PAGES)):
+                page = pdf[i]
+                try:
+                    w = max(float(page.get_width()), 1.0)
+                    h = max(float(page.get_height()), 1.0)
+                    scale = min(OCR_PDF_SCALE, float(max_dim) / max(w, h))
+                    bitmap = page.render(scale=scale)
+                    try:
+                        raw_images.append(bitmap.to_pil())
+                    finally:
+                        bitmap.close()
+                finally:
+                    page.close()
         finally:
             pdf.close()
     else:
         with Image.open(io.BytesIO(content)) as opened:
+            if opened.width * opened.height > MAX_IMAGE_PIXELS_GUARD:
+                raise ValueError("Image dimensions exceed maximum allowed pixel budget.")
             raw_images = [opened.copy()]
     return [preprocess_document_image(img, max_dim=max_dim) for img in raw_images]
 
@@ -259,7 +272,12 @@ def _parse_json_object(raw: str) -> dict:
         data = json.loads(cleaned)
     except json.JSONDecodeError:
         match = re.search(r"\{.*\}", cleaned, re.S)
-        data = json.loads(match.group(0)) if match else {}
+        if not match:
+            return {}
+        try:
+            data = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return {}
     return data if isinstance(data, dict) else {}
 
 
