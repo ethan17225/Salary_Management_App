@@ -8,7 +8,7 @@ date: 2026-12-03
 ## Objective
 Divide ChequeMate user accounts into three explicit roles (`USER`, `DEVELOPER`, `ADMIN`) with strict backend and UI access boundaries:
 - **`USER`**: Standard personal workspace (`Overview`, `Paycheques`, `Income sources`, `Tax intelligence`, `Allocations`). Remove the `Import logs` button from `Paycheques`. All telemetry and admin routes/APIs are forbidden (`403`).
-- **`DEVELOPER`**: Personal workspace plus one collapsible **`System`** dropdown tab in the sidebar containing **`Import Logs`**, **`Batch Logs`**, and **`Users`**. Sees system-wide logs and users, can create/update/delete/prune Import Logs and Batch Logs, can create/update/suspend/reset/revoke/delete `USER` and `DEVELOPER` accounts (never `ADMIN`), and can impersonate active `USER` accounts.
+- **`DEVELOPER`**: Personal workspace plus one collapsible **`System`** dropdown tab in the sidebar containing **`Import Logs`**, **`Batch Logs`**, and **`Users`**. Sees system-wide logs and users, can create/update/delete/prune Import Logs and Batch Logs, can create `USER`/`DEVELOPER` accounts and update/suspend/reset/revoke/delete `USER` accounts (never `DEVELOPER` or `ADMIN` targets), and can impersonate active `USER` accounts.
 - **`ADMIN`**: Dedicated platform control console (no personal `USER` workspace tabs unless impersonating). Sees **`ADMIN`** (`Control center`, `App controls`, `Data inspector`, `Audit log`) plus **`SYSTEM`** (`System` dropdown: `Import Logs`, `Batch Logs`, `Users`). Manages all users (including `ADMIN` role promotion/demotion with last-admin protection), impersonates active `USER` or `DEVELOPER` accounts (never other `ADMIN`s), toggles live app/feature/pipeline controls (`app_settings`), inspects/clears cross-tenant user data, revokes non-admin sessions, and exports the immutable audit log.
 
 ## Role & Account Migration
@@ -16,7 +16,7 @@ Divide ChequeMate user accounts into three explicit roles (`USER`, `DEVELOPER`, 
 - `demo@payday.local` → email updated to `ethannguyen17225@gmail.com` (when absent), role `DEVELOPER`
 - `alex@payday.local` → `USER`
 - New email/Google OAuth signups → `USER`
-- Fresh empty DB seed (`seed_database`) → user #1 (`demo@payday.local`) created as `DEVELOPER` for local/test workflows.
+- Fresh empty DB seed (`seed_database`) → user #1 (`demo@payday.local`) created as `USER` when `ENABLE_DEMO_SEED=true` (or local `ENABLE_DEMO_LOGIN=true`).
 
 ## API Surface
 - `GET /api/app-status` — public maintenance & announcement status

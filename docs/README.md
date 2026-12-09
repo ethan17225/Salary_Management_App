@@ -32,12 +32,15 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 
 - [2026-12 PostgreSQL Migration Plan](./plans/2026-12-postgresql-migration/plan.md) (`active`, 2026-12-01)
 - [2026-12 Vision Parse Latency Plan](./plans/2026-12-vision-latency/plan.md) (`active`, 2026-12-01)
+- [2026-12 Whole-Repo Quality & Security Review Plan](./plans/2026-12-whole-repo-review/plan.md) (`shipped`, 2026-12-09)
 
 ## Archived Initiatives (`archive/`)
 
 - [2026-11 UI/UX Overhaul — Master Plan](./archive/2026-11-ui-ux-overhaul/master-plan.md) (`shipped`, includes `refactor/01..07` and `ui-audit/01..10`)
 
 ## Captured Solutions (`solutions/`)
+
+- [Whole-Repo Quality & Security Review Solutions (`2026-12-09-01` .. `2026-12-09-36`)](./solutions/) (`2026-12-09`, 36 fixes documented individually)
 
 - [Excel split-date (Month/Date) parsing, forward-fill & banner year money collision](./solutions/logic-errors/excel-split-dates-forward-fill-and-banner-year-money-collision.md) (`2026-11-23`)
 - [Corrupted-font payroll PDFs & VLM withholding reconciliation](./solutions/logic-errors/corrupted-payroll-pdf-and-vlm-withholding-reconciliation.md) (`2026-11-21`)
