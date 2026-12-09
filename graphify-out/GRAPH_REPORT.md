@@ -1,17 +1,17 @@
 # Graph Report - Salary_Management_App  (2026-12-09)
 
 ## Corpus Check
-- 294 files · ~502,954 words
+- 294 files · ~503,071 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 18 file(s) not represented in the graph (top: (none) 7, .css 5, .example 1)
 
 ## Summary
-- 2090 nodes · 6323 edges · 134 communities (100 shown, 34 thin omitted)
+- 2090 nodes · 6327 edges · 142 communities (107 shown, 35 thin omitted)
 - Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 723 edges (avg confidence: 0.95)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6f744ac8`
+- Built from commit: `b4322dbe`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -87,7 +87,7 @@
 - seed_demo_user.py
 - ADR: Sign in with Google (Backend OIDC + Zero New Dependencies)
 - GoalUpdate
-- 06 — `DEVELOPER` Peer-Account Takeover Bypassing Impersonation Boundary
+- SystemUsersView
 - AGENTS.md — ChequeMate (Strategic Salary, Tax & Income Management)
 - paycheques/service.py
 - 3. Comprehensive Feature Breakdown
@@ -95,7 +95,7 @@
 - Plain copy on Taxes and Allocations
 - auth/router.py
 - import_paycheques_batch
-- system-actions.ts
+- system/index.ts
 - alias-loader.mjs
 - src/themes/ledger/ledger.variants.d.ts
 - frontend/themes/ledger/ledger.variants.d.ts
@@ -114,7 +114,7 @@
 - cryptography_hazmat_primitives_asymmetric_utils
 - 09 — Backend Port `8001` Exposed on `0.0.0.0`
 - chequemate-backend
-- system/index.ts
+- requireDeveloperPage
 - 10 — `.dockerignore` Omitted `.env*` and Key Files
 - admin-inspector-view.tsx
 - 11 — Hardcoded Plaintext Password in `seed_demo_user.py`
@@ -123,7 +123,7 @@
 - ADR: Per-Year Income Goals (`goal_cents:<YYYY>`)
 - AdminControlsView
 - 24 — Last-Admin Guard TOCTOU Race on PostgreSQL
-- paycheque-dialog.tsx
+- PaychequeLedger
 - system/router.py
 - list_import_pipeline_logs
 - 26 — `get_admin_overview` Full-Table Python Scans
@@ -141,6 +141,14 @@
 - Option 2: Local Development
 - 36 — Cross-Repo Lean Cleanup and Deduplication
 - route.ts
+- paycheque-dialog.tsx
+- sheet-mapper.ts
+- ImportDialog
+- getSystemUsers
+- dashboard-shell.tsx
+- Scroll Layout Inside Astryx `<Dialog>`
+- skeleton.tsx
+- 14 — Timezone Off-by-One Dates and Sign-Stripping in Sheet Mapper
 
 ## God Nodes (most connected - your core abstractions)
 1. `User` - 80 edges
@@ -172,11 +180,11 @@
 ## Hyperedges (group relationships)
 - **Docker Compose Multi-Container Stack** — docker_compose_frontend_service, docker_compose_backend_service, docker_compose_payday_data_volume [EXTRACTED 1.00]
 
-## Communities (134 total, 34 thin omitted)
+## Communities (142 total, 35 thin omitted)
 
 ### Community 0 - "utils.ts"
-Cohesion: 0.18
-Nodes (27): Solution, What Didn't Work, Why This Works, OverviewPage(), PageProps, OverviewDashboard(), computeOverviewYearSlice(), parseGoalsByYear() (+19 more)
+Cohesion: 0.11
+Nodes (37): AllocationsPage(), PageProps, DashboardLayout(), OverviewPage(), PageProps, PageProps, PaychequesPage(), PageProps (+29 more)
 
 ### Community 1 - "test_oauth_google_flow"
 Cohesion: 0.19
@@ -195,8 +203,8 @@ Cohesion: 0.19
 Nodes (26): compact_parse_response(), compact_submitted_rows(), create_manual_import_log(), delete_import_log(), get_import_log(), list_import_logs(), list_linked_import_ids(), prune_import_logs() (+18 more)
 
 ### Community 5 - "allocations-dashboard.tsx"
-Cohesion: 0.17
-Nodes (18): applyAllocationPresetAction(), deleteAllocationRuleAction(), idSchema, saveAllocationRuleAction(), AllocationsDashboard(), applyPresetConfirmed(), handleApplyPreset(), handleDeleteRule() (+10 more)
+Cohesion: 0.20
+Nodes (16): applyAllocationPresetAction(), deleteAllocationRuleAction(), idSchema, saveAllocationRuleAction(), AllocationsDashboard(), applyPresetConfirmed(), handleApplyPreset(), handleDeleteRule() (+8 more)
 
 ### Community 6 - "_llm_fallback_for_text"
 Cohesion: 0.13
@@ -207,12 +215,12 @@ Cohesion: 0.15
 Nodes (12): name, private, @astryxdesign/cli, @fontsource/inter, postcss, react-dom, tailwindcss, @tailwindcss/postcss (+4 more)
 
 ### Community 8 - "import-dialog.tsx"
-Cohesion: 0.05
-Nodes (51): Prevention / Guardrail, Problem / Symptom, Root Cause, Scroll Layout Inside Astryx `<Dialog>`, Solution, 14 — Timezone Off-by-One Dates and Sign-Stripping in Sheet Mapper, Prevention / Guardrail, Problem / Symptom (+43 more)
+Cohesion: 0.13
+Nodes (16): CORE_MAPPING_FIELDS, DOT_CLASS, MONEY_FIELDS, OPTIONAL_MAPPING_FIELDS, ParsingFile, READ_AS, Row, Status (+8 more)
 
 ### Community 9 - "benchmark-run-detail-view.tsx"
-Cohesion: 0.11
-Nodes (37): createBatchLogAction(), deleteBatchLogAction(), idSchema, pruneBatchLogsAction(), revalidateBatchPaths(), updateBatchLogAction(), BatchLogFormDialog(), handleSubmit() (+29 more)
+Cohesion: 0.12
+Nodes (34): createBatchLogAction(), deleteBatchLogAction(), idSchema, pruneBatchLogsAction(), revalidateBatchPaths(), updateBatchLogAction(), BatchLogFormDialog(), handleSubmit() (+26 more)
 
 ### Community 10 - "config_service.py"
 Cohesion: 0.14
@@ -271,20 +279,20 @@ Cohesion: 0.10
 Nodes (34): delete_user_source(), AppError, ConflictError, _extract_sqlstate(), is_fk_violation(), is_unique_violation(), NotFoundError, Exception (+26 more)
 
 ### Community 30 - "Source"
-Cohesion: 0.10
-Nodes (34): DialogContextValue, PaychequeDialogRequest, SourceDialogRequest, YearOption, AllocationsDashboardProps, MonthlyChartProps, OverviewData, PaychequeLedgerProps (+26 more)
+Cohesion: 0.11
+Nodes (32): DialogContextValue, YearOption, AllocationsDashboardProps, MonthlyChartProps, OverviewData, MONTH_OPTIONS, PaychequeLedgerProps, PaychequeFilterParams (+24 more)
 
 ### Community 31 - "Income & Ingestion"
 Cohesion: 0.15
 Nodes (12): Accounts & Tenancy, Concepts, Flagged ambiguities, Import Pipeline Log, Income & Ingestion, Paycheque, Sheet Preview & Interactive Mapping, Source (+4 more)
 
 ### Community 32 - "overview-charts.tsx"
-Cohesion: 0.26
-Nodes (17): useThemeMode(), ChartThemeTokens, configureChartDefaults(), CumulativeChartProps, CumulativeIncomeChart(), getChartMonths(), getChartThemeTokens(), MonthlyIncomeChart() (+9 more)
+Cohesion: 0.28
+Nodes (16): useThemeMode(), ChartThemeTokens, configureChartDefaults(), CumulativeChartProps, CumulativeIncomeChart(), getChartMonths(), getChartThemeTokens(), MonthlyIncomeChart() (+8 more)
 
 ### Community 33 - "paycheques/index.ts"
-Cohesion: 0.07
-Nodes (54): Solution, Why This Works, ADMIN_NAV_ITEMS, HASH_ROUTES, HashAndYearSync(), SidebarNavContent(), SYSTEM_SUB_ITEMS, SystemDropdownNav() (+46 more)
+Cohesion: 0.09
+Nodes (48): Solution, Why This Works, PageHeader(), PageHeaderProps, AdminAuditView(), SimpleUserOption, AdminOverviewView(), createImportLogAction() (+40 more)
 
 ### Community 34 - "User"
 Cohesion: 0.23
@@ -295,8 +303,8 @@ Cohesion: 0.11
 Nodes (36): build_google_authorize_url(), create_oauth_state_token(), decode_oauth_cookie(), encode_oauth_cookie(), exchange_google_code(), fetch_jwks(), _find_rsa_jwk(), generate_pkce_pair() (+28 more)
 
 ### Community 36 - "useDialogs"
-Cohesion: 0.11
-Nodes (37): PageHeader(), PageHeaderProps, DialogContext, PaychequePrefill, useDialogs(), ExportButton(), YearDropdown(), YearDropdownProps (+29 more)
+Cohesion: 0.10
+Nodes (40): Solution, What Didn't Work, Why This Works, DialogContext, PaychequeDialogRequest, PaychequePrefill, SourceDialogRequest, useDialogs() (+32 more)
 
 ### Community 38 - "settings/service.py"
 Cohesion: 0.18
@@ -311,8 +319,8 @@ Cohesion: 0.12
 Nodes (22): ErrorCode, StrEnum, _extract_token(), get_auth_context(), get_current_user(), AuthContextDep, DBDep, Request (+14 more)
 
 ### Community 41 - "payday.ts"
-Cohesion: 0.06
-Nodes (49): AllocationsPage(), PageProps, DashboardLayout(), PageProps, PaychequesPage(), PageProps, SourceDetailPage(), SourcesPage() (+41 more)
+Cohesion: 0.09
+Nodes (29): idSchema, updateAdminConfigSchema, DEFAULT_STATUS, UpdateGoalInput, updateGoalSchema, idSchema, PaychequeImportResult, importLogCreateSchema (+21 more)
 
 ### Community 42 - "_check_zip_bomb"
 Cohesion: 0.14
@@ -324,7 +332,7 @@ Nodes (20): utc_now_iso(), AdminAppConfigResponse, AdminAppConfigUpdate, AdminOv
 
 ### Community 44 - "(dashboard)/layout.tsx"
 Cohesion: 0.08
-Nodes (40): dynamic, LoginPage(), OAUTH_ERROR_MESSAGES, dynamic, RegisterPage(), dynamic, BrandLogo(), BrandLogoProps (+32 more)
+Nodes (42): dynamic, LoginPage(), OAUTH_ERROR_MESSAGES, dynamic, RegisterPage(), dynamic, BrandLogo(), BrandLogoProps (+34 more)
 
 ### Community 45 - "ensure_schema_migrations"
 Cohesion: 0.10
@@ -370,9 +378,9 @@ Nodes (4): ADR: Sign in with Google (Backend OIDC + Zero New Dependencies), Alte
 Cohesion: 0.39
 Nodes (5): GoalUpdate, _parse_goal_year(), Any, field_validator, model_validator
 
-### Community 73 - "06 — `DEVELOPER` Peer-Account Takeover Bypassing Impersonation Boundary"
-Cohesion: 0.29
-Nodes (7): 06 — `DEVELOPER` Peer-Account Takeover Bypassing Impersonation Boundary, Prevention / Guardrail, Problem / Symptom, Root Cause, Solution, canDelete(), canEdit()
+### Community 73 - "SystemUsersView"
+Cohesion: 0.22
+Nodes (9): 06 — `DEVELOPER` Peer-Account Takeover Bypassing Impersonation Boundary, Prevention / Guardrail, Problem / Symptom, Root Cause, Solution, SystemUsersView(), canDelete(), canEdit() (+1 more)
 
 ### Community 74 - "AGENTS.md — ChequeMate (Strategic Salary, Tax & Income Management)"
 Cohesion: 0.20
@@ -402,9 +410,9 @@ Nodes (32): get_app_setting_rows(), get_effective_app_config(), _parse_bool(), A
 Cohesion: 0.18
 Nodes (14): import_paycheques_batch(), _pick_alias(), Any, SourceAlias, 20 — `import_paycheques_batch` Committing Orphaned `Source` and `SourceAlias` Rows, Prevention / Guardrail, Problem / Symptom, Root Cause (+6 more)
 
-### Community 82 - "system-actions.ts"
-Cohesion: 0.18
-Nodes (20): handleImpersonate(), createSystemUserAction(), deleteSystemUserAction(), idSchema, impersonateUserAction(), revalidateSystemUsers(), revokeUserSessionsAction(), updateSystemUserAction() (+12 more)
+### Community 82 - "system/index.ts"
+Cohesion: 0.25
+Nodes (15): createSystemUserAction(), deleteSystemUserAction(), idSchema, revalidateSystemUsers(), revokeUserSessionsAction(), updateSystemUserAction(), UserFormDialog(), handleRevokeSessions() (+7 more)
 
 ### Community 83 - "alias-loader.mjs"
 Cohesion: 0.29
@@ -470,9 +478,9 @@ Nodes (9): devDependencies, @astryxdesign/cli, postcss, tailwindcss, @tailwindcs
 Cohesion: 0.33
 Nodes (5): 09 — Backend Port `8001` Exposed on `0.0.0.0`, Prevention / Guardrail, Problem / Symptom, Root Cause, Solution
 
-### Community 104 - "system/index.ts"
-Cohesion: 0.10
-Nodes (27): LegacyBenchmarkLogPage(), PageProps, LegacyBenchmarkRunPage(), PageProps, LegacyBenchmarkPage(), LegacyImportLogDetailPage(), PageProps, LegacyImportLogsPage() (+19 more)
+### Community 104 - "requireDeveloperPage"
+Cohesion: 0.11
+Nodes (19): LegacyBenchmarkLogPage(), PageProps, LegacyBenchmarkRunPage(), PageProps, LegacyBenchmarkPage(), LegacyImportLogDetailPage(), PageProps, LegacyImportLogsPage() (+11 more)
 
 ### Community 105 - "10 — `.dockerignore` Omitted `.env*` and Key Files"
 Cohesion: 0.33
@@ -480,7 +488,7 @@ Nodes (5): 10 — `.dockerignore` Omitted `.env*` and Key Files, Prevention / Gu
 
 ### Community 106 - "admin-inspector-view.tsx"
 Cohesion: 0.32
-Nodes (10): adminClearUserLogsAction(), adminDeleteAllocationAction(), adminDeletePaychequeAction(), adminDeleteSourceAction(), idSchema, AdminInspectorView(), confirmSupportAction(), InspectorTab (+2 more)
+Nodes (11): adminClearUserLogsAction(), adminDeleteAllocationAction(), adminDeletePaychequeAction(), adminDeleteSourceAction(), AdminInspectorView(), confirmSupportAction(), handleImpersonate(), InspectorTab (+3 more)
 
 ### Community 107 - "11 — Hardcoded Plaintext Password in `seed_demo_user.py`"
 Cohesion: 0.33
@@ -506,9 +514,9 @@ Nodes (9): resetAdminConfigAction(), revalidateAdminAll(), revokeAllNonAdminSess
 Cohesion: 0.33
 Nodes (5): 24 — Last-Admin Guard TOCTOU Race on PostgreSQL, Prevention / Guardrail, Problem / Symptom, Root Cause, Solution
 
-### Community 113 - "paycheque-dialog.tsx"
-Cohesion: 0.12
-Nodes (22): 22 — `PaychequeLedger` Stripping `?year=all` on Mount, Prevention / Guardrail, Problem / Symptom, Root Cause, Solution, Solution, deletePaychequeAction(), savePaychequeAction() (+14 more)
+### Community 113 - "PaychequeLedger"
+Cohesion: 0.17
+Nodes (15): 22 — `PaychequeLedger` Stripping `?year=all` on Mount, Prevention / Guardrail, Problem / Symptom, Root Cause, Solution, Solution, CopyJsonButton(), handleCopy() (+7 more)
 
 ### Community 114 - "system/router.py"
 Cohesion: 0.09
@@ -574,25 +582,53 @@ Nodes (3): 36 — Cross-Repo Lean Cleanup and Deduplication, Prevention / Guardr
 Cohesion: 0.50
 Nodes (3): dynamic, proxy(), RouteContext
 
+### Community 134 - "paycheque-dialog.tsx"
+Cohesion: 0.13
+Nodes (20): deletePaychequeAction(), savePaychequeAction(), PaychequeDialog(), deletePay(), handleSave(), submitPay(), PaychequeFormState, deleteSourceAction() (+12 more)
+
+### Community 135 - "sheet-mapper.ts"
+Cohesion: 0.20
+Nodes (15): Root Cause, Solution, applySheetOverride(), buildRowsFromSheetOverride(), cleanDayCell(), cleanFullDateCell(), cleanHoursCell(), cleanMoneyCell() (+7 more)
+
+### Community 136 - "ImportDialog"
+Cohesion: 0.19
+Nodes (11): importPaychequesAction(), fileKind(), formatSize(), ImportDialog(), handleFile(), handleImport(), reset(), parseStageLabel() (+3 more)
+
+### Community 137 - "getSystemUsers"
+Cohesion: 0.27
+Nodes (8): PageProps, SystemBatchLogsPage(), PageProps, SystemImportLogsPage(), SystemUsersPage(), getBenchmarkRuns, getImportLogs, getSystemUsers
+
+### Community 138 - "dashboard-shell.tsx"
+Cohesion: 0.31
+Nodes (8): ADMIN_NAV_ITEMS, HASH_ROUTES, HashAndYearSync(), SidebarNavContent(), SYSTEM_SUB_ITEMS, SystemDropdownNav(), USER_NAV_ITEMS, withYearQuery()
+
+### Community 139 - "Scroll Layout Inside Astryx `<Dialog>`"
+Cohesion: 0.33
+Nodes (5): Prevention / Guardrail, Problem / Symptom, Root Cause, Scroll Layout Inside Astryx `<Dialog>`, Solution
+
+### Community 141 - "14 — Timezone Off-by-One Dates and Sign-Stripping in Sheet Mapper"
+Cohesion: 0.50
+Nodes (3): 14 — Timezone Off-by-One Dates and Sign-Stripping in Sheet Mapper, Prevention / Guardrail, Problem / Symptom
+
 ## Knowledge Gaps
 - **330 isolated node(s):** `chequemate-backend`, `name`, `private`, `dev`, `build` (+325 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 635 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **34 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **35 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Problem / Symptom` connect `admin/service.py` to `36 — Cross-Repo Lean Cleanup and Deduplication`, `paycheques/index.ts`, `paycheques/service.py`, `paycheque-dialog.tsx`, `system-actions.ts`, `list_import_pipeline_logs`?**
-  _High betweenness centrality (0.164) - this node is a cross-community bridge._
-- **Why does `ImportDialog()` connect `import-dialog.tsx` to `useDialogs`, `3. Comprehensive Feature Breakdown`, `parsers.py`, `parse_upload`, `Income & Ingestion`?**
-  _High betweenness centrality (0.153) - this node is a cross-community bridge._
-- **Why does `Decision` connect `parse_upload` to `vision_extract`, `import-dialog.tsx`, `docs/README.md`, `ensure_schema_migrations`?**
-  _High betweenness centrality (0.117) - this node is a cross-community bridge._
+- **Why does `Problem / Symptom` connect `admin/service.py` to `36 — Cross-Repo Lean Cleanup and Deduplication`, `dashboard-shell.tsx`, `paycheques/service.py`, `(dashboard)/layout.tsx`, `PaychequeLedger`, `list_import_pipeline_logs`?**
+  _High betweenness centrality (0.166) - this node is a cross-community bridge._
+- **Why does `ImportDialog()` connect `ImportDialog` to `useDialogs`, `sheet-mapper.ts`, `import-dialog.tsx`, `Scroll Layout Inside Astryx `<Dialog>``, `3. Comprehensive Feature Breakdown`, `parsers.py`, `parse_upload`, `Source`, `Income & Ingestion`?**
+  _High betweenness centrality (0.156) - this node is a cross-community bridge._
+- **Why does `Decision` connect `parse_upload` to `vision_extract`, `ImportDialog`, `docs/README.md`, `ensure_schema_migrations`?**
+  _High betweenness centrality (0.119) - this node is a cross-community bridge._
 - **Are the 55 inferred relationships involving `User` (e.g. with `main()` and `_delete_user_data()`) actually correct?**
   _`User` has 55 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `chequemate-backend`, `name`, `private` to the rest of the system?**
   _330 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `utils.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.11137254901960784 - nodes in this community are weakly interconnected._
 - **Should `test_app.py` be split into smaller, more focused modules?**
   _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
-- **Should `allocations.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.07130333138515488 - nodes in this community are weakly interconnected._

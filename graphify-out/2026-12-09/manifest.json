@@ -12,20 +12,20 @@
     "semantic_hash": ""
   },
   "backend/src/allocations.py": {
-    "mtime": 1796845394.171303,
-    "seen": 1796845941.997035,
+    "mtime": 1796846046.4527576,
+    "seen": 1796846312.921002,
     "ast_hash": "6d444d5f1361dcb996885033926fed48",
     "semantic_hash": ""
   },
   "backend/src/config.py": {
-    "mtime": 1796845320.6352434,
-    "seen": 1796845941.9970508,
-    "ast_hash": "0bc50ef7c353430c05278c49a332f5f8",
+    "mtime": 1796846273.9045165,
+    "seen": 1796846312.9210198,
+    "ast_hash": "c0edb9ce2aa2feb7757df7588a9c3ce8",
     "semantic_hash": ""
   },
   "backend/src/database.py": {
-    "mtime": 1796845270.6301203,
-    "seen": 1796845941.997052,
+    "mtime": 1796846046.453251,
+    "seen": 1796846312.921021,
     "ast_hash": "6789225ab2d28ae3ea63033de6893740",
     "semantic_hash": ""
   },
@@ -78,8 +78,8 @@
     "semantic_hash": ""
   },
   "backend/src/paycheques/router.py": {
-    "mtime": 1796845421.2726161,
-    "seen": 1796845941.997067,
+    "mtime": 1796846046.4543278,
+    "seen": 1796846312.921033,
     "ast_hash": "8d8c809e65cb3ef8f0d4c049691d6157",
     "semantic_hash": ""
   },
@@ -90,14 +90,14 @@
     "semantic_hash": ""
   },
   "backend/src/paycheques/service.py": {
-    "mtime": 1796845394.1347194,
-    "seen": 1796845941.9970691,
+    "mtime": 1796846046.4537373,
+    "seen": 1796846312.921035,
     "ast_hash": "1e91fbe523193eb6693f65607e84fa79",
     "semantic_hash": ""
   },
   "backend/src/paycheques/utils.py": {
-    "mtime": 1796845394.1231022,
-    "seen": 1796845941.99707,
+    "mtime": 1796846046.453563,
+    "seen": 1796846312.921036,
     "ast_hash": "0118607034cf97b9543610fc723ddde7",
     "semantic_hash": ""
   },
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "backend/test_app.py": {
-    "mtime": 1796845626.583031,
-    "seen": 1796845941.997091,
-    "ast_hash": "ab5d6f5156a0eaa574e2fe9b3c6eedaa",
+    "mtime": 1796846273.9330862,
+    "seen": 1796846312.921055,
+    "ast_hash": "0155f316c087e91cadcbeeaae5124288",
     "semantic_hash": ""
   },
   "frontend/next-env.d.ts": {
@@ -258,8 +258,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/api/[...path]/route.ts": {
-    "mtime": 1796845723.4289126,
-    "seen": 1796845941.9971259,
+    "mtime": 1796846046.7926114,
+    "seen": 1796846312.9210901,
     "ast_hash": "f6fccff0977ad4030124d895f8aa29db",
     "semantic_hash": ""
   },
@@ -294,8 +294,8 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/allocation-engine.ts": {
-    "mtime": 1796845723.450525,
-    "seen": 1796845941.997237,
+    "mtime": 1796846047.3641295,
+    "seen": 1796846312.921201,
     "ast_hash": "fd66893f86cd7918c4cd48db5ebc4d06",
     "semantic_hash": ""
   },
@@ -318,8 +318,8 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/utils.ts": {
-    "mtime": 1796845723.4847212,
-    "seen": 1796845941.997241,
+    "mtime": 1796846046.9347508,
+    "seen": 1796846312.921205,
     "ast_hash": "963316f3845f4f5001ab30daf9dbfbf8",
     "semantic_hash": ""
   },
@@ -348,8 +348,8 @@
     "semantic_hash": ""
   },
   "docker-compose.yml": {
-    "mtime": 1796845270.5995154,
-    "seen": 1796845941.99727,
+    "mtime": 1796846046.454133,
+    "seen": 1796846312.9212348,
     "ast_hash": "1af5a85ddb5705b4c7a540d48c3be289",
     "semantic_hash": ""
   },
@@ -378,20 +378,20 @@
     "semantic_hash": ""
   },
   "backend/src/paycheques/extractors.py": {
-    "mtime": 1796845475.6812375,
-    "seen": 1796845941.997063,
+    "mtime": 1796846046.4527793,
+    "seen": 1796846312.921029,
     "ast_hash": "b3fe54747a877264421bef459868f7ce",
     "semantic_hash": ""
   },
   "backend/src/paycheques/parsers.py": {
-    "mtime": 1796845626.5620983,
-    "seen": 1796845941.997066,
+    "mtime": 1796846046.453412,
+    "seen": 1796846312.921032,
     "ast_hash": "d235a7043bfbccd4abdb0d3ecc4090f3",
     "semantic_hash": ""
   },
   "backend/src/paycheques/import_logs.py": {
-    "mtime": 1796845475.669156,
-    "seen": 1796845941.9970639,
+    "mtime": 1796846046.4527915,
+    "seen": 1796846312.9210298,
     "ast_hash": "adda8efc2a46f24f55e81ad9e5918fa7",
     "semantic_hash": ""
   },
@@ -408,8 +408,8 @@
     "semantic_hash": ""
   },
   "frontend/src/features/allocations/actions.ts": {
-    "mtime": 1796845748.0175803,
-    "seen": 1796845941.997154,
+    "mtime": 1796846047.2477741,
+    "seen": 1796846312.921115,
     "ast_hash": "b51d6ceab203b00d24bc19abd8e8b2c8",
     "semantic_hash": ""
   },
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/paycheques/components/paycheque-ledger.tsx": {
-    "mtime": 1796845723.5253422,
-    "seen": 1796845941.9971972,
-    "ast_hash": "0d57a13d3a7e81c4e3851cfe77f7c9fa",
+    "mtime": 1796846046.9963968,
+    "seen": 1796846312.921161,
+    "ast_hash": "c23ed5b858ec5bc775415f3903fc025d",
     "semantic_hash": ""
   },
   "frontend/src/features/paycheques/index.ts": {
@@ -570,8 +570,8 @@
     "semantic_hash": ""
   },
   "frontend/src/features/paycheques/schemas/import-schema.ts": {
-    "mtime": 1796845723.4066153,
-    "seen": 1796845941.997202,
+    "mtime": 1796846046.8624868,
+    "seen": 1796846312.9211662,
     "ast_hash": "f722362def866b1d185d3f6aaba8eeb2",
     "semantic_hash": ""
   },
@@ -1200,8 +1200,8 @@
     "semantic_hash": ""
   },
   "backend/src/auth/oauth.py": {
-    "mtime": 1796845320.60346,
-    "seen": 1796845941.997041,
+    "mtime": 1796846046.5100446,
+    "seen": 1796846312.9210088,
     "ast_hash": "da963492e6b86796c2ba855f9ade7ce8",
     "semantic_hash": ""
   },
@@ -1584,9 +1584,9 @@
     "semantic_hash": ""
   },
   "docs/solutions/2026-12-09-01-compose-environment-and-demo-seed-guard.md": {
-    "mtime": 1796845857.3575385,
-    "seen": 1796845941.99729,
-    "ast_hash": "b0cc9f68fc5dc028594d4d7fe3afaf57",
+    "mtime": 1796846307.137609,
+    "seen": 1796846312.921252,
+    "ast_hash": "5b59fa3a2137a4855f760f6ddad89894",
     "semantic_hash": ""
   },
   "docs/solutions/2026-12-09-02-oauth-pre-account-takeover-auto-link.md": {
@@ -1764,9 +1764,9 @@
     "semantic_hash": ""
   },
   "docs/solutions/2026-12-09-31-backend-hash-pinned-requirements-lock.md": {
-    "mtime": 1796845913.6068046,
-    "seen": 1796845941.9973161,
-    "ast_hash": "060e1ca8c52276d0ae13685a61cdfd62",
+    "mtime": 1796846167.063449,
+    "seen": 1796846312.9212842,
+    "ast_hash": "3f1a04da2a084e3437cd8040b640ffde",
     "semantic_hash": ""
   },
   "docs/solutions/2026-12-09-32-compose-image-reuse-and-frontend-healthcheck.md": {
