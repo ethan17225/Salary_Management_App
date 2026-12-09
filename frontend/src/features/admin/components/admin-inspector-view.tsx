@@ -13,7 +13,9 @@ import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { impersonateUserAction } from '@/features/system/actions/system-actions';
+import { UserFormDialog } from '@/features/system/components/user-form-dialog';
 import type { SystemUserSummary } from '@/features/system/types/system-types';
+import type { UserProfile } from '@/types/payday';
 import { fmt, formatDuration, formatUtcTimestamp, plural } from '@/lib/utils';
 import {
   adminClearUserLogsAction,
@@ -33,9 +35,11 @@ type PendingDelete =
   | null;
 
 export function AdminInspectorView({
+  currentUser,
   users,
   workspace,
 }: {
+  currentUser: UserProfile;
   users: SystemUserSummary[];
   workspace: AdminUserWorkspace | null;
 }) {
@@ -47,6 +51,7 @@ export function AdminInspectorView({
   const [pendingAction, setPendingAction] = useState<PendingDelete>(null);
   const [working, setWorking] = useState(false);
   const [impersonating, setImpersonating] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const userOptions = users.map((u) => ({
     value: String(u.id),
@@ -115,6 +120,14 @@ export function AdminInspectorView({
           </div>
           {target ? (
             <div className="md:col-span-6 flex flex-wrap md:justify-end gap-2">
+              {!currentUser.impersonated_by ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  label="Edit / Reset password"
+                  onClick={() => setEditOpen(true)}
+                />
+              ) : null}
               {target.role !== 'ADMIN' && target.is_active ? (
                 <Button
                   type="button"
@@ -530,6 +543,13 @@ export function AdminInspectorView({
         actionVariant="destructive"
         isActionLoading={working}
         onAction={() => void confirmSupportAction()}
+      />
+      <UserFormDialog
+        isOpen={editOpen && target !== null}
+        editingUser={target}
+        currentUser={currentUser}
+        onOpenChange={setEditOpen}
+        onSaved={() => startTransition(() => router.refresh())}
       />
     </section>
   );

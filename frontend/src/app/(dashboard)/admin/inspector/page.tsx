@@ -10,7 +10,7 @@ type PageProps = {
 };
 
 export default async function AdminInspectorPage({ searchParams }: PageProps) {
-  await requireAdminPage();
+  const currentUser = await requireAdminPage();
   const [params, users] = await Promise.all([searchParams, getSystemUsers()]);
 
   const requestedId =
@@ -21,5 +21,5 @@ export default async function AdminInspectorPage({ searchParams }: PageProps) {
 
   const workspace = selectedId ? await getAdminUserWorkspace(selectedId) : null;
 
-  return <AdminInspectorView users={users} workspace={workspace} />;
+  return <AdminInspectorView currentUser={currentUser} users={users} workspace={workspace} />;
 }
