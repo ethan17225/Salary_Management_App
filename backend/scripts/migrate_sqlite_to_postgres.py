@@ -15,8 +15,10 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from src.admin.models import AppSetting, AuditLog  # noqa: E402
 from src.allocations import AllocationRule  # noqa: E402
-from src.auth.models import User  # noqa: E402
+from src.auth.models import User, UserIdentity  # noqa: E402
+from src.benchmarks.models import BenchmarkRun  # noqa: E402
 from src.config import normalize_database_url, settings  # noqa: E402
 from src.database import build_async_engine  # noqa: E402
 from src.paycheques.models import ImportPipelineLog, Paycheque  # noqa: E402
@@ -26,7 +28,26 @@ from src.sources.models import Source, SourceAlias  # noqa: E402
 CHUNK_SIZE = 1000
 
 COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
-    ("users", User, ("id", "email", "name", "password_hash", "created_at")),
+    (
+        "users",
+        User,
+        (
+            "id",
+            "email",
+            "name",
+            "password_hash",
+            "role",
+            "is_active",
+            "token_version",
+            "last_login_at",
+            "created_at",
+        ),
+    ),
+    (
+        "user_identities",
+        UserIdentity,
+        ("id", "user_id", "provider", "provider_subject", "email", "created_at"),
+    ),
     (
         "sources",
         Source,
@@ -67,6 +88,28 @@ COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
         ("id", "user_id", "name", "category", "weight_bps", "color", "sort_order", "active"),
     ),
     (
+        "benchmark_runs",
+        BenchmarkRun,
+        (
+            "id",
+            "user_id",
+            "created_at",
+            "finished_at",
+            "status",
+            "label",
+            "ocr_runtime",
+            "vision_model",
+            "prompt_sha256",
+            "sample_count",
+            "docs_clean",
+            "field_total",
+            "field_correct",
+            "duration_ms",
+            "error_message",
+            "results_json",
+        ),
+    ),
+    (
         "import_pipeline_logs",
         ImportPipelineLog,
         (
@@ -76,6 +119,7 @@ COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
             "stage",
             "status",
             "parse_log_id",
+            "benchmark_run_id",
             "filename",
             "file_size_bytes",
             "file_sha256",
@@ -92,15 +136,35 @@ COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
             "response_json",
         ),
     ),
+    ("app_settings", AppSetting, ("key", "value", "updated_at", "updated_by")),
+    (
+        "audit_logs",
+        AuditLog,
+        (
+            "id",
+            "created_at",
+            "actor_user_id",
+            "actor_email",
+            "actor_role",
+            "action",
+            "target_type",
+            "target_id",
+            "summary",
+            "details_json",
+        ),
+    ),
 )
 
 SERIAL_TABLES: tuple[str, ...] = (
     "users",
+    "user_identities",
     "sources",
     "source_aliases",
     "paycheques",
     "allocation_rules",
+    "benchmark_runs",
     "import_pipeline_logs",
+    "audit_logs",
 )
 
 
@@ -128,15 +192,27 @@ def _read_sqlite_snapshot(sqlite_path: Path) -> dict[str, Any]:
         if fk_errors:
             raise RuntimeError(f"SQLite foreign_key_check failed with {len(fk_errors)} violations")
 
+        existing_tables = {
+            r[0]
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
         rows_by_table: dict[str, list[dict[str, Any]]] = {}
         counts: dict[str, int] = {}
         for table_name, _, columns in COPY_ORDER:
-            col_sql = ", ".join(columns)
+            if table_name not in existing_tables:
+                rows_by_table[table_name] = []
+                counts[table_name] = 0
+                continue
+            table_cols = {
+                r[1] for r in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+            }
+            active_cols = [c for c in columns if c in table_cols]
+            col_sql = ", ".join(active_cols)
             fetched = conn.execute(f"SELECT {col_sql} FROM {table_name}").fetchall()
             table_rows = []
             for row in fetched:
-                record = {col: row[col] for col in columns}
-                if table_name == "users" and record["email"] is not None:
+                record = {col: row[col] for col in active_cols}
+                if table_name == "users" and record.get("email") is not None:
                     record["email"] = str(record["email"]).strip().lower()
                 table_rows.append(record)
             rows_by_table[table_name] = table_rows
@@ -202,8 +278,9 @@ async def migrate_sqlite_to_postgres(
                     )
                 await conn.execute(
                     text(
-                        "TRUNCATE TABLE import_pipeline_logs, paycheques, source_aliases, "
-                        "sources, allocation_rules, settings, users RESTART IDENTITY CASCADE"
+                        "TRUNCATE TABLE audit_logs, app_settings, import_pipeline_logs, "
+                        "benchmark_runs, paycheques, source_aliases, sources, allocation_rules, "
+                        "settings, user_identities, users RESTART IDENTITY CASCADE"
                     )
                 )
 

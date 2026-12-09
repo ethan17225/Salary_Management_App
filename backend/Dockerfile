@@ -3,11 +3,9 @@ FROM python:3.13-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
-COPY pyproject.toml ./
+COPY requirements.lock ./
 # Only dependencies are installed (the app runs from /app/src), so src edits never rebuild wheels.
-RUN python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; \
-print('\n'.join(p['dependencies'] + p['optional-dependencies']['ocr']))" > requirements.txt \
-    && CMAKE_BUILD_PARALLEL_LEVEL=8 pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
+RUN CMAKE_BUILD_PARALLEL_LEVEL=8 pip wheel --no-cache-dir --require-hashes --wheel-dir /wheels -r requirements.lock
 
 # Stage 2: lean non-root runtime
 FROM python:3.13-slim
@@ -19,8 +17,7 @@ ADD --checksum=sha256:74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93
     /opt/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
 WORKDIR /app
 RUN --mount=type=bind,from=builder,source=/wheels,target=/wheels \
-    --mount=type=bind,from=builder,source=/build/requirements.txt,target=/tmp/requirements.txt \
-    pip install --no-cache-dir --no-index --find-links /wheels -r /tmp/requirements.txt \
+    pip install --no-cache-dir --no-index --no-deps /wheels/*.whl \
     && python -c "from rapidocr import RapidOCR; RapidOCR()" \
     && useradd --create-home --shell /sbin/nologin appuser \
     && mkdir -p /data \
@@ -35,5 +32,5 @@ USER appuser
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
 CMD ["fastapi", "run", "src/main.py", "--host", "0.0.0.0", "--port", "8000"]

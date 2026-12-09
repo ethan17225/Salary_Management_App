@@ -4,4 +4,10 @@ __pycache__
 .ruff_cache
 .venv
 *.db*
+*.pem
+*.key
+*.log
+.env
+.env.*
+!.env.example
 test_app.py

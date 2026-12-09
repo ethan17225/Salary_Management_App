@@ -18,6 +18,7 @@ services:
     restart: unless-stopped
 
   migrate:
+    image: chequemate-backend:local
     build: ./backend
     command: ["alembic", "upgrade", "head"]
     environment:
@@ -28,10 +29,13 @@ services:
     restart: "no"
 
   backend:
+    image: chequemate-backend:local
     build: ./backend
     ports:
-      - "${BACKEND_PORT:-8001}:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8001}:8000"
     environment:
+      - ENVIRONMENT=${ENVIRONMENT:-local}
+      - ENABLE_DEMO_SEED=${ENABLE_DEMO_SEED:-}
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-payday}:${POSTGRES_PASSWORD:-payday}@postgres:5432/${POSTGRES_DB:-payday}
       - OCR_RUNTIME=${OCR_RUNTIME:-docker}
       - VISION_API_BASE_URL=${VISION_API_BASE_URL:-http://host.docker.internal:11434/v1}
@@ -48,18 +52,11 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - payday-data:/data:ro   # Legacy SQLite volume kept read-only for burn-in rollback
-      - ./benchmarks:/benchmarks:ro   # Private labelled samples for scripts.run_benchmark (gitignored)
     depends_on:
       postgres:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
-      interval: 5s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
     restart: unless-stopped
 
   frontend:

@@ -8,6 +8,8 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
+import secrets
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -28,7 +30,6 @@ from src.sources.models import Source, SourceAlias
 
 DEFAULT_EMAIL = "alex@payday.local"
 DEFAULT_NAME = "Alex Rivera"
-DEFAULT_PASSWORD = "doimklamchosuagaugau"
 
 
 def _sha256(label: str) -> str:
@@ -73,13 +74,17 @@ async def seed_demo_user(
     *,
     email: str = DEFAULT_EMAIL,
     name: str = DEFAULT_NAME,
-    password: str = DEFAULT_PASSWORD,
+    password: str | None = None,
     reset: bool = False,
 ) -> tuple[User, dict[str, int]]:
     """Create a showcase user with rich sample data covering every Payday feature."""
     normalized_email = email.strip().lower()
     if normalized_email == DEMO_USER_EMAIL.lower():
         raise ValueError(f"Refusing to modify primary user account {DEMO_USER_EMAIL}")
+
+    resolved_password = (
+        password or os.environ.get("SEED_DEMO_PASSWORD") or secrets.token_urlsafe(16)
+    )
 
     existing = await db.scalar(select(User).where(func.lower(User.email) == normalized_email))
     if existing is not None:
@@ -90,7 +95,7 @@ async def seed_demo_user(
     user = User(
         email=normalized_email,
         name=name.strip(),
-        password_hash=hash_password(password),
+        password_hash=hash_password(resolved_password),
         role=UserRole.USER.value,
         is_active=1,
         token_version=1,
@@ -1082,9 +1087,13 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--email", default=DEFAULT_EMAIL)
     parser.add_argument("--name", default=DEFAULT_NAME)
-    parser.add_argument("--password", default=DEFAULT_PASSWORD)
+    parser.add_argument("--password", default=None)
     parser.add_argument("--reset", action="store_true", help="Delete and re-seed this user")
     args = parser.parse_args()
+
+    explicit_password = args.password or os.environ.get("SEED_DEMO_PASSWORD")
+    generated_password = None if explicit_password else secrets.token_urlsafe(16)
+    password = explicit_password or generated_password
 
     try:
         async with SessionFactory() as db:
@@ -1092,7 +1101,7 @@ async def main() -> None:
                 db,
                 email=args.email,
                 name=args.name,
-                password=args.password,
+                password=password,
                 reset=args.reset,
             )
     except ValueError as exc:
@@ -1109,6 +1118,8 @@ async def main() -> None:
             f"{counts['allocations']} allocations, {counts['import_logs']} import logs, "
             f"{counts['benchmark_runs']} benchmark runs."
         )
+        if generated_password:
+            print(f"Generated password (shown once): {generated_password}")
 
 
 if __name__ == "__main__":
