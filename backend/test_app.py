@@ -3455,6 +3455,30 @@ async def test_rbac_system_impersonation_and_admin_controls(
         assert (await user_ac.get("/api/auth/me")).status_code == 401
         assert (await admin_ac.get("/api/auth/me")).status_code == 200
 
+        # Admin can change a user's password via PUT /api/system/users/{user_id}
+        prev_ver = (await admin_ac.get(f"/api/admin/users/{user_id}/workspace")).json()["user"][
+            "token_version"
+        ]
+        pw_res = await admin_ac.put(
+            f"/api/system/users/{user_id}",
+            json={"new_password": "adminsetpassword99"},
+        )
+        assert pw_res.status_code == 200
+        assert pw_res.json()["has_password"] is True
+        assert pw_res.json()["token_version"] == prev_ver + 1
+        assert (
+            await user_ac.post(
+                "/api/auth/login",
+                json={"email": "user1@example.com", "password": "password123"},
+            )
+        ).status_code == 401
+        assert (
+            await user_ac.post(
+                "/api/auth/login",
+                json={"email": "user1@example.com", "password": "adminsetpassword99"},
+            )
+        ).status_code == 200
+
         # FK-safe user deletion on user with remaining logs/sources/paycheques
         assert (await admin_ac.delete(f"/api/system/users/{user_id}")).status_code == 200
 
