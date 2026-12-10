@@ -7,6 +7,7 @@ import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Divider } from '@astryxdesign/core/Divider';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -67,6 +68,7 @@ export function AuthCard({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState(initialError);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, setPending] = useState<'submit' | 'demo' | 'google' | null>(null);
@@ -78,7 +80,8 @@ export function AuthCard({
     if (pending || !providers.google) return;
     setError('');
     setPending('google');
-    window.location.assign('/api/auth/oauth/google/start');
+    const query = !isRegister && rememberMe ? '?remember_me=true' : '';
+    window.location.assign(`/api/auth/oauth/google/start${query}`);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -91,7 +94,7 @@ export function AuthCard({
 
     const result = isRegister
       ? await registerAction({ name, email, password })
-      : await loginAction({ email, password });
+      : await loginAction({ email, password, remember_me: rememberMe });
 
     if (!result.success) {
       setError(result.error);
@@ -273,6 +276,16 @@ export function AuthCard({
                       />
                     </div>
                   </div>
+
+                  {!isRegister ? (
+                    <CheckboxInput
+                      htmlName="remember_me"
+                      label="Remember me for 30 days"
+                      value={rememberMe}
+                      onChange={setRememberMe}
+                      isDisabled={pending !== null}
+                    />
+                  ) : null}
 
                   {error ? <Banner status="error" title={error} /> : null}
 

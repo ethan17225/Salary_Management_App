@@ -5,6 +5,7 @@ export {
   registerAction,
   demoLoginAction,
   logoutAction,
+  logoutAllDevicesAction,
   stopImpersonationAction,
   updateProfileAction,
 } from './actions/auth-actions';

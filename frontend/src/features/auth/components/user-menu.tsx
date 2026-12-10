@@ -19,6 +19,7 @@ import { roleBadge } from '@/lib/utils';
 import type { UserProfile } from '@/types/payday';
 import {
   logoutAction,
+  logoutAllDevicesAction,
   stopImpersonationAction,
   updateProfileAction,
 } from '../actions/auth-actions';
@@ -33,7 +34,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   const [newPassword, setNewPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [error, setError] = useState('');
-  const [pending, setPending] = useState<'save' | 'logout' | 'stop' | null>(null);
+  const [pending, setPending] = useState<'save' | 'logout' | 'logout_all' | 'stop' | null>(null);
   const currentPasswordRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -104,6 +105,22 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
     setPending('logout');
     await logoutAction();
     closeAccountDialog();
+    router.push('/login');
+    router.refresh();
+  }
+
+  async function handleLogoutAll() {
+    if (pending || isImpersonating) return;
+    setError('');
+    setPending('logout_all');
+    const result = await logoutAllDevicesAction();
+    if (!result.success) {
+      setError(result.error);
+      setPending(null);
+      return;
+    }
+    closeAccountDialog();
+    toast('Signed out of all devices');
     router.push('/login');
     router.refresh();
   }
@@ -251,6 +268,28 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
                   isOptional
                 />
               </VStack>
+            ) : null}
+
+            {!isImpersonating ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4">
+                <div className="min-w-0">
+                  <Text as="p" type="label" weight="semibold" color="secondary">
+                    Active sessions
+                  </Text>
+                  <Text as="p" type="supporting" color="secondary">
+                    Sign out of every browser and remembered device.
+                  </Text>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  label={pending === 'logout_all' ? 'Signing out…' : 'Sign out all devices'}
+                  isLoading={pending === 'logout_all'}
+                  isDisabled={pending !== null && pending !== 'logout_all'}
+                  onClick={() => void handleLogoutAll()}
+                />
+              </div>
             ) : null}
 
             {error ? <Banner status="error" title={error} /> : null}
