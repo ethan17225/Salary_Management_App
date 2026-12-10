@@ -36,6 +36,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [16 — Multi-File Import, Complete Review & Duplicate Preview](./specs/16-multi-file-import-and-review.md) | `shipped` | 2026-12-10 |
 | [17 — Source Merge, Guided Archive & Alias Manager](./specs/17-source-merge-and-alias-manager.md) | `shipped` | 2026-12-10 |
 | [19 — Display Currency Preference (No FX)](./specs/19-display-currency-preference.md) | `shipped` | 2026-12-10 |
+| [25 — Tax-Year Summary CSV Export](./specs/25-tax-year-summary-export.md) | `shipped` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
 
