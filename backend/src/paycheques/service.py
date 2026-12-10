@@ -5,14 +5,16 @@ import json
 import math
 import re
 import time
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.admin.config_service import get_active_parse_config
+from src.allocations import AllocationRule, allocate_cents_largest_remainder, list_allocations
 from src.auth.models import User
 from src.config import settings
 from src.exceptions import BadRequestError, is_fk_violation
@@ -20,13 +22,15 @@ from src.paycheques import import_logs
 from src.paycheques.constants import MAX_HOURS, MAX_NOTE_LENGTH, ErrorCode
 from src.paycheques.exceptions import InvalidSourceReference
 from src.paycheques.import_logs import PipelineTrace
-from src.paycheques.models import ImportPipelineLog, Paycheque
+from src.paycheques.models import ImportPipelineLog, Paycheque, PaychequeSplit
 from src.paycheques.parsers import detect_mime, parse_upload
 from src.paycheques.schemas import (
     ParseResponse,
     PaychequeCreate,
     PaychequeImportPayload,
     PaychequeImportResponse,
+    PaychequeResponse,
+    PaychequeSplitResponse,
     PaychequeUpdate,
 )
 from src.paycheques.utils import (
@@ -199,11 +203,104 @@ async def get_by_id(db: AsyncSession, paycheque_id: int, user_id: int) -> Payche
     return result.scalar_one_or_none()
 
 
-async def _assert_owned_source(db: AsyncSession, source_id: int, user_id: int) -> None:
-    stmt = select(Source.id).where(Source.id == source_id, Source.user_id == user_id)
+async def _assert_owned_source(db: AsyncSession, source_id: int, user_id: int) -> Source:
+    stmt = select(Source).where(Source.id == source_id, Source.user_id == user_id)
     res = await db.execute(stmt)
-    if res.scalar_one_or_none() is None:
+    source = res.scalar_one_or_none()
+    if source is None:
         raise InvalidSourceReference()
+    return source
+
+
+def compute_contractor_tax_reserve_cents(
+    amount_cents: int, source: Source, tax_cents: int | None
+) -> int:
+    if not source.is_tax_withheld and source.tax_reserve_bps > 0 and not tax_cents:
+        return (amount_cents * source.tax_reserve_bps + 5000) // 10000
+    return 0
+
+
+def build_paycheque_splits(
+    paycheque: Paycheque,
+    source: Source,
+    rules: Sequence[AllocationRule],
+) -> list[PaychequeSplit]:
+    reserve_cents = compute_contractor_tax_reserve_cents(
+        paycheque.amount_cents, source, paycheque.tax_cents
+    )
+    splits: list[PaychequeSplit] = []
+    if reserve_cents > 0:
+        splits.append(
+            PaychequeSplit(
+                user_id=paycheque.user_id,
+                paycheque_id=paycheque.id,
+                kind="tax_reserve",
+                rule_id=None,
+                label="Tax reserve",
+                category=None,
+                color="#d97706",
+                weight_bps=source.tax_reserve_bps,
+                amount_cents=reserve_cents,
+                sort_order=0,
+                completed_at=None,
+            )
+        )
+    distributable = max(0, paycheque.amount_cents - reserve_cents)
+    alloc_res = allocate_cents_largest_remainder(distributable, rules, reserve_cents)
+    for idx, bucket in enumerate(alloc_res["buckets"], start=1):
+        splits.append(
+            PaychequeSplit(
+                user_id=paycheque.user_id,
+                paycheque_id=paycheque.id,
+                kind="bucket",
+                rule_id=bucket["rule_id"],
+                label=bucket["name"][:50],
+                category=bucket["category"],
+                color=bucket["color"],
+                weight_bps=bucket["weight_bps"],
+                amount_cents=bucket["allocated_cents"],
+                sort_order=idx,
+                completed_at=None,
+            )
+        )
+    return splits
+
+
+async def load_splits_by_paycheque_ids(
+    db: AsyncSession, user_id: int, paycheque_ids: Sequence[int] | None = None
+) -> dict[int, list[PaychequeSplit]]:
+    stmt = (
+        select(PaychequeSplit)
+        .where(PaychequeSplit.user_id == user_id)
+        .order_by(PaychequeSplit.sort_order.asc(), PaychequeSplit.id.asc())
+    )
+    if paycheque_ids is not None:
+        if not paycheque_ids:
+            return {}
+        stmt = stmt.where(PaychequeSplit.paycheque_id.in_(paycheque_ids))
+    rows = (await db.execute(stmt)).scalars().all()
+    grouped: dict[int, list[PaychequeSplit]] = {}
+    for row in rows:
+        grouped.setdefault(row.paycheque_id, []).append(row)
+    return grouped
+
+
+async def serialize_paycheques(
+    db: AsyncSession, user_id: int, paycheques: Sequence[Paycheque]
+) -> list[PaychequeResponse]:
+    if not paycheques:
+        return []
+    splits_map = await load_splits_by_paycheque_ids(
+        db, user_id, [p.id for p in paycheques]
+    )
+    out: list[PaychequeResponse] = []
+    for p in paycheques:
+        base = PaychequeResponse.model_validate(p)
+        base.splits = [
+            PaychequeSplitResponse.model_validate(s) for s in splits_map.get(p.id, [])
+        ]
+        out.append(base)
+    return out
 
 
 async def _commit_paycheque(db: AsyncSession, paycheque: Paycheque) -> Paycheque:
@@ -221,7 +318,8 @@ async def _commit_paycheque(db: AsyncSession, paycheque: Paycheque) -> Paycheque
 async def create_paycheque(
     db: AsyncSession, payload: PaychequeCreate, user_id: int
 ) -> Paycheque:
-    await _assert_owned_source(db, payload.source_id, user_id)
+    source = await _assert_owned_source(db, payload.source_id, user_id)
+    rules = await list_allocations(db, user_id)
     paycheque = Paycheque(
         user_id=user_id,
         source_id=payload.source_id,
@@ -234,13 +332,30 @@ async def create_paycheque(
         note=payload.note,
     )
     db.add(paycheque)
-    return await _commit_paycheque(db, paycheque)
+    try:
+        await db.flush()
+        splits = build_paycheque_splits(paycheque, source, rules)
+        if splits:
+            db.add_all(splits)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if is_fk_violation(exc):
+            raise InvalidSourceReference() from exc
+        raise BadRequestError("Invalid paycheque data.") from exc
+    await db.refresh(paycheque)
+    return paycheque
 
 
 async def update_paycheque(
     db: AsyncSession, paycheque: Paycheque, payload: PaychequeUpdate, user_id: int
-) -> Paycheque:
-    await _assert_owned_source(db, payload.source_id, user_id)
+) -> bool:
+    source = await _assert_owned_source(db, payload.source_id, user_id)
+    split_inputs_changed = (
+        paycheque.source_id != payload.source_id
+        or paycheque.amount_cents != payload.amount_cents
+        or paycheque.tax_cents != payload.tax_cents
+    )
     if (
         paycheque.source_id != payload.source_id
         or paycheque.paid_on != payload.paid_on
@@ -255,7 +370,83 @@ async def update_paycheque(
     paycheque.deductions_cents = payload.deductions_cents
     paycheque.hours = payload.hours
     paycheque.note = payload.note
-    return await _commit_paycheque(db, paycheque)
+
+    splits_stale = False
+    if split_inputs_changed:
+        existing_splits = (
+            await db.execute(
+                select(PaychequeSplit).where(
+                    PaychequeSplit.paycheque_id == paycheque.id,
+                    PaychequeSplit.user_id == user_id,
+                )
+            )
+        ).scalars().all()
+        if any(s.completed_at is not None for s in existing_splits):
+            splits_stale = True
+        else:
+            if existing_splits:
+                await db.execute(
+                    delete(PaychequeSplit).where(
+                        PaychequeSplit.paycheque_id == paycheque.id,
+                        PaychequeSplit.user_id == user_id,
+                    )
+                )
+            rules = await list_allocations(db, user_id)
+            new_splits = build_paycheque_splits(paycheque, source, rules)
+            if new_splits:
+                db.add_all(new_splits)
+
+    await _commit_paycheque(db, paycheque)
+    return splits_stale
+
+
+async def recalculate_paycheque_splits(
+    db: AsyncSession, paycheque: Paycheque, user_id: int
+) -> list[PaychequeSplit]:
+    source = await _assert_owned_source(db, paycheque.source_id, user_id)
+    rules = await list_allocations(db, user_id)
+    await db.execute(
+        delete(PaychequeSplit).where(
+            PaychequeSplit.paycheque_id == paycheque.id,
+            PaychequeSplit.user_id == user_id,
+        )
+    )
+    splits = build_paycheque_splits(paycheque, source, rules)
+    if splits:
+        db.add_all(splits)
+    await db.commit()
+    for s in splits:
+        await db.refresh(s)
+    return splits
+
+
+async def backfill_missing_splits(db: AsyncSession, user_id: int) -> int:
+    has_split = exists().where(PaychequeSplit.paycheque_id == Paycheque.id)
+    legacy_paycheques = (
+        await db.execute(
+            select(Paycheque).where(Paycheque.user_id == user_id, ~has_split)
+        )
+    ).scalars().all()
+    if not legacy_paycheques:
+        return 0
+    sources_by_id = {
+        s.id: s
+        for s in (
+            await db.execute(select(Source).where(Source.user_id == user_id))
+        ).scalars().all()
+    }
+    rules = await list_allocations(db, user_id)
+    count = 0
+    for paycheque in legacy_paycheques:
+        source = sources_by_id.get(paycheque.source_id)
+        if source is None:
+            continue
+        splits = build_paycheque_splits(paycheque, source, rules)
+        if splits:
+            db.add_all(splits)
+            count += 1
+    await db.commit()
+    return count
 
 
 async def delete_paycheque(db: AsyncSession, paycheque: Paycheque) -> None:
@@ -290,6 +481,7 @@ async def build_export_csv(
 ) -> bytes:
     stmt = (
         select(
+            Paycheque.id,
             Paycheque.paid_on,
             Source.name,
             Paycheque.amount_cents,
@@ -315,6 +507,8 @@ async def build_export_csv(
 
     q_lower = (q or "").strip().lower()
     result = await db.execute(stmt)
+    rows = result.all()
+    splits_map = await load_splits_by_paycheque_ids(db, user_id, [r[0] for r in rows])
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -331,6 +525,7 @@ async def build_export_csv(
         ]
     )
     for (
+        paycheque_id,
         paid_on,
         source_name,
         amount_cents,
@@ -341,7 +536,7 @@ async def build_export_csv(
         tax_reserve_bps,
         hours,
         note,
-    ) in result.all():
+    ) in rows:
         if q_lower and not _matches_paycheque_search(
             q_lower,
             source_name,
@@ -353,11 +548,15 @@ async def build_export_csv(
             deductions_cents,
         ):
             continue
-        reserve_cents = (
-            (amount_cents * tax_reserve_bps + 5000) // 10000
-            if not is_tax_withheld and tax_reserve_bps > 0 and not tax_cents
-            else 0
-        )
+        row_splits = splits_map.get(paycheque_id)
+        if row_splits:
+            reserve_cents = sum(s.amount_cents for s in row_splits if s.kind == "tax_reserve")
+        else:
+            reserve_cents = (
+                (amount_cents * tax_reserve_bps + 5000) // 10000
+                if not is_tax_withheld and tax_reserve_bps > 0 and not tax_cents
+                else 0
+            )
         writer.writerow(
             [
                 paid_on,
@@ -398,8 +597,11 @@ async def import_paycheques_batch(
     if bind is not None and bind.dialect.name == "postgresql":
         await db.execute(select(User.id).where(User.id == user_id).with_for_update())
 
-    sources_res = await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
-    source_map = {name.strip().lower(): sid for sid, name in sources_res.all()}
+    sources_res = await db.execute(select(Source).where(Source.user_id == user_id))
+    sources_list = list(sources_res.scalars().all())
+    sources_by_id = {s.id: s for s in sources_list}
+    source_map = {s.name.strip().lower(): s.id for s in sources_list}
+    rules = await list_allocations(db, user_id)
     aliases_res = await db.execute(select(SourceAlias).where(SourceAlias.user_id == user_id))
     aliases_by_key = {a.raw_name.strip().lower(): a for a in aliases_res.scalars().all()}
 
@@ -434,6 +636,7 @@ async def import_paycheques_batch(
             seen_hashes.add(imp_hash)
         seen_hashes.add(compute_paycheque_import_hash(sid, paid_on, amount_cents))
 
+    imported_pairs: list[tuple[Paycheque, Source]] = []
     imported_count = 0
     skipped_duplicates = 0
     created_sources = 0
@@ -518,6 +721,7 @@ async def import_paycheques_batch(
                 db.add(new_source)
                 await db.flush()
                 source_id = new_source.id
+                sources_by_id[source_id] = new_source
                 source_map[source_name.lower()] = source_id
                 created_sources += 1
                 import_hash = compute_paycheque_import_hash(source_id, paid_on, amount_cents)
@@ -543,26 +747,32 @@ async def import_paycheques_batch(
                     db.add(alias)
                     aliases_by_key[raw_key] = alias
 
-            db.add(
-                Paycheque(
-                    user_id=user_id,
-                    source_id=source_id,
-                    paid_on=paid_on,
-                    amount_cents=amount_cents,
-                    gross_cents=gross_cents,
-                    tax_cents=tax_cents,
-                    deductions_cents=deductions_cents,
-                    hours=hours,
-                    note=note,
-                    import_hash=import_hash,
-                )
+            new_paycheque = Paycheque(
+                user_id=user_id,
+                source_id=source_id,
+                paid_on=paid_on,
+                amount_cents=amount_cents,
+                gross_cents=gross_cents,
+                tax_cents=tax_cents,
+                deductions_cents=deductions_cents,
+                hours=hours,
+                note=note,
+                import_hash=import_hash,
             )
+            db.add(new_paycheque)
+            imported_pairs.append((new_paycheque, sources_by_id[source_id]))
             seen_hashes.add(import_hash)
             imported_count += 1
         except ValueError as exc:
             errors.append({"row": row_num, "error": str(exc)})
 
     try:
+        if imported_pairs:
+            await db.flush()
+            for new_paycheque, src in imported_pairs:
+                splits = build_paycheque_splits(new_paycheque, src, rules)
+                if splits:
+                    db.add_all(splits)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

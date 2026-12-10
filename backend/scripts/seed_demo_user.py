@@ -23,7 +23,7 @@ from src.auth.utils import hash_password
 from src.benchmarks.models import BenchmarkRun
 from src.benchmarks.schemas import BenchmarkResult
 from src.database import SessionFactory, engine
-from src.paycheques.models import ImportPipelineLog, Paycheque
+from src.paycheques.models import ImportPipelineLog, Paycheque, PaychequeSplit
 from src.paycheques.service import compute_paycheque_import_hash
 from src.settings.models import Setting
 from src.sources.models import Source, SourceAlias
@@ -56,6 +56,7 @@ def _semimonthly_2024_dates() -> list[str]:
 async def _delete_user_data(db: AsyncSession, user_id: int) -> None:
     """Delete a user's rows in FK-safe order (paycheques.source_id uses ON DELETE RESTRICT)."""
     for model in (
+        PaychequeSplit,
         Paycheque,
         SourceAlias,
         ImportPipelineLog,

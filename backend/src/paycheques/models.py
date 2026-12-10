@@ -109,3 +109,49 @@ class ImportPipelineLog(Base):
     benchmark_run_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("benchmark_runs.id", ondelete="CASCADE"), nullable=True
     )
+
+
+class PaychequeSplit(Base):
+    __tablename__ = "paycheque_splits"
+    __table_args__ = (
+        CheckConstraint("kind IN ('tax_reserve', 'bucket')", name="paycheque_split_kind"),
+        CheckConstraint("length(trim(label)) BETWEEN 1 AND 50", name="paycheque_split_label_len"),
+        CheckConstraint(
+            "category IS NULL OR category IN ('essentials', 'investments', 'savings', 'lifestyle')",
+            name="paycheque_split_category",
+        ),
+        CheckConstraint(
+            "color GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'",
+            name="paycheque_split_color",
+        ).ddl_if(dialect="sqlite"),
+        CheckConstraint(
+            "color ~ '^#[0-9a-fA-F]{6}$'",
+            name="paycheque_split_color_pg",
+        ).ddl_if(dialect="postgresql"),
+        CheckConstraint(
+            "weight_bps IS NULL OR (weight_bps > 0 AND weight_bps <= 10000)",
+            name="paycheque_split_weight_bps",
+        ),
+        CheckConstraint("amount_cents >= 0", name="paycheque_split_amount_cents"),
+        Index("idx_paycheque_splits_paycheque_id", "paycheque_id"),
+        Index("idx_paycheque_splits_user_completed", "user_id", "completed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, default=1
+    )
+    paycheque_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("paycheques.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    rule_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("allocation_rules.id", ondelete="SET NULL"), nullable=True
+    )
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str | None] = mapped_column(Text, nullable=True)
+    color: Mapped[str] = mapped_column(Text, nullable=False)
+    weight_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    completed_at: Mapped[str | None] = mapped_column(Text, nullable=True)

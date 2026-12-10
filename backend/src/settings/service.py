@@ -7,7 +7,6 @@ from src.allocations import AllocationRuleResponse, list_allocations
 from src.auth import service as auth_service
 from src.auth.models import User
 from src.paycheques import service as paycheques_service
-from src.paycheques.schemas import PaychequeResponse
 from src.settings.models import Setting
 from src.settings.schemas import GoalUpdate, StateResponse
 from src.sources import service as sources_service
@@ -59,10 +58,11 @@ async def get_full_state(
     settings_map = await get_settings_dict(db, user.id)
     allocations = await list_allocations(db, user.id)
     user_profile = await auth_service.build_user_response(db, user, impersonator=impersonator)
+    serialized_paycheques = await paycheques_service.serialize_paycheques(db, user.id, paycheques)
     return StateResponse(
         user=user_profile,
         sources=[SourceResponse.model_validate(s) for s in sources],
-        paycheques=[PaychequeResponse.model_validate(p) for p in paycheques],
+        paycheques=serialized_paycheques,
         settings=settings_map,
         allocations=[AllocationRuleResponse.model_validate(a) for a in allocations],
     )

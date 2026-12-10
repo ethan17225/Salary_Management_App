@@ -115,6 +115,20 @@ PaychequeCreate = PaychequePayload
 PaychequeUpdate = PaychequePayload
 
 
+class PaychequeSplitResponse(CustomModel):
+    id: int
+    paycheque_id: int
+    kind: Literal["tax_reserve", "bucket"]
+    rule_id: int | None = None
+    label: str
+    category: str | None = None
+    color: str
+    weight_bps: int | None = None
+    amount_cents: int
+    sort_order: int
+    completed_at: str | None = None
+
+
 class PaychequeResponse(CustomModel):
     id: int
     source_id: int
@@ -125,6 +139,17 @@ class PaychequeResponse(CustomModel):
     deductions_cents: int | None = None
     hours: float | None = None
     note: str
+    splits: list[PaychequeSplitResponse] = Field(default_factory=list)
+
+
+class PaychequeUpdateResponse(CustomModel):
+    ok: bool = True
+    splits_stale: bool = False
+
+
+class BackfillSplitsResponse(CustomModel):
+    ok: bool = True
+    backfilled_count: int
 
 
 class PaychequeImportPayload(CustomModel):

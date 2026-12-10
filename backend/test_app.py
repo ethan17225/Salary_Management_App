@@ -2,11 +2,13 @@
 
 import asyncio
 import io
+import json
 import os
 import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import openpyxl
 import pytest
@@ -24,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import src.allocations  # noqa: F401
 from scripts.migrate_sqlite_to_postgres import _read_sqlite_snapshot, migrate_sqlite_to_postgres
-from src.allocations import AllocationRule
+from src.allocations import AllocationRule, allocate_cents_largest_remainder
 from src.auth.constants import UserRole
 from src.auth.models import User
 from src.auth.utils import create_access_token
@@ -40,8 +42,9 @@ from src.main import app
 from src.models import Base
 from src.paycheques import extractors
 from src.paycheques.constants import MAX_UPLOAD_BYTES
-from src.paycheques.models import Paycheque
+from src.paycheques.models import Paycheque, PaychequeSplit
 from src.paycheques.parsers import detect_mime
+from src.paycheques.service import compute_contractor_tax_reserve_cents
 from src.paycheques.utils import parse_cents
 from src.sources.models import Source, SourceAlias
 
@@ -67,9 +70,10 @@ async def db_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]
             else:
                 await conn.execute(
                     text(
-                        "TRUNCATE TABLE audit_logs, app_settings, import_pipeline_logs, "
-                        "benchmark_runs, paycheques, source_aliases, sources, allocation_rules, "
-                        "settings, user_identities, users RESTART IDENTITY CASCADE"
+                        "TRUNCATE TABLE paycheque_splits, audit_logs, app_settings, "
+                        "import_pipeline_logs, benchmark_runs, paycheques, source_aliases, "
+                        "sources, allocation_rules, settings, user_identities, users "
+                        "RESTART IDENTITY CASCADE"
                     )
                 )
     else:
@@ -232,7 +236,7 @@ async def test_paycheques_crud_and_validation(client: AsyncClient) -> None:
         },
     )
     assert upd.status_code == 200
-    assert upd.json() == {"ok": True}
+    assert upd.json() == {"ok": True, "splits_stale": False}
 
     del_resp = await client.delete(f"/api/paycheques/{created_id}")
     assert del_resp.status_code == 200
@@ -4216,6 +4220,177 @@ async def test_export_csv_money_search_matches_formatted_amounts_and_breakdown(
     miss = await client.get("/api/export.csv", params={"q": "$9,999"})
     assert miss.status_code == 200
     assert b"SearchCo" not in miss.content
+
+
+@pytest.mark.asyncio
+async def test_lrm_parity_vectors() -> None:
+    vectors_path = Path(__file__).resolve().parent.parent / "shared" / "lrm-parity-vectors.json"
+    vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
+    for vec in vectors:
+        src = SimpleNamespace(
+            is_tax_withheld=vec["is_tax_withheld"],
+            tax_reserve_bps=vec["tax_reserve_bps"],
+        )
+        rules = [SimpleNamespace(**r) for r in vec["rules"]]
+        reserve_cents = compute_contractor_tax_reserve_cents(
+            vec["amount_cents"], src, vec["tax_cents"]
+        )
+        assert reserve_cents == vec["expected"]["tax_reserve_cents"], vec["name"]
+        result = allocate_cents_largest_remainder(
+            vec["amount_cents"] - reserve_cents,
+            rules,
+            tax_reserve_cents=reserve_cents,
+        )
+        assert (
+            result["distributable_cents"] == vec["expected"]["distributable_cents"]
+        ), vec["name"]
+        assert (
+            result["allocated_total_cents"] == vec["expected"]["allocated_total_cents"]
+        ), vec["name"]
+        assert result["unallocated_cents"] == vec["expected"]["unallocated_cents"], vec["name"]
+        assert [
+            {"rule_id": b["rule_id"], "allocated_cents": b["allocated_cents"]}
+            for b in result["buckets"]
+        ] == vec["expected"]["buckets"], vec["name"]
+
+
+@pytest.mark.asyncio
+async def test_paycheque_split_snapshots_immutability_and_stale_recalc(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    preset_resp = await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    assert preset_resp.status_code == 200
+
+    src_resp = await client.post(
+        "/api/sources",
+        json={
+            "name": "Contractor Snapshots",
+            "kind": "other",
+            "color": "#7c3aed",
+            "is_tax_withheld": 0,
+            "tax_reserve_bps": 2500,
+        },
+    )
+    assert src_resp.status_code == 201
+    src_id = src_resp.json()["id"]
+
+    # Create a paycheque -> snapshots reserve (25% of $1,000 = $250) + preset rules
+    p1_resp = await client.post(
+        "/api/paycheques",
+        json={"source_id": src_id, "paid_on": "2026-10-01", "amount": "1000.00"},
+    )
+    assert p1_resp.status_code == 201
+    p1_id = p1_resp.json()["id"]
+
+    state_before = (await client.get("/api/state")).json()
+    p1 = next(p for p in state_before["paycheques"] if p["id"] == p1_id)
+    original_splits = p1["splits"]
+    assert any(s["kind"] == "tax_reserve" and s["amount_cents"] == 25000 for s in original_splits)
+    bucket_rules = [s for s in original_splits if s["kind"] == "bucket"]
+    assert len(bucket_rules) == 3
+    assert sum(s["amount_cents"] for s in bucket_rules) == 75000
+
+    # Mutate source tax reserve (25% -> 40%) and delete one rule; existing snapshot must stay frozen
+    assert (
+        await client.put(
+            f"/api/sources/{src_id}",
+            json={
+                "name": "Contractor Snapshots",
+                "kind": "other",
+                "color": "#7c3aed",
+                "is_tax_withheld": 0,
+                "tax_reserve_bps": 4000,
+            },
+        )
+    ).status_code == 200
+    first_rule_id = bucket_rules[0]["rule_id"]
+    first_rule_label = bucket_rules[0]["label"]
+    assert (await client.delete(f"/api/allocations/{first_rule_id}")).status_code == 200
+
+    p1_after_list = (await client.get("/api/paycheques")).json()
+    p1_after = next(p for p in p1_after_list if p["id"] == p1_id)
+    deleted_bucket = next(s for s in p1_after["splits"] if s["label"] == first_rule_label)
+    assert deleted_bucket["rule_id"] is None
+    assert deleted_bucket["amount_cents"] == bucket_rules[0]["amount_cents"]
+    reserve_row = next(s for s in p1_after["splits"] if s["kind"] == "tax_reserve")
+    assert reserve_row["amount_cents"] == 25000
+
+    # Export CSV uses snapshotted tax_reserve (250.00), not updated 40% (400.00)
+    csv_resp = await client.get("/api/export.csv", params={"q": "Contractor Snapshots"})
+    assert csv_resp.status_code == 200
+    assert b"250.00" in csv_resp.content
+    assert b"400.00" not in csv_resp.content
+
+    # Uncompleted split regenerates automatically when amount changes
+    upd_clean = await client.put(
+        f"/api/paycheques/{p1_id}",
+        json={"source_id": src_id, "paid_on": "2026-10-01", "amount": "2000.00", "note": "Double"},
+    )
+    assert upd_clean.status_code == 200
+    assert upd_clean.json() == {"ok": True, "splits_stale": False}
+    p1_regen = next(p for p in (await client.get("/api/paycheques")).json() if p["id"] == p1_id)
+    p1_regen_reserve = next(s for s in p1_regen["splits"] if s["kind"] == "tax_reserve")
+    assert p1_regen_reserve["amount_cents"] == 80000
+
+    # Mark one split completed -> next amount edit preserves snapshot and flags splits_stale=True
+    async with db_session_factory() as session:
+        split_row = (
+            await session.execute(
+                select(PaychequeSplit).where(PaychequeSplit.paycheque_id == p1_id)
+            )
+        ).scalars().first()
+        assert split_row is not None
+        split_row.completed_at = "2026-10-02T12:00:00Z"
+        await session.commit()
+
+    upd_stale = await client.put(
+        f"/api/paycheques/{p1_id}",
+        json={"source_id": src_id, "paid_on": "2026-10-01", "amount": "500.00", "note": "Shrink"},
+    )
+    assert upd_stale.status_code == 200
+    assert upd_stale.json() == {"ok": True, "splits_stale": True}
+    p1_stale = next(p for p in (await client.get("/api/paycheques")).json() if p["id"] == p1_id)
+    p1_stale_reserve = next(s for s in p1_stale["splits"] if s["kind"] == "tax_reserve")
+    assert p1_stale_reserve["amount_cents"] == 80000
+
+    recalc = await client.post(f"/api/paycheques/{p1_id}/splits/recalculate")
+    assert recalc.status_code == 200
+    recalc_splits = recalc.json()
+    assert next(s for s in recalc_splits if s["kind"] == "tax_reserve")["amount_cents"] == 20000
+    assert all(s["completed_at"] is None for s in recalc_splits)
+
+
+@pytest.mark.asyncio
+async def test_paycheque_splits_backfill_idempotency(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    preset_resp = await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    assert preset_resp.status_code == 200
+    async with db_session_factory() as session:
+        owner_id = (await session.execute(select(User.id).limit(1))).scalar_one()
+        legacy = Paycheque(
+            user_id=owner_id,
+            source_id=1,
+            paid_on="2025-05-01",
+            amount_cents=100000,
+            note="Legacy row",
+        )
+        session.add(legacy)
+        await session.commit()
+        legacy_id = legacy.id
+
+    first = await client.post("/api/paycheques/splits/backfill")
+    assert first.status_code == 200
+    assert first.json()["backfilled_count"] >= 1
+
+    paycheques = (await client.get("/api/paycheques")).json()
+    legacy_after = next(p for p in paycheques if p["id"] == legacy_id)
+    assert len(legacy_after["splits"]) > 0
+    assert all(s["completed_at"] is None for s in legacy_after["splits"])
+
+    second = await client.post("/api/paycheques/splits/backfill")
+    assert second.status_code == 200
+    assert second.json() == {"ok": True, "backfilled_count": 0}
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ from src.auth.models import User, UserIdentity
 from src.auth.utils import hash_password
 from src.benchmarks.models import BenchmarkRun
 from src.exceptions import BadRequestError, ForbiddenError, NotFoundError, is_unique_violation
-from src.paycheques.models import ImportPipelineLog, Paycheque
+from src.paycheques.models import ImportPipelineLog, Paycheque, PaychequeSplit
 from src.settings.models import Setting
 from src.sources.models import Source, SourceAlias
 from src.system.schemas import SystemUserCreate, SystemUserSummary, SystemUserUpdate
@@ -338,6 +338,7 @@ async def delete_system_user(
 
     # FK-safe order: paycheques.source_id uses ON DELETE RESTRICT
     for model in (
+        PaychequeSplit,
         Paycheque,
         SourceAlias,
         ImportPipelineLog,

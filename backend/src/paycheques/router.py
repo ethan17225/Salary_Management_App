@@ -17,6 +17,7 @@ from src.paycheques import import_logs, service
 from src.paycheques.dependencies import ValidPaychequeDep
 from src.paycheques.exceptions import FileTooLarge
 from src.paycheques.schemas import (
+    BackfillSplitsResponse,
     ImportLogCreate,
     ImportLogUpdate,
     ImportPipelineLogDetail,
@@ -28,7 +29,9 @@ from src.paycheques.schemas import (
     PaychequeImportPayload,
     PaychequeImportResponse,
     PaychequeResponse,
+    PaychequeSplitResponse,
     PaychequeUpdate,
+    PaychequeUpdateResponse,
 )
 
 router = APIRouter(
@@ -50,7 +53,7 @@ export_router = APIRouter(
 )
 async def list_paycheques(db: DBDep, current_user: CurrentUserDep) -> list[PaychequeResponse]:
     paycheques = await service.list_paycheques(db, current_user.id)
-    return [PaychequeResponse.model_validate(p) for p in paycheques]
+    return await service.serialize_paycheques(db, current_user.id, paycheques)
 
 
 @router.post(
@@ -103,9 +106,39 @@ async def update_paycheque(
     payload: PaychequeUpdate,
     db: DBDep,
     current_user: CurrentUserDep,
-) -> OkResponse:
-    await service.update_paycheque(db, paycheque, payload, current_user.id)
-    return OkResponse()
+) -> PaychequeUpdateResponse:
+    splits_stale = await service.update_paycheque(db, paycheque, payload, current_user.id)
+    return PaychequeUpdateResponse(ok=True, splits_stale=splits_stale)
+
+
+@router.post(
+    "/{paycheque_id}/splits/recalculate",
+    status_code=status.HTTP_200_OK,
+    summary="Recalculate paycheque split snapshot",
+    description="Regenerates split snapshots from current rules and resets completion.",
+    responses={404: {"model": ErrorResponse, "description": "Paycheque not found"}},
+)
+async def recalculate_paycheque_splits(
+    paycheque: ValidPaychequeDep,
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> list[PaychequeSplitResponse]:
+    splits = await service.recalculate_paycheque_splits(db, paycheque, current_user.id)
+    return [PaychequeSplitResponse.model_validate(s) for s in splits]
+
+
+@router.post(
+    "/splits/backfill",
+    status_code=status.HTTP_200_OK,
+    summary="Freeze splits for legacy paycheques",
+    description="Creates immutable split snapshots for legacy paycheques without snapshots.",
+)
+async def backfill_paycheque_splits(
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> BackfillSplitsResponse:
+    count = await service.backfill_missing_splits(db, current_user.id)
+    return BackfillSplitsResponse(ok=True, backfilled_count=count)
 
 
 @router.delete(

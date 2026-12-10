@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Annotated, Any
 
@@ -277,6 +278,81 @@ async def list_allocations(db: AsyncSession, user_id: int) -> list[AllocationRul
     )
     res = await db.execute(stmt)
     return list(res.scalars().all())
+
+
+def allocate_cents_largest_remainder(
+    distributable_cents: int,
+    rules: Sequence[Any],
+    tax_reserve_cents: int = 0,
+) -> dict[str, Any]:
+    """Split distributable cents across active rules using the Largest Remainder Method.
+
+    Mirrors `allocateCentsLargestRemainder` in `frontend/src/lib/allocation-engine.ts`.
+    """
+    safe_distributable = max(0, int(distributable_cents))
+    active_rules = sorted(
+        (
+            r
+            for r in rules
+            if bool(getattr(r, "active", 0)) and int(getattr(r, "weight_bps", 0)) > 0
+        ),
+        key=lambda r: (int(getattr(r, "sort_order", 0)), int(getattr(r, "id", 0))),
+    )
+
+    if safe_distributable == 0 or not active_rules:
+        return {
+            "gross_or_net_cents": safe_distributable + tax_reserve_cents,
+            "tax_reserve_cents": tax_reserve_cents,
+            "distributable_cents": safe_distributable,
+            "allocated_total_cents": 0,
+            "unallocated_cents": safe_distributable,
+            "buckets": [
+                {
+                    "rule_id": r.id,
+                    "name": r.name,
+                    "category": r.category,
+                    "color": r.color,
+                    "weight_bps": int(r.weight_bps),
+                    "allocated_cents": 0,
+                }
+                for r in active_rules
+            ],
+        }
+
+    total_bps = min(10000, sum(int(r.weight_bps) for r in active_rules))
+    pool_cents = (safe_distributable * total_bps) // 10000
+    unallocated_cents = safe_distributable - pool_cents
+
+    quotients: list[int] = []
+    remainders: list[tuple[int, int]] = []
+    for idx, rule in enumerate(active_rules):
+        prod = safe_distributable * int(rule.weight_bps)
+        quotients.append(prod // 10000)
+        remainders.append((prod % 10000, idx))
+
+    shortfall = pool_cents - sum(quotients)
+    remainders.sort(key=lambda item: (-item[0], item[1]))
+    for i in range(shortfall):
+        quotients[remainders[i][1]] += 1
+
+    return {
+        "gross_or_net_cents": safe_distributable + tax_reserve_cents,
+        "tax_reserve_cents": tax_reserve_cents,
+        "distributable_cents": safe_distributable,
+        "allocated_total_cents": pool_cents,
+        "unallocated_cents": unallocated_cents,
+        "buckets": [
+            {
+                "rule_id": rule.id,
+                "name": rule.name,
+                "category": rule.category,
+                "color": rule.color,
+                "weight_bps": int(rule.weight_bps),
+                "allocated_cents": quotients[idx],
+            }
+            for idx, rule in enumerate(active_rules)
+        ],
+    }
 
 
 async def get_active_bps_sum(

@@ -20,7 +20,7 @@ from src.auth.models import User, UserIdentity  # noqa: F401
 from src.auth.utils import hash_password
 from src.config import normalize_database_url, settings
 from src.models import Base
-from src.paycheques.models import ImportPipelineLog, Paycheque  # noqa: F401
+from src.paycheques.models import ImportPipelineLog, Paycheque, PaychequeSplit  # noqa: F401
 from src.paycheques.utils import parse_cents
 from src.settings.models import Setting  # noqa: F401
 from src.sources.models import Source, SourceAlias  # noqa: F401
@@ -777,6 +777,42 @@ def ensure_schema_migrations(conn: Any) -> None:
     _exec_sql(
         conn,
         "CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs (action)",
+    )
+    _exec_sql(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS paycheque_splits (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            paycheque_id INTEGER NOT NULL REFERENCES paycheques(id) ON DELETE CASCADE,
+            kind         TEXT NOT NULL CHECK (kind IN ('tax_reserve', 'bucket')),
+            rule_id      INTEGER NULL REFERENCES allocation_rules(id) ON DELETE SET NULL,
+            label        TEXT NOT NULL CHECK (length(trim(label)) BETWEEN 1 AND 50),
+            category     TEXT NULL CHECK (
+                category IS NULL
+                OR category IN ('essentials', 'investments', 'savings', 'lifestyle')
+            ),
+            color        TEXT NOT NULL CHECK (
+                color GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'
+            ),
+            weight_bps   INTEGER NULL CHECK (
+                weight_bps IS NULL OR (weight_bps > 0 AND weight_bps <= 10000)
+            ),
+            amount_cents BIGINT NOT NULL CHECK (amount_cents >= 0),
+            sort_order   INTEGER NOT NULL DEFAULT 0,
+            completed_at TEXT NULL
+        )
+        """,
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_paycheque_splits_paycheque_id "
+        "ON paycheque_splits (paycheque_id)",
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_paycheque_splits_user_completed "
+        "ON paycheque_splits (user_id, completed_at)",
     )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):

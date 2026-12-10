@@ -21,7 +21,7 @@ from src.auth.models import User, UserIdentity  # noqa: E402
 from src.benchmarks.models import BenchmarkRun  # noqa: E402
 from src.config import normalize_database_url, settings  # noqa: E402
 from src.database import build_async_engine  # noqa: E402
-from src.paycheques.models import ImportPipelineLog, Paycheque  # noqa: E402
+from src.paycheques.models import ImportPipelineLog, Paycheque, PaychequeSplit  # noqa: E402
 from src.settings.models import Setting  # noqa: E402
 from src.sources.models import Source, SourceAlias  # noqa: E402
 
@@ -153,6 +153,24 @@ COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
             "details_json",
         ),
     ),
+    (
+        "paycheque_splits",
+        PaychequeSplit,
+        (
+            "id",
+            "user_id",
+            "paycheque_id",
+            "kind",
+            "rule_id",
+            "label",
+            "category",
+            "color",
+            "weight_bps",
+            "amount_cents",
+            "sort_order",
+            "completed_at",
+        ),
+    ),
 )
 
 SERIAL_TABLES: tuple[str, ...] = (
@@ -161,6 +179,7 @@ SERIAL_TABLES: tuple[str, ...] = (
     "sources",
     "source_aliases",
     "paycheques",
+    "paycheque_splits",
     "allocation_rules",
     "benchmark_runs",
     "import_pipeline_logs",
@@ -278,9 +297,10 @@ async def migrate_sqlite_to_postgres(
                     )
                 await conn.execute(
                     text(
-                        "TRUNCATE TABLE audit_logs, app_settings, import_pipeline_logs, "
-                        "benchmark_runs, paycheques, source_aliases, sources, allocation_rules, "
-                        "settings, user_identities, users RESTART IDENTITY CASCADE"
+                        "TRUNCATE TABLE paycheque_splits, audit_logs, app_settings, "
+                        "import_pipeline_logs, benchmark_runs, paycheques, source_aliases, "
+                        "sources, allocation_rules, settings, user_identities, users "
+                        "RESTART IDENTITY CASCADE"
                     )
                 )
 
