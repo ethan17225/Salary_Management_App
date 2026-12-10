@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 source: 2026-12-10 Product & UX discovery audit (swarm: auth-onboarding, core-loop-ledger, sources-taxes-alloc; verified by critic)
 ---
@@ -234,11 +234,11 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 7 — Close-out
 | ✓ | Item |
 |---|---|
-| [ ] | `PROJECT_OVERVIEW.md` (features, API table, business rules), `CONCEPTS.md` (new terms: split snapshot, money to move, import batch, alias, display currency), `README.md` env vars |
-| [ ] | `docs/README.md`: spec table rows 12–26, solutions index section for this plan, decisions list, plan status |
-| [ ] | `graphify update .` (and `/graphify . --update` for docs) |
-| [ ] | Full gate (§0.7) + container rebuild + `agent-browser` smoke of every main route |
-| [ ] | Set this plan `status: shipped`, then `git mv docs/plans/2026-12-product-ux-roadmap docs/archive/` |
+| [x] | `PROJECT_OVERVIEW.md` (features, API table, business rules), `CONCEPTS.md` (new terms: split snapshot, money to move, import batch, alias, display currency), `README.md` env vars |
+| [x] | `docs/README.md`: spec table rows 12–26, solutions index section for this plan, decisions list, plan status |
+| [x] | `graphify update .` (and `/graphify . --update` for docs) |
+| [x] | Full gate (§0.7) + container rebuild + `agent-browser` smoke of every main route |
+| [x] | Set this plan `status: shipped`, then `git mv docs/plans/2026-12-product-ux-roadmap docs/archive/` |
 
 ---
 

@@ -39,6 +39,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [19 — Display Currency Preference (No FX)](./specs/19-display-currency-preference.md) | `shipped` | 2026-12-10 |
 | [20 — Forgot / Reset Password (SMTP-Gated)](./specs/20-password-reset.md) | `shipped` | 2026-12-10 |
 | [21 — Fixed-Dollar Priority Buckets + Per-Source Overrides](./specs/21-flexible-allocation-rules.md) | `shipped` | 2026-12-10 |
+| [22 — Mobile Ledger Cards, Sorting, Drill-Downs & YoY Deltas](./specs/22-ledger-mobile-and-drilldowns.md) | `shipped` | 2026-12-10 |
 | [23 — First-Run Onboarding Polish](./specs/23-first-run-onboarding-polish.md) | `shipped` | 2026-12-10 |
 | [24 — Google Link/Unlink + Register "Remember Me"](./specs/24-google-linking-and-register-remember-me.md) | `shipped` | 2026-12-10 |
 | [25 — Tax-Year Summary CSV Export](./specs/25-tax-year-summary-export.md) | `shipped` | 2026-12-10 |
@@ -50,14 +51,15 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [2026-12 PostgreSQL Migration Plan](./plans/2026-12-postgresql-migration/plan.md) (`active`, 2026-12-01)
 - [2026-12 Vision Parse Latency Plan](./plans/2026-12-vision-latency/plan.md) (`active`, 2026-12-01)
 - [2026-12 Whole-Repo Quality & Security Review Plan](./plans/2026-12-whole-repo-review/plan.md) (`shipped`, 2026-12-09)
-- [2026-12 Product & UX Roadmap — Execution Plan](./plans/2026-12-product-ux-roadmap/plan.md) (`active`, 2026-12-10)
 
 ## Archived Initiatives (`archive/`)
 
+- [2026-12 Product & UX Roadmap — Execution Plan](./archive/2026-12-product-ux-roadmap/plan.md) (`shipped`, 2026-12-10)
 - [2026-11 UI/UX Overhaul — Master Plan](./archive/2026-11-ui-ux-overhaul/master-plan.md) (`shipped`, includes `refactor/01..07` and `ui-audit/01..10`)
 
 ## Captured Solutions (`solutions/`)
 
+- [Product & UX Roadmap Audit Solutions (`2026-12-10`, `L01`–`L22`, `U01`–`U13`, `R01`–`R05`, `S01`, plus Alembic `op.f` naming fix)](./solutions/) (`2026-12-10`, 42 fixes documented individually across `logic-errors/`, `ui-bugs/`, and root)
 - [Whole-Repo Quality & Security Review Solutions (`2026-12-09-01` .. `2026-12-09-36`)](./solutions/) (`2026-12-09`, 36 fixes documented individually)
 
 - [Excel split-date (Month/Date) parsing, forward-fill & banner year money collision](./solutions/logic-errors/excel-split-dates-forward-fill-and-banner-year-money-collision.md) (`2026-11-23`)

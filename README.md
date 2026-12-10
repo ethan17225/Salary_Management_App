@@ -176,9 +176,14 @@ Salary_Management_App/
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `ENVIRONMENT` | `local` | Enables `/docs` when `local` or `staging` |
-| `DB_PATH` | `data/salary.db` | Path to SQLite database file (set to `/data/salary.db` in Docker) |
+| `DATABASE_URL` | unset | PostgreSQL async connection string (`postgresql+asyncpg://...`); falls back to SQLite `DB_PATH` when unset |
+| `DB_PATH` | `data/salary.db` | Path to SQLite database file (offline tests / fallback) |
 | `PORT` | `8000` | Backend listen port |
 | `CORS_ORIGINS` | `["*"]` | Allowed CORS origins |
+| `AUTH_SECRET_KEY` | dev default | Secret used to sign session JWTs and OAuth state cookies (set a strong 32+ byte secret in production) |
+| `AUTH_COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
+| `ENABLE_DEMO_LOGIN` | `false` | Enables the demo login endpoint and login-page button |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | unset | Enables Google OAuth sign-in and account linking when set |
 | `OCR_RUNTIME` | `docker` | `"local"` routes Vision OCR to host Ollama/OpenAI API; `"docker"` uses RapidOCR + CPU LLM |
 | `VISION_API_BASE_URL` | `None` | Vision endpoint override (defaults to `http://host.docker.internal:11434/v1` when `OCR_RUNTIME=local`) |
 | `VISION_MODEL_NAME` | `qwen3-vl:4b-instruct` | Local Vision model name for paystubs, cheques, and deposit screenshots |
