@@ -4842,5 +4842,180 @@ async def test_large_sheet_total_rows_and_server_remap(client: AsyncClient) -> N
     assert remapped_body["rows"][-1]["amount"] == "350.00"
 
 
+async def _other_user_headers(
+    db_session_factory: async_sessionmaker[AsyncSession], email: str
+) -> tuple[int, dict[str, str]]:
+    async with db_session_factory() as session:
+        other = User(
+            email=email,
+            name="Other User",
+            password_hash="scrypt$test",
+            created_at=datetime.now(UTC).isoformat(),
+            role=UserRole.USER.value,
+        )
+        session.add(other)
+        await session.commit()
+        token = create_access_token(
+            other.id,
+            other.email,
+            other.password_hash,
+            token_version=other.token_version,
+            role=other.role,
+        )
+        return other.id, {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.asyncio
+async def test_source_merge_moves_paycheques_aliases_and_deletes_source(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    assert (
+        await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    ).status_code == 200
+    typo = await client.post("/api/sources", json={"name": "Acme Crop", "kind": "job"})
+    target = await client.post(
+        "/api/sources",
+        json={"name": "Acme Corp", "kind": "other", "is_tax_withheld": 0, "tax_reserve_bps": 2000},
+    )
+    typo_id, target_id = typo.json()["id"], target.json()["id"]
+
+    imp = await client.post(
+        "/api/paycheques/import",
+        json={
+            "rows": [
+                {
+                    "source_name": "Acme Crop",
+                    "raw_source_name": "ACME CROP LTD",
+                    "paid_on": "2026-11-05",
+                    "amount": "1000.00",
+                },
+                {"source_name": "Acme Crop", "paid_on": "2026-11-19", "amount": "1000.00"},
+            ],
+            "auto_create_sources": False,
+        },
+    )
+    assert imp.status_code == 200 and imp.json()["imported_count"] == 2
+    typo_ps = sorted(
+        (p for p in (await client.get("/api/paycheques")).json() if p["source_id"] == typo_id),
+        key=lambda p: p["paid_on"],
+    )
+    p_done, p_open = typo_ps
+    assert (
+        await client.patch(
+            f"/api/paycheques/{p_done['id']}/splits/{p_done['splits'][0]['id']}",
+            json={"completed": True},
+        )
+    ).status_code == 200
+
+    aliases = await client.get(f"/api/sources/{typo_id}/aliases")
+    assert [a["raw_name"] for a in aliases.json()] == ["ACME CROP LTD"]
+
+    self_merge = await client.post(
+        f"/api/sources/{typo_id}/merge", json={"target_source_id": typo_id}
+    )
+    assert self_merge.status_code == 400
+
+    _, other_headers = await _other_user_headers(db_session_factory, "merge-other@example.com")
+    foreign = await client.post(
+        "/api/sources", json={"name": "Foreign Co"}, headers=other_headers
+    )
+    cross = await client.post(
+        f"/api/sources/{typo_id}/merge", json={"target_source_id": foreign.json()["id"]}
+    )
+    assert cross.status_code == 404
+    assert (
+        await client.post(
+            f"/api/sources/{typo_id}/merge",
+            json={"target_source_id": target_id},
+            headers=other_headers,
+        )
+    ).status_code == 404
+
+    merged = await client.post(
+        f"/api/sources/{typo_id}/merge", json={"target_source_id": target_id}
+    )
+    assert merged.status_code == 200
+    assert merged.json() == {
+        "ok": True,
+        "moved_count": 2,
+        "alias_count": 2,
+        "splits_stale_count": 1,
+    }
+
+    sources = {s["id"]: s for s in (await client.get("/api/sources")).json()}
+    assert typo_id not in sources
+    after = {p["id"]: p for p in (await client.get("/api/paycheques")).json()}
+    assert after[p_done["id"]]["source_id"] == target_id
+    assert after[p_open["id"]]["source_id"] == target_id
+    assert any(
+        s["kind"] == "tax_reserve" and s["amount_cents"] == 20000
+        for s in after[p_open["id"]]["splits"]
+    )
+    assert any(s["completed_at"] for s in after[p_done["id"]]["splits"])
+
+    target_aliases = await client.get(f"/api/sources/{target_id}/aliases")
+    assert [a["raw_name"] for a in target_aliases.json()] == ["Acme Crop", "ACME CROP LTD"]
+
+    async with db_session_factory() as session:
+        hashes = (
+            await session.execute(
+                select(Paycheque.import_hash).where(
+                    Paycheque.id.in_([p_done["id"], p_open["id"]])
+                )
+            )
+        ).scalars().all()
+        assert hashes == [None, None]
+        audit = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "sources.merge"))
+        ).scalar_one()
+        assert str(audit.target_id) == str(typo_id)
+
+    # The merged name now routes imports to the target.
+    reimport = await client.post(
+        "/api/paycheques/import",
+        json={
+            "rows": [{"source_name": "Acme Crop", "paid_on": "2026-12-03", "amount": "50.00"}],
+            "auto_create_sources": False,
+        },
+    )
+    assert reimport.json()["imported_count"] == 1
+    assert reimport.json()["created_sources"] == 0
+
+
+@pytest.mark.asyncio
+async def test_source_alias_list_and_delete_are_user_scoped(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    src = await client.post("/api/sources", json={"name": "Alias Owner"})
+    src_id = src.json()["id"]
+    async with db_session_factory() as session:
+        owner_id = (
+            await session.execute(select(Source.user_id).where(Source.id == src_id))
+        ).scalar_one()
+        session.add_all(
+            [
+                SourceAlias(user_id=owner_id, raw_name="zeta payroll", source_id=src_id),
+                SourceAlias(user_id=owner_id, raw_name="Alpha Pay", source_id=src_id),
+            ]
+        )
+        await session.commit()
+
+    listed = (await client.get(f"/api/sources/{src_id}/aliases")).json()
+    assert [a["raw_name"] for a in listed] == ["Alpha Pay", "zeta payroll"]
+
+    _, other_headers = await _other_user_headers(db_session_factory, "alias-other@example.com")
+    assert (
+        await client.get(f"/api/sources/{src_id}/aliases", headers=other_headers)
+    ).status_code == 404
+    assert (
+        await client.delete(f"/api/sources/aliases/{listed[0]['id']}", headers=other_headers)
+    ).status_code == 404
+
+    assert (await client.delete(f"/api/sources/aliases/{listed[0]['id']}")).status_code == 200
+    remaining = (await client.get(f"/api/sources/{src_id}/aliases")).json()
+    assert [a["raw_name"] for a in remaining] == ["zeta payroll"]
+    assert (await client.delete(f"/api/sources/aliases/{listed[0]['id']}")).status_code == 404
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from src.models import CustomModel
 from src.paycheques.utils import parse_tax_reserve_bps
@@ -86,6 +86,23 @@ class SourcePayload(CustomModel):
 
 SourceCreate = SourcePayload
 SourceUpdate = SourcePayload
+
+
+class SourceMergePayload(CustomModel):
+    target_source_id: int = Field(ge=1)
+    keep_name_as_alias: bool = True
+
+
+class SourceMergeResponse(CustomModel):
+    ok: bool = True
+    moved_count: int
+    alias_count: int
+    splits_stale_count: int
+
+
+class SourceAliasResponse(CustomModel):
+    id: int
+    raw_name: str
 
 
 class SourceResponse(CustomModel):

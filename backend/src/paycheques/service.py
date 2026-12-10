@@ -1083,8 +1083,23 @@ async def bulk_paycheques_action(
 
     assert payload.source_id is not None
     target_source = await _assert_owned_source(db, payload.source_id, user_id)
+    stale_count = await reassign_paycheques_to_source(db, user_id, rows, target_source)
+    await db.commit()
+    return len(rows), stale_count
+
+
+async def reassign_paycheques_to_source(
+    db: AsyncSession,
+    user_id: int,
+    rows: Sequence[Paycheque],
+    target_source: Source,
+) -> int:
+    """Move paycheques to `target_source` without committing; returns how many kept stale splits.
+
+    Clears `import_hash` and re-splits with the target's reserve unless a split is completed.
+    """
     rules = await list_allocations(db, user_id)
-    splits_by_pid = await load_splits_by_paycheque_ids(db, user_id, unique_ids)
+    splits_by_pid = await load_splits_by_paycheque_ids(db, user_id, [r.id for r in rows])
 
     stale_count = 0
     for row in rows:
@@ -1104,6 +1119,4 @@ async def bulk_paycheques_action(
             new_splits = build_paycheque_splits(row, target_source, rules)
             if new_splits:
                 db.add_all(new_splits)
-
-    await db.commit()
-    return len(rows), stale_count
+    return stale_count

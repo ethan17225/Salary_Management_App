@@ -1,11 +1,20 @@
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.exceptions import BadRequestError, is_fk_violation, is_unique_violation
-from src.sources.exceptions import DuplicateSourceName, SourceHasPaycheques
-from src.sources.models import Source
-from src.sources.schemas import SourceCreate, SourceUpdate
+from src.admin.config_service import record_audit_log
+from src.auth.models import User
+from src.exceptions import BadRequestError, NotFoundError, is_fk_violation, is_unique_violation
+from src.paycheques.models import Paycheque
+from src.paycheques.service import reassign_paycheques_to_source
+from src.sources.exceptions import DuplicateSourceName, SourceHasPaycheques, SourceNotFound
+from src.sources.models import Source, SourceAlias
+from src.sources.schemas import (
+    SourceCreate,
+    SourceMergePayload,
+    SourceMergeResponse,
+    SourceUpdate,
+)
 
 
 async def list_sources(db: AsyncSession, user_id: int) -> list[Source]:
@@ -71,3 +80,98 @@ async def delete_source(db: AsyncSession, source: Source) -> None:
         if is_fk_violation(exc):
             raise SourceHasPaycheques() from exc
         raise BadRequestError("Invalid source data.") from exc
+
+
+async def merge_source(
+    db: AsyncSession,
+    current_user: User,
+    source: Source,
+    payload: SourceMergePayload,
+) -> SourceMergeResponse:
+    user_id = current_user.id
+    if payload.target_source_id == source.id:
+        raise BadRequestError("Pick a different source to merge into.")
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+    target = await get_by_id(db, payload.target_source_id, user_id)
+    if target is None:
+        raise SourceNotFound()
+
+    rows = (
+        await db.execute(
+            select(Paycheque).where(
+                Paycheque.user_id == user_id, Paycheque.source_id == source.id
+            )
+        )
+    ).scalars().all()
+    stale_count = await reassign_paycheques_to_source(db, user_id, rows, target)
+
+    # Alias names are unique per user, so moving them can't collide; only the name alias can.
+    moved_aliases = await db.execute(
+        update(SourceAlias)
+        .where(SourceAlias.user_id == user_id, SourceAlias.source_id == source.id)
+        .values(source_id=target.id)
+    )
+    alias_count = moved_aliases.rowcount or 0
+    if payload.keep_name_as_alias and source.name.strip().lower() != target.name.strip().lower():
+        existing = (
+            await db.execute(
+                select(SourceAlias).where(
+                    SourceAlias.user_id == user_id,
+                    func.lower(SourceAlias.raw_name) == source.name.strip().lower(),
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            existing.source_id = target.id
+        else:
+            db.add(SourceAlias(user_id=user_id, raw_name=source.name, source_id=target.id))
+            alias_count += 1
+    await db.execute(
+        delete(SourceAlias).where(
+            SourceAlias.user_id == user_id,
+            func.lower(SourceAlias.raw_name) == target.name.strip().lower(),
+        )
+    )
+
+    await db.flush()
+    merged_name = source.name
+    merged_id = source.id
+    await db.delete(source)
+    await record_audit_log(
+        db,
+        actor=current_user,
+        action="sources.merge",
+        target_type="source",
+        target_id=merged_id,
+        summary=f"Merged source '{merged_name}' into '{target.name}' ({len(rows)} paycheques)",
+        details={
+            "target_source_id": target.id,
+            "moved_count": len(rows),
+            "alias_count": alias_count,
+            "splits_stale_count": stale_count,
+        },
+    )
+    await db.commit()
+    return SourceMergeResponse(
+        moved_count=len(rows), alias_count=alias_count, splits_stale_count=stale_count
+    )
+
+
+async def list_aliases(db: AsyncSession, source: Source) -> list[SourceAlias]:
+    stmt = (
+        select(SourceAlias)
+        .where(SourceAlias.user_id == source.user_id, SourceAlias.source_id == source.id)
+        .order_by(func.lower(SourceAlias.raw_name).asc())
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+async def delete_alias(db: AsyncSession, alias_id: int, user_id: int) -> None:
+    result = await db.execute(
+        delete(SourceAlias).where(SourceAlias.id == alias_id, SourceAlias.user_id == user_id)
+    )
+    if not result.rowcount:
+        raise NotFoundError("Import name not found.")
+    await db.commit()
