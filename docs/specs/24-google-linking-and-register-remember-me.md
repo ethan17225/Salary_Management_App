@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F24]
@@ -57,11 +57,11 @@ Resolved:
 1. Mismatched Google email: refuse the link (approved 2026-12-10).
 
 ## Tasks
-- [ ] Task: Link intent in OAuth start/callback, unlink endpoint, start-time flag checks, register remember_me + tests.
+- [x] Task: Link intent in OAuth start/callback, unlink endpoint, start-time flag checks, register remember_me + tests.
   - Acceptance: Four new backend tests pass; existing OIDC tests unchanged.
   - Verify: `cd backend && .venv/bin/python -m pytest && ruff check .`
   - Files: `backend/src/auth/{router,service,oauth,schemas}.py`, `backend/test_app.py`
-- [ ] Task: Connect/Disconnect Google in Account & settings; register Remember me checkbox.
+- [x] Task: Connect/Disconnect Google in Account & settings; register Remember me checkbox.
   - Acceptance: typecheck/build pass.
   - Verify: `cd frontend && npm test && npm run typecheck && npm run build`
   - Files: `frontend/src/features/auth/{components/user-menu.tsx,components/auth-card.tsx,actions/auth-actions.ts,schemas/auth-schema.ts}`

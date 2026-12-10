@@ -39,6 +39,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [19 — Display Currency Preference (No FX)](./specs/19-display-currency-preference.md) | `shipped` | 2026-12-10 |
 | [20 — Forgot / Reset Password (SMTP-Gated)](./specs/20-password-reset.md) | `shipped` | 2026-12-10 |
 | [21 — Fixed-Dollar Priority Buckets + Per-Source Overrides](./specs/21-flexible-allocation-rules.md) | `shipped` | 2026-12-10 |
+| [24 — Google Link/Unlink + Register "Remember Me"](./specs/24-google-linking-and-register-remember-me.md) | `shipped` | 2026-12-10 |
 | [25 — Tax-Year Summary CSV Export](./specs/25-tax-year-summary-export.md) | `shipped` | 2026-12-10 |
 | [26 — Reimbursement (Net > Gross) Stubs](./specs/26-reimbursement-and-adjustment-stubs.md) | `shipped` | 2026-12-10 |
 | [27 — Payroll Adjustments & Clawbacks (V2)](./specs/27-payroll-adjustments-and-clawbacks.md) | `draft` | 2026-12-10 |
