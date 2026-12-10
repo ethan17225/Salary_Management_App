@@ -32,6 +32,8 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [12 — Immutable Paycheque Split Snapshots](./specs/12-paycheque-split-snapshots.md) | `shipped` | 2026-12-10 |
 | [13 — "Money to Move" Checklist](./specs/13-money-to-move-checklist.md) | `shipped` | 2026-12-10 |
 | [14 — Allocation Batch Rebalance & Reorder](./specs/14-allocation-rebalance-and-reorder.md) | `shipped` | 2026-12-10 |
+| [15 — Import Batch Undo & Ledger Bulk Actions](./specs/15-import-batch-undo-and-bulk-actions.md) | `shipped` | 2026-12-10 |
+| [16 — Multi-File Import, Complete Review & Duplicate Preview](./specs/16-multi-file-import-and-review.md) | `shipped` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
 
@@ -62,6 +64,8 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Per-year income goals (`goal_cents:<YYYY>`)](./decisions/2026-12-03-per-year-income-goals.md) (`2026-12-03`)
 - [Sign in with Google (backend OIDC, zero new dependencies)](./decisions/2026-12-03-google-oauth-signin.md) (`2026-12-03`)
 - [Role-Based Access Control, Dual-Actor Impersonation & Runtime App Controls](./decisions/2026-12-03-rbac-system-and-admin-console.md) (`2026-12-03`)
+- [Immutable paycheque split snapshots (`paycheque_splits`)](./decisions/2026-12-10-paycheque-split-snapshots.md) (`2026-12-10`)
+- [Import batch link (`paycheques.import_log_id`) and all-or-nothing bulk actions](./decisions/2026-12-10-import-batch-link-and-bulk-actions.md) (`2026-12-10`)
 
 ## Deployment (`deployment/`)
 

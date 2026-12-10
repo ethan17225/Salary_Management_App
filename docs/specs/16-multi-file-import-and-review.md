@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F16, L21, L22, U12]
@@ -79,12 +79,17 @@ def compute_paycheque_import_hash(
 ## Open Questions
 None (forced-duplicate `:n` hashing default accepted via roadmap plan).
 
+## Implementation Notes
+- Import triggers call `openImportDialog()` from `useDialogs()`; the dialog no longer renders its own button.
+- The truncation notice counts sheet rows including the header (`total_rows`), e.g. "Showing first 200 of 251 rows" for 250 data rows.
+- The mobile "expandable row detail" from the plan brief was not built; the review table keeps its horizontal scroll with Left/Right buttons, and Hours/Note are reachable there.
+
 ## Tasks
-- [ ] Task: Add `duplicate_of` annotation, `allow_duplicate` suffixed hashing, `total_rows` preview metadata, and `POST /api/paycheques/parse/remap` + backend tests.
+- [x] Task: Add `duplicate_of` annotation, `allow_duplicate` suffixed hashing, `total_rows` preview metadata, and `POST /api/paycheques/parse/remap` + backend tests.
   - Acceptance: Remap handles >200 rows cleanly, duplicate annotation catches both hashed and manual/edited rows, forced duplicates persist with unique hashes.
   - Verify: `cd backend && pytest && ruff check .`
   - Files: `backend/src/paycheques/{schemas,parsers,service,router}.py`, `backend/test_app.py`
-- [ ] Task: Move `ImportDialog` to `DialogProvider`, add multi-file queue UI, Hours/Note columns, large sheet server remap, duplicate Skip/Override toggle, and post-import Undo CTA.
+- [x] Task: Move `ImportDialog` to `DialogProvider`, add multi-file queue UI, Hours/Note columns, large sheet server remap, duplicate Skip/Override toggle, and post-import Undo CTA.
   - Acceptance: Frontend tests, typecheck, production build, and live browser QA pass end-to-end.
   - Verify: `cd frontend && npm test && npm run typecheck`
   - Files: `frontend/src/components/ui/dialog-provider.tsx`, `frontend/src/app/(dashboard)/layout.tsx`, `frontend/src/features/paycheques/...`

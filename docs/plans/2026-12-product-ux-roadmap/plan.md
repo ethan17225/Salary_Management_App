@@ -202,11 +202,11 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 3 — Import Confidence & Batch Recovery
 | ✓ | ID | Item | Artifact |
 |---|---|---|---|
-| [ ] | F15 | Import batch undo + ledger multi-select bulk actions | `docs/specs/15-import-batch-undo-and-bulk-actions.md` + ADR |
-| [ ] | F16 | Multi-file import, complete review table, duplicate preview | `docs/specs/16-multi-file-import-and-review.md` |
-| [ ] | L21 | Sheet mapper silently drops rows 201+ (fixed by F16) | `logic-errors/<date>-l21-sheet-mapper-200-row-truncation.md` |
-| [ ] | L22 | Same-day identical deposits silently skipped; edited rows re-import (fixed by F16) | `logic-errors/<date>-l22-import-hash-dedup-collisions.md` |
-| [ ] | U12 | Review table hides `hours`/`note`, so a row can be blocked with no way to fix it (fixed by F16) | `ui-bugs/<date>-u12-import-review-hidden-hours-note.md` |
+| [x] | F15 | Import batch undo + ledger multi-select bulk actions | `docs/specs/15-import-batch-undo-and-bulk-actions.md` + ADR |
+| [x] | F16 | Multi-file import, complete review table, duplicate preview | `docs/specs/16-multi-file-import-and-review.md` |
+| [x] | L21 | Sheet mapper silently drops rows 201+ (fixed by F16) | `logic-errors/<date>-l21-sheet-mapper-200-row-truncation.md` |
+| [x] | L22 | Same-day identical deposits silently skipped; edited rows re-import (fixed by F16) | `logic-errors/<date>-l22-import-hash-dedup-collisions.md` |
+| [x] | U12 | Review table hides `hours`/`note`, so a row can be blocked with no way to fix it (fixed by F16) | `ui-bugs/<date>-u12-import-review-hidden-hours-note.md` |
 
 ### Wave 4 — Source Hygiene
 | ✓ | ID | Item | Artifact |

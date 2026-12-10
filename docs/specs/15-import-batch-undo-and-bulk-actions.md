@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F15]
@@ -79,11 +79,11 @@ async def undo_import_batch(
 None.
 
 ## Tasks
-- [ ] Task: Add `paycheques.import_log_id` (Alembic `0007`, SQLite migration, `migrate_sqlite_to_postgres.py` FK ordering) and implement `DELETE /import-batches/{log_id}` + `POST /bulk` endpoints and tests.
+- [x] Task: Add `paycheques.import_log_id` (Alembic `0007`, SQLite migration, `migrate_sqlite_to_postgres.py` FK ordering) and implement `DELETE /import-batches/{log_id}` + `POST /bulk` endpoints and tests.
   - Acceptance: Dual-dialect schema, batch undo with completed-split guard, audit logging, and bulk delete/reassign pass all pytest & ruff checks.
   - Verify: `cd backend && pytest && ruff check .`
   - Files: `backend/alembic/versions/0007_paycheque_import_log_id.py`, `backend/src/paycheques/{models,schemas,service,router}.py`, `backend/src/database.py`, `backend/scripts/migrate_sqlite_to_postgres.py`, `backend/test_app.py`
-- [ ] Task: Add `undoImportBatchAction`, `bulkPaychequesAction`, ledger multi-select sticky bulk bar, and post-import Undo UI.
+- [x] Task: Add `undoImportBatchAction`, `bulkPaychequesAction`, ledger multi-select sticky bulk bar, and post-import Undo UI.
   - Acceptance: Schema unit tests pass, typecheck & build pass, and browser QA verifies batch undo, bulk reassign, and bulk delete.
   - Verify: `cd frontend && npm test && npm run typecheck`
   - Files: `frontend/src/types/payday.ts`, `frontend/src/features/paycheques/{actions/import-paycheques,components/paycheque-ledger,components/import-dialog}.tsx`
