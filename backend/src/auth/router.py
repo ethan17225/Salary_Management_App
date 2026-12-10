@@ -11,6 +11,7 @@ from src.auth.constants import ErrorCode, UserRole
 from src.auth.dependencies import AuthContextDep
 from src.auth.models import User
 from src.auth.schemas import (
+    AccountDeletePayload,
     AuthProvidersResponse,
     AuthResponse,
     PublicAppStatus,
@@ -19,7 +20,7 @@ from src.auth.schemas import (
     UserResponse,
     UserUpdate,
 )
-from src.auth.utils import create_access_token
+from src.auth.utils import create_access_token, verify_password
 from src.config import settings
 from src.database import DBDep
 from src.exceptions import (
@@ -30,6 +31,7 @@ from src.exceptions import (
     ServiceUnavailableError,
 )
 from src.models import ErrorResponse, OkResponse
+from src.system.service import count_active_admins, delete_user_data
 
 logger = logging.getLogger(__name__)
 
@@ -247,6 +249,49 @@ async def logout_all(
 )
 async def get_me(ctx: AuthContextDep, db: DBDep) -> UserResponse:
     return await service.build_user_response(db, ctx.user, impersonator=ctx.impersonator)
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete my account",
+    description="Deletes the signed-in user and all their data. Requires password or typed DELETE.",
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse, "description": "Not confirmed"},
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse, "description": "Not allowed"},
+    },
+)
+async def delete_me(payload: AccountDeletePayload, ctx: AuthContextDep, db: DBDep) -> Response:
+    user = ctx.user
+    if ctx.is_impersonating:
+        raise ForbiddenError("You can't delete an account while impersonating.")
+    if service.is_demo_account(user):
+        raise ForbiddenError("The demo account can't be deleted.")
+    if user.role == UserRole.ADMIN.value and user.is_active == 1:
+        if await count_active_admins(db) <= 1:
+            raise ForbiddenError("At least one active administrator account must remain.")
+    if user.has_password:
+        if not payload.password or not verify_password(payload.password, user.password_hash):
+            raise BadRequestError("That password isn't right.")
+    elif (payload.confirm or "").strip() != "DELETE":
+        raise BadRequestError("Type DELETE to confirm.")
+
+    user_id, email = user.id, user.email
+    await record_audit_log(
+        db,
+        actor=user,
+        action="account.delete",
+        target_type="user",
+        target_id=user_id,
+        summary=f"Deleted own account {email}",
+        details={"email": email},
+    )
+    await db.flush()
+    await delete_user_data(db, user_id)
+    await db.commit()
+    resp = Response(status_code=status.HTTP_204_NO_CONTENT)
+    resp.delete_cookie(key=settings.AUTH_COOKIE_NAME, path="/")
+    return resp
 
 
 @router.put(

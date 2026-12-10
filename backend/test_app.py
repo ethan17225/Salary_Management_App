@@ -5100,9 +5100,112 @@ async def test_tax_summary_csv_per_source_totals_and_reserves(client: AsyncClien
                            "100.00"]
     total = table[-1]
     assert total[0] == "Total"
+    assert total[3] == str(sum(int(r[3]) for r in table[1:-1]))
     numeric = table[1:-1]
     for col in range(5, 12):
         assert total[col] == f"{sum(int(round(float(r[col]) * 100)) for r in numeric) / 100:.2f}"
+
+
+async def _make_user(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    email: str,
+    *,
+    password: str | None = "Delete-me-123",
+    role: str = UserRole.USER.value,
+) -> tuple[int, dict[str, str]]:
+    from src.auth.utils import hash_password
+
+    async with db_session_factory() as session:
+        user = User(
+            email=email,
+            name="Throwaway",
+            password_hash=hash_password(password) if password else "",
+            created_at=datetime.now(UTC).isoformat(),
+            role=role,
+        )
+        session.add(user)
+        await session.commit()
+        token = create_access_token(
+            user.id, user.email, user.password_hash, token_version=user.token_version, role=role
+        )
+        return user.id, {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.asyncio
+async def test_account_backup_json_contents_and_secrets_excluded(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    resp = await client.get("/api/export/account.json")
+    assert resp.status_code == 200
+    assert "chequemate-backup-" in resp.headers["content-disposition"]
+    body = resp.json()
+    assert body["format"] == "chequemate-backup" and body["version"] == 1
+    for key in ("profile", "settings", "sources", "aliases", "allocation_rules", "paycheques"):
+        assert key in body
+    assert body["paycheques"]
+    assert all(isinstance(p["amount_cents"], int) for p in body["paycheques"])
+    assert "splits" in body["paycheques"][0]
+    raw = resp.text.lower()
+    assert "password_hash" not in raw and "token" not in raw
+    async with db_session_factory() as session:
+        audit = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "account.export"))
+        ).scalar_one()
+        assert audit.target_id is not None
+
+
+@pytest.mark.asyncio
+async def test_delete_me_password_confirm_demo_and_last_admin_guards(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    demo = await client.request("DELETE", "/api/auth/me", json={"confirm": "DELETE"})
+    assert demo.status_code == 403
+
+    uid, headers = await _make_user(db_session_factory, "delete-me@example.com")
+    src = await client.post("/api/sources", json={"name": "Doomed Co"}, headers=headers)
+    assert (
+        await client.post(
+            "/api/paycheques",
+            json={"source_id": src.json()["id"], "paid_on": "2026-01-02", "amount": "10.00"},
+            headers=headers,
+        )
+    ).status_code == 201
+    wrong = await client.request(
+        "DELETE", "/api/auth/me", json={"password": "nope"}, headers=headers
+    )
+    assert wrong.status_code == 400
+    ok = await client.request(
+        "DELETE", "/api/auth/me", json={"password": "Delete-me-123"}, headers=headers
+    )
+    assert ok.status_code == 204
+    assert 'max-age=0' in ok.headers["set-cookie"].lower()
+    assert (await client.get("/api/state", headers=headers)).status_code == 401
+    async with db_session_factory() as session:
+        assert await session.get(User, uid) is None
+        left = (
+            await session.execute(
+                select(func.count()).select_from(Source).where(Source.user_id == uid)
+            )
+        ).scalar_one()
+        assert left == 0
+
+    _, oauth_headers = await _make_user(db_session_factory, "oauth-only@example.com", password=None)
+    assert (
+        await client.request("DELETE", "/api/auth/me", json={}, headers=oauth_headers)
+    ).status_code == 400
+    assert (
+        await client.request(
+            "DELETE", "/api/auth/me", json={"confirm": "DELETE"}, headers=oauth_headers
+        )
+    ).status_code == 204
+
+    _, admin_headers = await _make_user(
+        db_session_factory, "solo-admin@example.com", role=UserRole.ADMIN.value
+    )
+    solo = await client.request(
+        "DELETE", "/api/auth/me", json={"password": "Delete-me-123"}, headers=admin_headers
+    )
+    assert solo.status_code == 403
 
 
 if __name__ == "__main__":

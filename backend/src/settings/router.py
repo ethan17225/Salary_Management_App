@@ -1,4 +1,7 @@
+from datetime import date
+
 from fastapi import APIRouter, status
+from fastapi.responses import JSONResponse
 
 from src.auth.dependencies import AuthContextDep, CurrentUserDep
 from src.database import DBDep
@@ -42,6 +45,20 @@ async def update_settings(
 ) -> OkResponse:
     await service.update_goal(db, payload, current_user.id)
     return OkResponse()
+
+
+@router.get(
+    "/export/account.json",
+    status_code=status.HTTP_200_OK,
+    summary="Download a full account backup",
+    description="Versioned JSON with profile, settings, sources, aliases, rules, and paycheques.",
+)
+async def export_account_backup(db: DBDep, current_user: CurrentUserDep) -> JSONResponse:
+    backup = await service.build_account_backup(db, current_user)
+    filename = f"chequemate-backup-{date.today().isoformat()}.json"
+    return JSONResponse(
+        content=backup, headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
 
 
 @router.put(

@@ -82,6 +82,11 @@ class UserLogin(CustomModel):
         return _validate_password(value, enforce_min=False)
 
 
+class AccountDeletePayload(CustomModel):
+    password: str | None = None
+    confirm: str | None = None
+
+
 class UserUpdate(CustomModel):
     name: str
     current_password: str | None = None

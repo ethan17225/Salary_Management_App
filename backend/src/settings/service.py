@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.admin.config_service import record_audit_log
 from src.allocations import AllocationRuleResponse, list_allocations
 from src.auth import service as auth_service
 from src.auth.models import User
@@ -16,6 +17,7 @@ from src.settings.schemas import (
     StateResponse,
 )
 from src.sources import service as sources_service
+from src.sources.models import SourceAlias
 from src.sources.schemas import SourceResponse
 
 GOAL_KEY = "goal_cents"
@@ -68,6 +70,44 @@ async def update_goal(db: AsyncSession, payload: GoalUpdate, user_id: int) -> No
     else:
         await _set_or_clear_setting(db, user_id, GOAL_KEY, payload.goal)
     await db.commit()
+
+
+async def build_account_backup(db: AsyncSession, user: User) -> dict:
+    """Versioned JSON backup of everything the user owns. Never includes secrets."""
+    sources = await sources_service.list_sources(db, user.id)
+    paycheques = await paycheques_service.list_paycheques(db, user.id)
+    aliases = (
+        await db.execute(
+            select(SourceAlias).where(SourceAlias.user_id == user.id).order_by(SourceAlias.id)
+        )
+    ).scalars().all()
+    backup = {
+        "format": "chequemate-backup",
+        "version": 1,
+        "exported_at": datetime.now(UTC).isoformat(),
+        "profile": {"name": user.name, "email": user.email, "created_at": user.created_at},
+        "settings": await get_settings_dict(db, user.id),
+        "sources": [SourceResponse.model_validate(s).model_dump(mode="json") for s in sources],
+        "aliases": [{"raw_name": a.raw_name, "source_id": a.source_id} for a in aliases],
+        "allocation_rules": [
+            AllocationRuleResponse.model_validate(r).model_dump(mode="json")
+            for r in await list_allocations(db, user.id)
+        ],
+        "paycheques": [
+            p.model_dump(mode="json")
+            for p in await paycheques_service.serialize_paycheques(db, user.id, paycheques)
+        ],
+    }
+    await record_audit_log(
+        db,
+        actor=user,
+        action="account.export",
+        target_type="user",
+        target_id=user.id,
+        summary=f"Downloaded full backup ({len(paycheques)} paycheques)",
+        commit=True,
+    )
+    return backup
 
 
 async def get_full_state(

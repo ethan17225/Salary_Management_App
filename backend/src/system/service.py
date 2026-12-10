@@ -316,6 +316,28 @@ async def revoke_user_sessions(
     return await get_system_user_summary(db, target)
 
 
+async def count_active_admins(db: AsyncSession) -> int:
+    return await _count_active_admins(db)
+
+
+async def delete_user_data(db: AsyncSession, user_id: int) -> None:
+    """Delete a user and everything they own without committing."""
+    # FK-safe order: paycheques.source_id uses ON DELETE RESTRICT
+    for model in (
+        PaychequeSplit,
+        Paycheque,
+        SourceAlias,
+        ImportPipelineLog,
+        BenchmarkRun,
+        AllocationRule,
+        Setting,
+        Source,
+        UserIdentity,
+    ):
+        await db.execute(delete(model).where(model.user_id == user_id))
+    await db.execute(delete(User).where(User.id == user_id))
+
+
 async def delete_system_user(
     db: AsyncSession,
     ctx: AuthContext,
@@ -335,21 +357,7 @@ async def delete_system_user(
 
     target_email = target.email
     target_role = target.role
-
-    # FK-safe order: paycheques.source_id uses ON DELETE RESTRICT
-    for model in (
-        PaychequeSplit,
-        Paycheque,
-        SourceAlias,
-        ImportPipelineLog,
-        BenchmarkRun,
-        AllocationRule,
-        Setting,
-        Source,
-        UserIdentity,
-    ):
-        await db.execute(delete(model).where(model.user_id == target.id))
-    await db.execute(delete(User).where(User.id == target.id))
+    await delete_user_data(db, target.id)
 
     await record_audit_log(
         db,
