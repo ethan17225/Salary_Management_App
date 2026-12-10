@@ -8,7 +8,7 @@
 
 ChequeMate is engineered for clean, exact visibility into net and gross earnings from the **income side** of personal finance:
 
-- **Integer-Cents Precision**: All monetary amounts (`amount_cents`, `gross_cents`, `tax_cents`, `deductions_cents`, `goal_cents`) and rates (`tax_reserve_bps`, `weight_bps`) are stored and calculated as exact integers, eliminating floating-point rounding drift.
+- **Integer-Cents Precision**: All monetary amounts (`amount_cents`, `gross_cents`, `tax_cents`, `deductions_cents`, `reimbursement_cents`, `fixed_cents`, `goal_cents`) and rates (`tax_reserve_bps`, `weight_bps`) are stored and calculated as exact integers, eliminating floating-point rounding drift.
 - **Paystub & Contractor Tax Intelligence**: Optional Gross Pay, Income Tax Withheld, and Deductions tracking alongside automatic contractor tax reserve set-aside calculations.
 - **Pay-Yourself-First Allocations**: Deterministic integer-cent distribution across custom spending, savings, and investment buckets using the Largest Remainder Method.
 - **Explicit Schedules & Predictive Paydays**: Per-source `pay_schedule` support (`auto`, `weekly`, `biweekly`, `semimonthly`, `monthly`, `irregular`) with 1-click `"Log"` prefill from the dashboard.
@@ -138,12 +138,12 @@ flowchart TD
 
 ## 4. Data Integrity & Business Rules
 
-1. **Integer Cents & Basis Points**: Currency values (`amount_cents`, `gross_cents`, `tax_cents`, `deductions_cents`, `goal_cents`) and percentages (`tax_reserve_bps`, `weight_bps`) are persisted as integers.
+1. **Integer Cents & Basis Points**: Currency values (`amount_cents`, `gross_cents`, `tax_cents`, `deductions_cents`, `reimbursement_cents`, `fixed_cents`, `goal_cents`) and percentages (`tax_reserve_bps`, `weight_bps`) are persisted as integers.
 2. **Database Integrity Constraints**:
    - `sources`: Unique case-insensitive `name` (`COLLATE NOCASE`), `kind IN ('job', 'government', 'other')`, `is_tax_withheld IN (0, 1)`, `tax_reserve_bps BETWEEN 0 AND 6000`, `pay_schedule IN ('auto', 'weekly', 'biweekly', 'semimonthly', 'monthly', 'irregular')`.
-   - `paycheques`: `FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE RESTRICT`, `FOREIGN KEY (import_log_id) REFERENCES import_pipeline_logs(id) ON DELETE SET NULL`, `date(paid_on) = paid_on`, `amount_cents > 0`, `reimbursement_cents IS NULL OR reimbursement_cents >= 0`, `gross_cents IS NULL OR gross_cents + COALESCE(reimbursement_cents, 0) >= amount_cents`, `tax_cents >= 0`, `deductions_cents >= 0`, `hours > 0`, and partial unique index `idx_paycheques_import_hash` on `import_hash WHERE import_hash IS NOT NULL`.
+   - `paycheques`: `FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE RESTRICT`, `FOREIGN KEY (import_log_id) REFERENCES import_pipeline_logs(id) ON DELETE SET NULL`, `date(paid_on) = paid_on`, `amount_cents > 0`, `reimbursement_cents IS NULL OR (reimbursement_cents >= 0 AND reimbursement_cents < amount_cents)`, `gross_cents IS NULL OR gross_cents + COALESCE(reimbursement_cents, 0) >= amount_cents`, `tax_cents >= 0`, `deductions_cents >= 0`, `hours > 0`, and partial unique index `idx_paycheques_import_hash` on `import_hash WHERE import_hash IS NOT NULL`.
    - `paycheque_splits`: Immutable per-paycheque split snapshots (`kind IN ('tax_reserve', 'bucket')`, `rule_id` FK `ON DELETE SET NULL`, `amount_cents >= 0`, `completed_at` nullable ISO-8601 UTC) written atomically on paycheque create/import and cascaded on paycheque delete.
-   - `allocation_rules`: Unique case-insensitive `name` per scope (`user_id`, `source_id`), `category IN ('essentials', 'investments', 'savings', 'lifestyle')`, XOR constraint requiring exactly one of `weight_bps` (`1..10000`) or `fixed_cents` (`> 0`), optional `source_id` FK (`ON DELETE CASCADE`), 6-digit hex `color`, `active IN (0, 1)`, and total active percentage sum `<= 10000` bps per scope enforced under a user row lock.
+   - `allocation_rules`: Unique case-insensitive `name` per scope (`user_id`, `COALESCE(source_id, 0)` via `uq_allocation_rules_user_scope_lower_name`), `category IN ('essentials', 'investments', 'savings', 'lifestyle')`, XOR constraint requiring exactly one of `weight_bps` (`1..10000`) or `fixed_cents` (`> 0`), optional `source_id` FK (`ON DELETE CASCADE`), 6-digit hex `color`, `active IN (0, 1)`, and total active percentage sum `<= 10000` bps per scope enforced under a user row lock.
    - `source_aliases`: Unique case-insensitive `raw_name` (1–60 chars) with `FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE`, persisted on import commit and manageable per source.
    - `password_reset_tokens`: Single-use SHA-256 hashed tokens (`expires_at`, `used_at`, `user_id` FK `ON DELETE CASCADE`) for SMTP-gated password resets.
    - `import_pipeline_logs`: Persists `parse` / `import` run telemetry (`stage`, `status`, optional `parse_log_id` self-FK `ON DELETE SET NULL`, `parser_used`, timings, `steps_json`, and compacted `response_json`).
@@ -190,7 +190,7 @@ flowchart TD
 | `POST` | `/api/sources` | Create an income source | `{ name, kind, color, archived, is_tax_withheld, tax_reserve_bps, pay_schedule }` | `{"id": int}` |
 | `PUT` | `/api/sources/{id}` | Update an income source | Same as create payload | `{"ok": true}` |
 | `DELETE` | `/api/sources/{id}` | Delete a source (blocked if paycheques exist) | *None* | `{"ok": true}` |
-| `POST` | `/api/sources/{id}/merge` | Merge source paycheques & aliases into another source | `{ target_source_id, keep_name_as_alias? }` | `{ ok, moved_paycheques, moved_aliases }` |
+| `POST` | `/api/sources/{id}/merge` | Merge source paycheques, rules & aliases into another source | `{ target_source_id, keep_name_as_alias? }` | `{ ok, moved_paycheques, moved_aliases, dropped_rules_count }` |
 | `GET` | `/api/sources/{id}/aliases` | List learned import aliases for a source | *None* | `SourceAliasResponse[]` |
 | `DELETE` | `/api/sources/aliases/{alias_id}` | Remove a learned import alias | *None* | `{"ok": true}` |
 | `PUT` | `/api/settings` | Set yearly income goals or display currency | `{ goal?, year?, currency? }` | `{"ok": true}` |

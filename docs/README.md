@@ -54,10 +54,17 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 
 ## Archived Initiatives (`archive/`)
 
+- [2026-12 Roadmap Post-Review Fixes & Security Hardening](./archive/2026-12-roadmap-post-review-fixes/plan.md) (`shipped`, 2026-12-10)
 - [2026-12 Product & UX Roadmap — Execution Plan](./archive/2026-12-product-ux-roadmap/plan.md) (`shipped`, 2026-12-10)
 - [2026-11 UI/UX Overhaul — Master Plan](./archive/2026-11-ui-ux-overhaul/master-plan.md) (`shipped`, includes `refactor/01..07` and `ui-audit/01..10`)
 
 ## Captured Solutions (`solutions/`)
+
+- [Post-Review Reimbursement Tax Retention & Earned Net](./solutions/logic-errors/2026-12-10-reimbursement-tax-retention-and-earned-net.md) (`2026-12-10`)
+- [Per-Scope Allocation Names & Lossless Source Merge](./solutions/logic-errors/2026-12-10-source-merge-and-per-scope-allocation-names.md) (`2026-12-10`)
+- [Single-Use Password Reset Tokens & Impersonation Audit Attribution](./solutions/2026-12-10-password-reset-token-revocation-and-impersonation-audit.md) (`2026-12-10`)
+- [SQLite `init_db()` Transaction Wrapper Detection](./solutions/logic-errors/2026-12-10-sqlite-init-db-in-transaction-detection.md) (`2026-12-10`)
+- ["Money to Move" Filter, Local Dates & Reactive Display Currency](./solutions/ui-bugs/2026-12-10-transfers-to-move-filter-currency-and-local-dates.md) (`2026-12-10`)
 
 - [Product & UX Roadmap Audit Solutions (`2026-12-10`, `L01`–`L22`, `U01`–`U13`, `R01`–`R05`, `S01`, plus Alembic `op.f` naming fix)](./solutions/) (`2026-12-10`, 42 fixes documented individually across `logic-errors/`, `ui-bugs/`, and root)
 - [Whole-Repo Quality & Security Review Solutions (`2026-12-09-01` .. `2026-12-09-36`)](./solutions/) (`2026-12-09`, 36 fixes documented individually)

@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 source: 2026-12-10 Post-Roadmap Comprehensive Code & Security Review (`0eb8c11..826580d`)
 ---
@@ -48,13 +48,13 @@ Tracks all 34 findings from the post-roadmap code and security review (Waves A�
 - [x] #22, #29a–b, #32 Local-tz `localDateLabel` for `completed_at`, `completed_at DESC` sort + truncation indicator, `TaxReserveChecklistCard` scope copy, YoY delta `coveredPaychequeCount > 0` guard
 
 ### Wave E — Display Currency, Import Review, Resilience, Navigation & Lean Cleanup
-- [ ] #15, #30a, #34a Chart.js currency `useEffect` deps + `HeroTotalCounter` `fmt` dep, `SourceSplitChart` `activeYear`, empty-month click guard, `sr-only` focus classes
-- [ ] #23 & #24 Currency `symbol` in labels, `[$€£,\s]` stripping in money parsers/search, `SourcePaychequeLedger` search parity, `shortCurrency` negatives
-- [ ] #26 `sheet-mapper.ts` 60-char `raw_source_name` truncation & CSV unescape & numeric check; `reconcileEditedImportRow` warning matching & gross-only fix; `fillMissingSource` & `allow_duplicate` fixes
-- [ ] #27 & #31 Proxy 503 catch, `DashboardLayout` `getPaychequesData` guard, `global-error.tsx` CSS, `actionError()` in 20 admin/system/benchmark/import-log actions, shared login redirect & cookie helpers
-- [ ] #30b–e & #33 User-scoped onboarding `localStorage` + `withYearQuery`, `/paycheques?import=1` & `sort` sync, `SourceDialog` `?year=` & clean archive, `irregular` cadence label, `tz` cookie `; secure` + first-visit refresh
+- [x] #15, #30a, #34a Chart.js currency `useEffect` deps + `HeroTotalCounter` `fmt` dep, `SourceSplitChart` `activeYear`, empty-month click guard, `sr-only` focus classes
+- [x] #23 & #24 Currency `symbol` in labels, `[$€£,\s]` stripping in money parsers/search, `SourcePaychequeLedger` search parity, `shortCurrency` negatives
+- [x] #26 `sheet-mapper.ts` 60-char `raw_source_name` truncation & CSV unescape & numeric check; `reconcileEditedImportRow` warning matching & gross-only fix; `fillMissingSource` & `allow_duplicate` fixes
+- [x] #27 & #31 Proxy 503 catch, `DashboardLayout` `getPaychequesData` guard, `global-error.tsx` CSS, `actionError()` in 20 admin/system/benchmark/import-log actions, shared login redirect & cookie helpers
+- [x] #30b–e & #33 User-scoped onboarding `localStorage` + `withYearQuery`, `/paycheques?import=1` & `sort` sync, `SourceDialog` `?year=` & clean archive, `irregular` cadence label, `tz` cookie `; secure` + first-visit refresh
 
 ### Wave F — Documentation, Knowledge Graph & Verification
-- [ ] Solution docs in `docs/solutions/` (`ce-compound`)
-- [ ] Update `docs/README.md` & `PROJECT_OVERVIEW.md`, archive plan, refresh `graphify update .`
-- [ ] Full backend + frontend + Postgres + Docker + `agent-browser` verification
+- [x] Solution docs in `docs/solutions/` (`ce-compound`)
+- [x] Update `docs/README.md` & `PROJECT_OVERVIEW.md`, archive plan, refresh `graphify update .`
+- [x] Full backend + frontend + Postgres + Docker + `agent-browser` verification
