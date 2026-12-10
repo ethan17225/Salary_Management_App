@@ -103,6 +103,68 @@ def compact_submitted_rows(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+async def build_import_log_entry(
+    db: AsyncSession,
+    *,
+    user_id: int,
+    stage: Literal["parse", "import"],
+    status: Literal["ok", "error"],
+    duration_ms: int,
+    steps: list[dict[str, Any]] | None = None,
+    response_data: dict[str, Any] | None = None,
+    parse_log_id: int | None = None,
+    filename: str | None = None,
+    file_size_bytes: int | None = None,
+    file_sha256: str | None = None,
+    detected_mime: str | None = None,
+    ocr_runtime: str | None = None,
+    vision_model: str | None = None,
+    parser_used: str | None = None,
+    used_llm_fallback: bool = False,
+    row_count: int = 0,
+    warning_count: int = 0,
+    error_message: str | None = None,
+    benchmark_run_id: int | None = None,
+) -> ImportPipelineLog:
+    resolved_parse_log_id: int | None = None
+    if parse_log_id is not None and parse_log_id > 0:
+        existing = await db.execute(
+            select(ImportPipelineLog.id).where(
+                ImportPipelineLog.id == parse_log_id,
+                ImportPipelineLog.user_id == user_id,
+            )
+        )
+        if existing.scalar_one_or_none() is not None:
+            resolved_parse_log_id = parse_log_id
+
+    return ImportPipelineLog(
+        user_id=user_id,
+        created_at=datetime.now(UTC).isoformat(timespec="milliseconds"),
+        stage=stage,
+        status=status,
+        parse_log_id=resolved_parse_log_id,
+        filename=filename,
+        file_size_bytes=file_size_bytes,
+        file_sha256=file_sha256,
+        detected_mime=detected_mime,
+        ocr_runtime=ocr_runtime,
+        vision_model=vision_model,
+        parser_used=parser_used,
+        used_llm_fallback=1 if used_llm_fallback else 0,
+        duration_ms=max(0, duration_ms),
+        row_count=max(0, row_count),
+        warning_count=max(0, warning_count),
+        error_message=error_message,
+        steps_json=json.dumps(steps or [], default=str, ensure_ascii=False),
+        response_json=(
+            json.dumps(response_data, default=str, ensure_ascii=False)
+            if response_data is not None
+            else None
+        ),
+        benchmark_run_id=benchmark_run_id,
+    )
+
+
 async def save_import_log(
     db: AsyncSession,
     *,
@@ -128,23 +190,15 @@ async def save_import_log(
 ) -> int | None:
     """Persist a pipeline log row on the injected session; never raises to callers."""
     try:
-        resolved_parse_log_id: int | None = None
-        if parse_log_id is not None and parse_log_id > 0:
-            existing = await db.execute(
-                select(ImportPipelineLog.id).where(
-                    ImportPipelineLog.id == parse_log_id,
-                    ImportPipelineLog.user_id == user_id,
-                )
-            )
-            if existing.scalar_one_or_none() is not None:
-                resolved_parse_log_id = parse_log_id
-
-        entry = ImportPipelineLog(
+        entry = await build_import_log_entry(
+            db,
             user_id=user_id,
-            created_at=datetime.now(UTC).isoformat(timespec="milliseconds"),
             stage=stage,
             status=status,
-            parse_log_id=resolved_parse_log_id,
+            duration_ms=duration_ms,
+            steps=steps,
+            response_data=response_data,
+            parse_log_id=parse_log_id,
             filename=filename,
             file_size_bytes=file_size_bytes,
             file_sha256=file_sha256,
@@ -152,17 +206,10 @@ async def save_import_log(
             ocr_runtime=ocr_runtime,
             vision_model=vision_model,
             parser_used=parser_used,
-            used_llm_fallback=1 if used_llm_fallback else 0,
-            duration_ms=max(0, duration_ms),
-            row_count=max(0, row_count),
-            warning_count=max(0, warning_count),
+            used_llm_fallback=used_llm_fallback,
+            row_count=row_count,
+            warning_count=warning_count,
             error_message=error_message,
-            steps_json=json.dumps(steps or [], default=str, ensure_ascii=False),
-            response_json=(
-                json.dumps(response_data, default=str, ensure_ascii=False)
-                if response_data is not None
-                else None
-            ),
             benchmark_run_id=benchmark_run_id,
         )
         db.add(entry)

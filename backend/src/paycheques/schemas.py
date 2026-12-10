@@ -139,6 +139,7 @@ class PaychequeResponse(CustomModel):
     deductions_cents: int | None = None
     hours: float | None = None
     note: str
+    import_log_id: int | None = None
     splits: list[PaychequeSplitResponse] = Field(default_factory=list)
 
 
@@ -224,6 +225,30 @@ class PaychequeImportResponse(CustomModel):
     created_sources: int
     error_count: int
     errors: list[dict[str, Any]]
+    import_log_id: int | None = None
+
+
+class ImportBatchUndoResponse(CustomModel):
+    ok: bool = True
+    deleted_count: int
+
+
+class BulkPaychequeActionPayload(CustomModel):
+    action: Literal["delete", "reassign"]
+    ids: list[int] = Field(min_length=1, max_length=500)
+    source_id: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def validate_action_fields(self) -> "BulkPaychequeActionPayload":
+        if self.action == "reassign" and self.source_id is None:
+            raise ValueError("source_id is required when reassigning paycheques.")
+        return self
+
+
+class BulkPaychequeActionResponse(CustomModel):
+    ok: bool = True
+    affected_count: int
+    splits_stale_count: int = 0
 
 
 class ImportPipelineLogSummary(CustomModel):

@@ -9,22 +9,23 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.admin.config_service import get_active_parse_config
+from src.admin.config_service import get_active_parse_config, record_audit_log
 from src.allocations import AllocationRule, allocate_cents_largest_remainder, list_allocations
 from src.auth.models import User
 from src.config import settings
 from src.exceptions import BadRequestError, NotFoundError, is_fk_violation
 from src.paycheques import import_logs
 from src.paycheques.constants import MAX_HOURS, MAX_NOTE_LENGTH, ErrorCode
-from src.paycheques.exceptions import InvalidSourceReference
+from src.paycheques.exceptions import BatchHasCompletedSplitsError, InvalidSourceReference
 from src.paycheques.import_logs import PipelineTrace
 from src.paycheques.models import ImportPipelineLog, Paycheque, PaychequeSplit
 from src.paycheques.parsers import detect_mime, parse_upload
 from src.paycheques.schemas import (
+    BulkPaychequeActionPayload,
     ParseResponse,
     PaychequeCreate,
     PaychequeImportPayload,
@@ -623,7 +624,12 @@ async def build_export_csv(
 
 
 async def import_paycheques_batch(
-    db: AsyncSession, payload: PaychequeImportPayload, user_id: int
+    db: AsyncSession,
+    payload: PaychequeImportPayload,
+    user_id: int,
+    *,
+    step_output: dict[str, Any] | None = None,
+    started_at: float | None = None,
 ) -> PaychequeImportResponse:
     raw_rows: list[dict[str, Any]]
     if payload.csv_text is not None:
@@ -815,23 +821,178 @@ async def import_paycheques_batch(
         except ValueError as exc:
             errors.append({"row": row_num, "error": str(exc)})
 
+    t0 = started_at if started_at is not None else time.monotonic()
     try:
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        log_entry = await import_logs.build_import_log_entry(
+            db,
+            user_id=user_id,
+            stage="import",
+            status="ok",
+            duration_ms=elapsed_ms,
+            parse_log_id=payload.parse_log_id,
+            row_count=imported_count + skipped_duplicates + len(errors),
+            warning_count=len(errors),
+            steps=[
+                {
+                    "step": "import_commit",
+                    "status": "ok",
+                    "duration_ms": elapsed_ms,
+                    "output": step_output or {},
+                }
+            ],
+        )
+        db.add(log_entry)
+        await db.flush()
+
         if imported_pairs:
+            for new_paycheque, _ in imported_pairs:
+                new_paycheque.import_log_id = log_entry.id
             await db.flush()
             for new_paycheque, src in imported_pairs:
                 splits = build_paycheque_splits(new_paycheque, src, rules)
                 if splits:
                     db.add_all(splits)
+
+        response = PaychequeImportResponse(
+            ok=True,
+            imported_count=imported_count,
+            skipped_duplicates=skipped_duplicates,
+            created_sources=created_sources,
+            error_count=len(errors),
+            errors=errors,
+            import_log_id=log_entry.id,
+        )
+        final_elapsed_ms = int((time.monotonic() - t0) * 1000)
+        log_entry.duration_ms = max(0, final_elapsed_ms)
+        log_entry.steps_json = json.dumps(
+            [
+                {
+                    "step": "import_commit",
+                    "status": "ok",
+                    "duration_ms": max(0, final_elapsed_ms),
+                    "output": step_output or {},
+                }
+            ],
+            default=str,
+            ensure_ascii=False,
+        )
+        log_entry.response_json = json.dumps(
+            response.model_dump(mode="json"), default=str, ensure_ascii=False
+        )
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
         raise BadRequestError("Failed to commit CSV import batch.") from exc
 
-    return PaychequeImportResponse(
-        ok=True,
-        imported_count=imported_count,
-        skipped_duplicates=skipped_duplicates,
-        created_sources=created_sources,
-        error_count=len(errors),
-        errors=errors,
+    return response
+
+
+async def undo_import_batch(
+    db: AsyncSession,
+    current_user: User,
+    log_id: int,
+    *,
+    force: bool = False,
+) -> int:
+    batch_rows = (
+        await db.execute(
+            select(Paycheque).where(
+                Paycheque.user_id == current_user.id,
+                Paycheque.import_log_id == log_id,
+            )
+        )
+    ).scalars().all()
+    if not batch_rows:
+        raise NotFoundError("Import batch not found or already undone.")
+
+    paycheque_ids = [row.id for row in batch_rows]
+    completed_count = int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(PaychequeSplit)
+                .where(
+                    PaychequeSplit.user_id == current_user.id,
+                    PaychequeSplit.paycheque_id.in_(paycheque_ids),
+                    PaychequeSplit.completed_at.is_not(None),
+                )
+            )
+        ).scalar_one()
+        or 0
     )
+    if completed_count > 0 and not force:
+        raise BatchHasCompletedSplitsError(completed_count)
+
+    await db.execute(
+        delete(Paycheque).where(
+            Paycheque.user_id == current_user.id,
+            Paycheque.id.in_(paycheque_ids),
+        )
+    )
+    await record_audit_log(
+        db,
+        actor=current_user,
+        action="paycheques.import_batch_undo",
+        target_type="import_log",
+        target_id=log_id,
+        summary=f"Undid import batch #{log_id} ({len(paycheque_ids)} paycheques)",
+        details={"deleted_count": len(paycheque_ids), "forced": force},
+    )
+    await db.commit()
+    return len(paycheque_ids)
+
+
+async def bulk_paycheques_action(
+    db: AsyncSession,
+    user_id: int,
+    payload: BulkPaychequeActionPayload,
+) -> tuple[int, int]:
+    unique_ids = list(dict.fromkeys(payload.ids))
+    rows = (
+        await db.execute(
+            select(Paycheque).where(
+                Paycheque.user_id == user_id,
+                Paycheque.id.in_(unique_ids),
+            )
+        )
+    ).scalars().all()
+    if len(rows) != len(unique_ids):
+        raise NotFoundError("One or more paycheques were not found.")
+
+    if payload.action == "delete":
+        await db.execute(
+            delete(Paycheque).where(
+                Paycheque.user_id == user_id,
+                Paycheque.id.in_(unique_ids),
+            )
+        )
+        await db.commit()
+        return len(rows), 0
+
+    assert payload.source_id is not None
+    target_source = await _assert_owned_source(db, payload.source_id, user_id)
+    rules = await list_allocations(db, user_id)
+    splits_by_pid = await load_splits_by_paycheque_ids(db, user_id, unique_ids)
+
+    stale_count = 0
+    for row in rows:
+        row.source_id = target_source.id
+        row.import_hash = None
+        existing_splits = splits_by_pid.get(row.id, [])
+        if any(s.completed_at is not None for s in existing_splits):
+            stale_count += 1
+        else:
+            if existing_splits:
+                await db.execute(
+                    delete(PaychequeSplit).where(
+                        PaychequeSplit.paycheque_id == row.id,
+                        PaychequeSplit.user_id == user_id,
+                    )
+                )
+            new_splits = build_paycheque_splits(row, target_source, rules)
+            if new_splits:
+                db.add_all(new_splits)
+
+    await db.commit()
+    return len(rows), stale_count

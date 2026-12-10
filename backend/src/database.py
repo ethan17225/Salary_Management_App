@@ -647,6 +647,12 @@ def ensure_schema_migrations(conn: Any) -> None:
             conn,
             f"ALTER TABLE paycheques ADD COLUMN user_id INTEGER NOT NULL DEFAULT {owner_id}",
         )
+    if paycheque_cols and "import_log_id" not in paycheque_cols:
+        _exec_sql(
+            conn,
+            "ALTER TABLE paycheques ADD COLUMN import_log_id INTEGER NULL "
+            "REFERENCES import_pipeline_logs(id) ON DELETE SET NULL",
+        )
     if log_cols and "user_id" not in log_cols:
         _exec_sql(
             conn,
@@ -690,6 +696,10 @@ def ensure_schema_migrations(conn: Any) -> None:
             conn,
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_paycheques_import_hash "
             "ON paycheques (import_hash) WHERE import_hash IS NOT NULL",
+        )
+        _exec_sql(
+            conn,
+            "CREATE INDEX IF NOT EXISTS idx_paycheques_import_log_id ON paycheques (import_log_id)",
         )
     _exec_sql(
         conn,

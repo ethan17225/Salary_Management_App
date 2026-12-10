@@ -3,6 +3,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response, UploadFile, status
+from fastapi.responses import JSONResponse
 
 from src.admin.config_service import (
     get_effective_app_config,
@@ -15,11 +16,14 @@ from src.exceptions import BadRequestError, NotFoundError
 from src.models import CreatedResponse, ErrorResponse, OkResponse
 from src.paycheques import import_logs, service
 from src.paycheques.dependencies import ValidPaychequeDep
-from src.paycheques.exceptions import FileTooLarge
+from src.paycheques.exceptions import BatchHasCompletedSplitsError, FileTooLarge
 from src.paycheques.schemas import (
     BackfillSplitsResponse,
+    BulkPaychequeActionPayload,
+    BulkPaychequeActionResponse,
     BulkSplitsCompletePayload,
     BulkSplitsCompleteResponse,
+    ImportBatchUndoResponse,
     ImportLogCreate,
     ImportLogUpdate,
     ImportPipelineLogDetail,
@@ -187,6 +191,66 @@ async def bulk_complete_paycheque_splits(
 
 
 @router.delete(
+    "/import-batches/{log_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=ImportBatchUndoResponse,
+    summary="Undo an import batch",
+    description=(
+        "Deletes all paycheques belonging to the current user from the specified import log batch."
+    ),
+    responses={
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Batch not found"},
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "Batch has completed transfer splits requiring confirmation",
+        },
+    },
+)
+async def undo_import_batch(
+    log_id: int,
+    db: DBDep,
+    current_user: CurrentUserDep,
+    force: Annotated[bool, Query()] = False,
+) -> ImportBatchUndoResponse | JSONResponse:
+    try:
+        deleted_count = await service.undo_import_batch(db, current_user, log_id, force=force)
+    except BatchHasCompletedSplitsError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "error": str(exc),
+                "completed_split_count": exc.completed_split_count,
+            },
+        )
+    return ImportBatchUndoResponse(ok=True, deleted_count=deleted_count)
+
+
+@router.post(
+    "/bulk",
+    status_code=status.HTTP_200_OK,
+    summary="Bulk delete or reassign paycheques",
+    description="Atomically deletes or reassigns multiple paycheques owned by the current user.",
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "model": ErrorResponse,
+            "description": "One or more paycheques not found",
+        },
+    },
+)
+async def bulk_paycheques_action(
+    payload: BulkPaychequeActionPayload,
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> BulkPaychequeActionResponse:
+    affected_count, stale_count = await service.bulk_paycheques_action(
+        db, current_user.id, payload
+    )
+    return BulkPaychequeActionResponse(
+        ok=True, affected_count=affected_count, splits_stale_count=stale_count
+    )
+
+
+@router.delete(
     "/{paycheque_id}",
     status_code=status.HTTP_200_OK,
     summary="Delete a paycheque",
@@ -238,28 +302,9 @@ async def import_paycheques(
         step_output["csv_chars"] = len(payload.csv_text)
 
     try:
-        result = await service.import_paycheques_batch(db, payload, user_id)
-        elapsed_ms = int((time.monotonic() - t0) * 1000)
-        await import_logs.save_import_log(
-            db,
-            user_id=user_id,
-            stage="import",
-            status="ok",
-            duration_ms=elapsed_ms,
-            parse_log_id=payload.parse_log_id,
-            row_count=result.imported_count + result.skipped_duplicates + result.error_count,
-            warning_count=result.error_count,
-            steps=[
-                {
-                    "step": "import_commit",
-                    "status": "ok",
-                    "duration_ms": elapsed_ms,
-                    "output": step_output,
-                }
-            ],
-            response_data=result.model_dump(mode="json"),
+        return await service.import_paycheques_batch(
+            db, payload, user_id, step_output=step_output, started_at=t0
         )
-        return result
     except Exception as exc:
         await db.rollback()
         elapsed_ms = int((time.monotonic() - t0) * 1000)

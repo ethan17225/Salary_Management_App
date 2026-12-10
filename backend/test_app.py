@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import src.allocations  # noqa: F401
 from scripts.migrate_sqlite_to_postgres import _read_sqlite_snapshot, migrate_sqlite_to_postgres
+from src.admin.models import AuditLog
 from src.allocations import AllocationRule, allocate_cents_largest_remainder
 from src.auth.constants import UserRole
 from src.auth.models import User
@@ -4547,6 +4548,191 @@ async def test_allocations_batch_rebalance_reorder_and_restore(client: AsyncClie
         r["name"] for r in rebalanced_rules
     ]
     assert restored.json()["total_active_bps"] == 10000
+
+
+@pytest.mark.asyncio
+async def test_import_batch_undo_and_completed_split_guard(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    assert (
+        await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    ).status_code == 200
+
+    imp = await client.post(
+        "/api/paycheques/import",
+        json={
+            "rows": [
+                {"source_name": "Kung Fu Tea", "paid_on": "2026-12-01", "amount": "410.00"},
+                {"source_name": "Kung Fu Tea", "paid_on": "2026-12-02", "amount": "420.00"},
+            ],
+            "auto_create_sources": False,
+        },
+    )
+    assert imp.status_code == 200
+    imp_data = imp.json()
+    assert imp_data["imported_count"] == 2
+    batch_id = imp_data["import_log_id"]
+    assert isinstance(batch_id, int) and batch_id > 0
+
+    paycheques = (await client.get("/api/paycheques")).json()
+    batch_items = [p for p in paycheques if p["import_log_id"] == batch_id]
+    assert len(batch_items) == 2
+
+    # Cross-user undo is rejected with 404 without touching the batch
+    async with db_session_factory() as session:
+        other = User(
+            email="other-undo-user@example.com",
+            name="Other Undo",
+            password_hash="scrypt$test",
+            created_at=datetime.now(UTC).isoformat(),
+            role=UserRole.USER.value,
+        )
+        session.add(other)
+        await session.commit()
+        other_token = create_access_token(
+            other.id,
+            other.email,
+            other.password_hash,
+            token_version=other.token_version,
+            role=other.role,
+        )
+    assert (
+        await client.delete(
+            f"/api/paycheques/import-batches/{batch_id}",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+    ).status_code == 404
+
+    # Completed split blocks undo unless ?force=true
+    first_item = batch_items[0]
+    first_split_id = first_item["splits"][0]["id"]
+    assert (
+        await client.patch(
+            f"/api/paycheques/{first_item['id']}/splits/{first_split_id}",
+            json={"completed": True},
+        )
+    ).status_code == 200
+
+    blocked = await client.delete(f"/api/paycheques/import-batches/{batch_id}")
+    assert blocked.status_code == 409
+    assert blocked.json()["completed_split_count"] == 1
+
+    forced = await client.delete(
+        f"/api/paycheques/import-batches/{batch_id}", params={"force": "true"}
+    )
+    assert forced.status_code == 200
+    assert forced.json() == {"ok": True, "deleted_count": 2}
+
+    after_undo = (await client.get("/api/paycheques")).json()
+    assert not any(p["import_log_id"] == batch_id for p in after_undo)
+
+    async with db_session_factory() as session:
+        audit_rows = (
+            await session.execute(
+                select(AuditLog).where(
+                    AuditLog.action == "paycheques.import_batch_undo",
+                    AuditLog.target_id == str(batch_id),
+                )
+            )
+        ).scalars().all()
+        assert len(audit_rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_bulk_paycheques_delete_and_reassign(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    assert (
+        await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    ).status_code == 200
+    target_src = await client.post(
+        "/api/sources",
+        json={
+            "name": "Bulk Target Contractor",
+            "kind": "other",
+            "color": "#7c3aed",
+            "is_tax_withheld": 0,
+            "tax_reserve_bps": 2500,
+        },
+    )
+    assert target_src.status_code == 201
+    target_src_id = target_src.json()["id"]
+
+    imp = await client.post(
+        "/api/paycheques/import",
+        json={
+            "rows": [
+                {"source_name": "Kung Fu Tea", "paid_on": "2026-11-05", "amount": "1000.00"},
+                {"source_name": "Kung Fu Tea", "paid_on": "2026-11-06", "amount": "1000.00"},
+            ],
+            "auto_create_sources": False,
+        },
+    )
+    assert imp.status_code == 200
+    batch_id = imp.json()["import_log_id"]
+    all_ps = (await client.get("/api/paycheques")).json()
+    target_ps = sorted(
+        (p for p in all_ps if p["import_log_id"] == batch_id),
+        key=lambda p: p["paid_on"],
+    )
+    p_completed, p_open = target_ps[0], target_ps[1]
+
+    # Mark first paycheque's first split completed
+    assert (
+        await client.patch(
+            f"/api/paycheques/{p_completed['id']}/splits/{p_completed['splits'][0]['id']}",
+            json={"completed": True},
+        )
+    ).status_code == 200
+
+    # All-or-nothing check: mixing valid ID and missing ID returns 404 with no changes
+    bad_bulk = await client.post(
+        "/api/paycheques/bulk",
+        json={"action": "reassign", "ids": [p_open["id"], 9999999], "source_id": target_src_id},
+    )
+    assert bad_bulk.status_code == 404
+
+    # Reassign both: clears import_hash, regenerates p_open splits, keeps p_completed stale
+    reassign = await client.post(
+        "/api/paycheques/bulk",
+        json={
+            "action": "reassign",
+            "ids": [p_completed["id"], p_open["id"]],
+            "source_id": target_src_id,
+        },
+    )
+    assert reassign.status_code == 200
+    assert reassign.json() == {"ok": True, "affected_count": 2, "splits_stale_count": 1}
+
+    after_reassign = {p["id"]: p for p in (await client.get("/api/paycheques")).json()}
+    assert after_reassign[p_open["id"]]["source_id"] == target_src_id
+    assert any(
+        s["kind"] == "tax_reserve" and s["amount_cents"] == 25000
+        for s in after_reassign[p_open["id"]]["splits"]
+    )
+    assert not any(
+        s["kind"] == "tax_reserve" for s in after_reassign[p_completed["id"]]["splits"]
+    )
+
+    async with db_session_factory() as session:
+        hashes = (
+            await session.execute(
+                select(Paycheque.import_hash).where(
+                    Paycheque.id.in_([p_completed["id"], p_open["id"]])
+                )
+            )
+        ).scalars().all()
+        assert hashes == [None, None]
+
+    # Bulk delete
+    bulk_del = await client.post(
+        "/api/paycheques/bulk",
+        json={"action": "delete", "ids": [p_completed["id"], p_open["id"]]},
+    )
+    assert bulk_del.status_code == 200
+    assert bulk_del.json() == {"ok": True, "affected_count": 2, "splits_stale_count": 0}
+    after_del = {p["id"] for p in (await client.get("/api/paycheques")).json()}
+    assert p_completed["id"] not in after_del and p_open["id"] not in after_del
 
 
 if __name__ == "__main__":

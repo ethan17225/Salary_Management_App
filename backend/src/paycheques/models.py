@@ -30,6 +30,7 @@ class Paycheque(Base):
             sqlite_where=text("import_hash IS NOT NULL"),
             postgresql_where=text("import_hash IS NOT NULL"),
         ),
+        Index("idx_paycheques_import_log_id", "import_log_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -47,6 +48,9 @@ class Paycheque(Base):
     hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="", nullable=False)
     import_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    import_log_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("import_pipeline_logs.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class ImportPipelineLog(Base):

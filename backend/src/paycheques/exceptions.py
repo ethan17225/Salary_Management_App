@@ -21,3 +21,12 @@ class PaychequeNotFound(NotFoundError):
 class InvalidSourceReference(ConflictError):
     detail = ErrorCode.SOURCE_DOES_NOT_EXIST
 
+
+class BatchHasCompletedSplitsError(ConflictError):
+    def __init__(self, completed_split_count: int) -> None:
+        self.completed_split_count = completed_split_count
+        noun = "transfer is" if completed_split_count == 1 else "transfers are"
+        super().__init__(
+            f"{completed_split_count} {noun} already marked moved in this import batch."
+        )
+
