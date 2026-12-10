@@ -52,6 +52,12 @@ export const updateProfileSchema = z
     }
   });
 
+export const deleteAccountSchema = z
+  .object({ password: z.string().optional(), confirm: z.string().optional() })
+  .refine((d) => Boolean(d.password) || d.confirm?.trim() === 'DELETE', {
+    message: 'Enter your password or type DELETE to confirm',
+  });
+
 export const currencySchema = z.enum(CURRENCIES, { error: 'Pick a supported currency' });
 
 export type LoginInput = z.infer<typeof loginSchema>;

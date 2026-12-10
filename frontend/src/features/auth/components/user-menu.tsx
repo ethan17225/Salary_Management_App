@@ -20,7 +20,9 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { roleBadge, type Currency } from '@/lib/utils';
 import type { UserProfile } from '@/types/payday';
+import { ExportButton } from '@/components/ui/export-button';
 import {
+  deleteAccountAction,
   logoutAction,
   logoutAllDevicesAction,
   saveCurrencyAction,
@@ -56,6 +58,34 @@ export function UserMenu({
   const [pending, setPending] = useState<'save' | 'logout' | 'logout_all' | 'stop' | null>(null);
   const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
   const [currencyPending, setCurrencyPending] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deletePending, setDeletePending] = useState(false);
+
+  async function handleDeleteAccount() {
+    if (deletePending) return;
+    setDeletePending(true);
+    setError('');
+    setSessionExpired(false);
+    try {
+      const result = await deleteAccountAction(
+        user?.has_password !== false ? { password: deleteConfirm } : { confirm: deleteConfirm }
+      );
+      if (!result.success) {
+        setError(result.error);
+        setSessionExpired(Boolean(result.sessionExpired));
+        return;
+      }
+      closeAccountDialog();
+      toast('Your account was deleted.');
+      router.push('/login');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't delete your account.");
+    } finally {
+      setDeletePending(false);
+    }
+  }
   const currentPasswordRef = useRef<HTMLInputElement | null>(null);
 
   async function handleCurrency(next: Currency) {
@@ -88,6 +118,8 @@ export function UserMenu({
     setSessionExpired(false);
     setPending(null);
     setConfirmLogoutAllOpen(false);
+    setDeleteOpen(false);
+    setDeleteConfirm('');
   }, [accountDialogOpen, user]);
 
   if (!user) return null;
@@ -374,6 +406,20 @@ export function UserMenu({
               </VStack>
             ) : null}
 
+            {currency ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <Text as="p" type="label" weight="semibold" color="secondary">
+                    Your data
+                  </Text>
+                  <Text as="p" type="supporting" color="secondary">
+                    Sources, paycheques, splits, buckets, and goals in one JSON file.
+                  </Text>
+                </div>
+                <ExportButton href="/api/export/account.json" label="Download full backup (JSON)" />
+              </div>
+            ) : null}
+
             <div className="flex flex-col gap-3 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4">
               {canEditAccount ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -421,6 +467,57 @@ export function UserMenu({
                   onClick={() => void handleLogout()}
                 />
               </div>
+              {canEditAccount ? (
+                <div className="flex flex-col gap-3 pt-3 border-t border-[var(--color-border)]">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <Text as="p" type="label" weight="semibold" color="secondary">
+                        Delete account
+                      </Text>
+                      <Text as="p" type="supporting" color="secondary">
+                        Deletes your account and all your data. This can&apos;t be undone.
+                      </Text>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      label="Delete account…"
+                      aria-expanded={deleteOpen}
+                      isDisabled={pending !== null || deletePending}
+                      onClick={() => setDeleteOpen((v) => !v)}
+                    />
+                  </div>
+                  {deleteOpen ? (
+                    <VStack gap={2}>
+                      <Text as="p" type="supporting">
+                        Download a backup first if you might want your data later.
+                      </Text>
+                      <TextInput
+                        label={hasPassword ? 'Current password' : 'Type DELETE to confirm'}
+                        type={hasPassword ? 'password' : 'text'}
+                        autoComplete={hasPassword ? 'current-password' : 'off'}
+                        value={deleteConfirm}
+                        onChange={setDeleteConfirm}
+                      />
+                      <div>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          label={deletePending ? 'Deleting…' : 'Delete my account'}
+                          isLoading={deletePending}
+                          isDisabled={
+                            deletePending ||
+                            (hasPassword ? !deleteConfirm : deleteConfirm.trim() !== 'DELETE')
+                          }
+                          onClick={() => void handleDeleteAccount()}
+                        />
+                      </div>
+                    </VStack>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             <SessionErrorBanner error={error} sessionExpired={sessionExpired} />

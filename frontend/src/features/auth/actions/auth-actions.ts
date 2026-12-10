@@ -8,6 +8,7 @@ import { env } from '@/lib/env';
 import type { ActionState, UserProfile } from '@/types/payday';
 import {
   currencySchema,
+  deleteAccountSchema,
   loginSchema,
   registerSchema,
   updateProfileSchema,
@@ -94,6 +95,22 @@ export async function demoLoginAction(): Promise<ActionState<UserProfile>> {
     return { success: true, data: res.user };
   } catch (err) {
     return actionError(err, 'Could not open demo account.');
+  }
+}
+
+export async function deleteAccountAction(rawInput: unknown): Promise<ActionState> {
+  const parsed = deleteAccountSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || 'Confirm to delete.' };
+  }
+  try {
+    await db.request('DELETE', 'auth/me', parsed.data);
+    const cookieStore = await cookies();
+    cookieStore.delete(SESSION_COOKIE_NAME);
+    revalidatePath('/', 'layout');
+    return { success: true };
+  } catch (err) {
+    return actionError(err, "Couldn't delete your account. Try again.");
   }
 }
 

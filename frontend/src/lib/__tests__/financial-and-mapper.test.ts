@@ -27,7 +27,7 @@ import {
 import { importRowSchema, type ParsedRow } from '@/features/paycheques/schemas/import-schema';
 import { bulkPaychequesSchema } from '@/features/paycheques/schemas/paycheque-schema';
 import { mergeSourceSchema } from '@/features/sources/schemas/source-schema';
-import { currencySchema } from '@/features/auth/schemas/auth-schema';
+import { currencySchema, deleteAccountSchema } from '@/features/auth/schemas/auth-schema';
 import { moneyFormatter, toCurrency } from '@/lib/utils';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import { sanitizeNextPath } from '@/lib/auth-redirect';
@@ -581,6 +581,13 @@ test('moneyFormatter formats display currencies without touching cents; currency
   assert.equal(toCurrency('AUD'), 'AUD');
   assert.equal(currencySchema.safeParse('JPY').success, false);
   assert.equal(currencySchema.safeParse('EUR').success, true);
+});
+
+test('deleteAccountSchema requires a password or typed DELETE', () => {
+  assert.equal(deleteAccountSchema.safeParse({}).success, false);
+  assert.equal(deleteAccountSchema.safeParse({ confirm: 'delete' }).success, false);
+  assert.equal(deleteAccountSchema.safeParse({ confirm: 'DELETE' }).success, true);
+  assert.equal(deleteAccountSchema.safeParse({ password: 'x' }).success, true);
 });
 
 test('mergeSourceSchema rejects self-merge and defaults keep_name_as_alias', () => {
