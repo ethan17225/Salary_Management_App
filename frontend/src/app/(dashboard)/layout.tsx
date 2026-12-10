@@ -8,6 +8,7 @@ import { isPureAdmin } from '@/features/admin/services/guards';
 import { MaintenanceScreen } from '@/features/admin/components/maintenance-screen';
 import { stopImpersonationAction, UserMenu } from '@/features/auth';
 import { getPublicAppStatus } from '@/features/auth/services/get-app-status';
+import { getAuthProviders } from '@/features/auth/services/get-auth-providers';
 import { getCurrentUser } from '@/features/auth/services/get-current-user';
 import { getPaychequesData, ImportDialog, PaychequeDialog } from '@/features/paycheques';
 import { SourceDialog } from '@/features/sources';
@@ -46,6 +47,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     return <MaintenanceScreen message={appStatus.maintenance_message} user={user} />;
   }
 
+  const googleEnabled = (await getAuthProviders().catch(() => null))?.google ?? false;
   const pureAdmin = isPureAdmin(user);
   const workspaceData = pureAdmin ? null : await getPaychequesData();
   const paychequeCounts: Record<number, number> = {};
@@ -74,7 +76,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <ImportDialog sources={workspaceData.sources} />
         </>
       ) : null}
-      <UserMenu user={user} currency={workspaceData?.currency ?? null} />
+      <UserMenu
+        user={user}
+        currency={workspaceData?.currency ?? null}
+        googleEnabled={googleEnabled}
+      />
     </DialogProvider>
     </CurrencyProvider>
   );

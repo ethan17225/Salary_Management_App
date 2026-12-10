@@ -23,6 +23,7 @@ export const registerSchema = z.object({
     .string()
     .min(8, 'Password must be at least 8 characters')
     .max(128, 'Password must be 128 characters or fewer'),
+  remember_me: z.boolean().optional(),
 });
 
 export const updateProfileSchema = z

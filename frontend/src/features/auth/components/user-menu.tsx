@@ -27,6 +27,7 @@ import {
   logoutAllDevicesAction,
   saveCurrencyAction,
   stopImpersonationAction,
+  unlinkGoogleAction,
   updateProfileAction,
 } from '../actions/auth-actions';
 
@@ -38,15 +39,24 @@ const CURRENCY_OPTIONS: Array<{ value: Currency; label: string }> = [
   { value: 'AUD', label: 'Australian dollar (AUD)' },
 ];
 
+const LINK_ERRORS: Record<string, string> = {
+  email_mismatch:
+    "Your Google email doesn't match this account. Sign in with Google from the login page instead.",
+  linked_elsewhere: 'That Google account is already linked to another ChequeMate account.',
+  link_impersonating: "You can't connect Google while impersonating.",
+};
+
 export function UserMenu({
   user,
   currency = null,
+  googleEnabled = false,
 }: {
   user: UserProfile | null;
   currency?: Currency | null;
+  googleEnabled?: boolean;
 }) {
   const router = useRouter();
-  const { accountDialogOpen, closeAccountDialog, toast } = useDialogs();
+  const { accountDialogOpen, closeAccountDialog, toast, errorToast } = useDialogs();
   const { mode, systemMode, setMode } = useThemeMode();
 
   const [name, setName] = useState(user?.name ?? '');
@@ -58,6 +68,7 @@ export function UserMenu({
   const [pending, setPending] = useState<'save' | 'logout' | 'logout_all' | 'stop' | null>(null);
   const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
   const [currencyPending, setCurrencyPending] = useState(false);
+  const [unlinkPending, setUnlinkPending] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deletePending, setDeletePending] = useState(false);
@@ -109,6 +120,39 @@ export function UserMenu({
   }
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get('oauth_linked');
+    const linkError = params.get('oauth_error');
+    if (!linked && !(linkError && LINK_ERRORS[linkError])) return;
+    if (linked) toast('Google connected');
+    else errorToast(LINK_ERRORS[linkError!]);
+    params.delete('oauth_linked');
+    params.delete('oauth_error');
+    const qs = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }, [toast, errorToast]);
+
+  async function handleUnlinkGoogle() {
+    if (unlinkPending) return;
+    setUnlinkPending(true);
+    setError('');
+    try {
+      const res = await unlinkGoogleAction();
+      if (!res.success) {
+        setError(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
+        return;
+      }
+      toast('Google disconnected');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't disconnect Google.");
+    } finally {
+      setUnlinkPending(false);
+    }
+  }
+
+  useEffect(() => {
     if (!accountDialogOpen || !user) return;
     setName(user.name);
     setCurrentPassword('');
@@ -131,6 +175,7 @@ export function UserMenu({
   const connectedProviders = (user.auth_providers ?? []).map((p) =>
     p === 'google' ? 'Google' : p
   );
+  const isGoogleLinked = (user.auth_providers ?? []).includes('google');
   const badge = roleBadge(user.role);
 
   async function handleSave(e: FormEvent) {
@@ -342,15 +387,40 @@ export function UserMenu({
               />
             )}
 
-            {connectedProviders.length > 0 ? (
-              <HStack gap={2} hAlign="between" vAlign="center">
-                <Text as="span" type="label" color="secondary">
-                  Connected sign-in
-                </Text>
-                <Text as="span" type="label" weight="medium">
-                  {connectedProviders.join(', ')}
-                </Text>
-              </HStack>
+            {connectedProviders.length > 0 || (googleEnabled && canEditAccount) ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 grid gap-0.5">
+                  <Text as="span" type="label" color="secondary">
+                    Connected sign-in
+                  </Text>
+                  <Text as="span" type="label" weight="medium">
+                    {connectedProviders.length > 0 ? connectedProviders.join(', ') : 'None'}
+                  </Text>
+                  {isGoogleLinked && !hasPassword ? (
+                    <Text as="span" type="supporting" color="secondary">
+                      Add a password before disconnecting Google.
+                    </Text>
+                  ) : null}
+                </div>
+                {canEditAccount && googleEnabled && !isGoogleLinked ? (
+                  <a
+                    href="/api/auth/oauth/google/start?intent=link"
+                    className="inline-flex items-center h-8 [@media(pointer:coarse)]:h-11 px-3 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] text-[13px] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-background-muted)]"
+                  >
+                    Connect Google
+                  </a>
+                ) : null}
+                {canEditAccount && isGoogleLinked && hasPassword ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    label={unlinkPending ? 'Disconnecting…' : 'Disconnect Google'}
+                    isLoading={unlinkPending}
+                    onClick={() => void handleUnlinkGoogle()}
+                  />
+                ) : null}
+              </div>
             ) : null}
 
             {canEditAccount ? (

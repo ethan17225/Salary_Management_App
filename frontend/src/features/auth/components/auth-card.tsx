@@ -84,8 +84,11 @@ export function AuthCard({
     if (pending || !providers.google) return;
     setError('');
     setPending('google');
-    const query = !isRegister && rememberMe ? '?remember_me=true' : '';
-    window.location.assign(`/api/auth/oauth/google/start${query}`);
+    const params = new URLSearchParams();
+    if (rememberMe) params.set('remember_me', 'true');
+    if (isRegister) params.set('intent', 'signup');
+    const query = params.toString();
+    window.location.assign(`/api/auth/oauth/google/start${query ? `?${query}` : ''}`);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -98,7 +101,7 @@ export function AuthCard({
 
     try {
       const result = isRegister
-        ? await registerAction({ name, email, password })
+        ? await registerAction({ name, email, password, remember_me: rememberMe })
         : await loginAction({ email, password, remember_me: rememberMe });
 
       if (!result.success) {
@@ -300,15 +303,13 @@ export function AuthCard({
                     </div>
                   </div>
 
-                  {!isRegister ? (
-                    <CheckboxInput
-                      htmlName="remember_me"
-                      label="Remember me for 30 days"
-                      value={rememberMe}
-                      onChange={setRememberMe}
-                      isDisabled={pending !== null}
-                    />
-                  ) : null}
+                  <CheckboxInput
+                    htmlName="remember_me"
+                    label="Remember me for 30 days"
+                    value={rememberMe}
+                    onChange={setRememberMe}
+                    isDisabled={pending !== null}
+                  />
 
                   {error ? <Banner status="error" title={error} /> : null}
 

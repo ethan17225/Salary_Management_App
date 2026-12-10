@@ -81,7 +81,7 @@ export async function registerAction(rawInput: unknown): Promise<ActionState<Use
       'auth/register',
       parsed.data
     );
-    await setSessionCookie(res.token, false);
+    await setSessionCookie(res.token, Boolean(parsed.data.remember_me));
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
@@ -126,6 +126,16 @@ export async function resetPasswordAction(rawInput: unknown): Promise<ActionStat
     return { success: true };
   } catch (err) {
     return actionError(err, "Couldn't reset your password. Try again.");
+  }
+}
+
+export async function unlinkGoogleAction(): Promise<ActionState> {
+  try {
+    await db.request('DELETE', 'auth/oauth/google');
+    revalidatePath('/', 'layout');
+    return { success: true };
+  } catch (err) {
+    return actionError(err, "Couldn't disconnect Google. Try again.");
   }
 }
 

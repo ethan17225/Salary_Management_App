@@ -5,12 +5,18 @@ import {
   getAuthProviders,
 } from '@/features/auth/services/get-auth-providers';
 import { getCurrentUser } from '@/features/auth/services/get-current-user';
+import { OAUTH_ERROR_MESSAGES } from '@/features/auth/oauth-errors';
 import { BackendUnavailableError } from '@/lib/errors';
 import type { AuthProviders, UserProfile } from '@/types/payday';
 
 export const dynamic = 'force-dynamic';
 
-export default async function RegisterPage() {
+export default async function RegisterPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ oauth_error?: string }>;
+}) {
+  const { oauth_error: oauthError } = await searchParams;
   let user: UserProfile | null = null;
   let providers: AuthProviders = DEFAULT_AUTH_PROVIDERS;
   let serverError = '';
@@ -29,5 +35,9 @@ export default async function RegisterPage() {
     redirect(user.role === 'ADMIN' && !user.impersonated_by ? '/admin' : '/');
   }
 
-  return <AuthCard mode="register" providers={providers} initialError={serverError || undefined} />;
+  const initialError =
+    serverError ||
+    (oauthError ? (OAUTH_ERROR_MESSAGES[oauthError] ?? OAUTH_ERROR_MESSAGES.failed) : undefined);
+
+  return <AuthCard mode="register" providers={providers} initialError={initialError} />;
 }
