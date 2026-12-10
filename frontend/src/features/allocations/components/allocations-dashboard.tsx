@@ -576,7 +576,7 @@ export function AllocationsDashboard({
         </Card>
       </div>
 
-      <div id="allocation-buckets" tabIndex={-1} className="mt-4 scroll-mt-6 focus:outline-none">
+      <div className="mt-4">
         <Card padding={5}>
           <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
             <div>
