@@ -41,6 +41,7 @@ import {
   saveAllocationRuleAction,
 } from '../actions';
 import { backfillSplitsAction } from '@/features/paycheques/actions/split-actions';
+import { MoneyToMoveCard } from './money-to-move-card';
 import type { Paycheque, Source } from '@/types/payday';
 
 const CATEGORY_LABELS: Record<AllocationCategory, string> = {
@@ -457,6 +458,8 @@ export function AllocationsDashboard({
           </div>
         </div>
       </Card>
+
+      <MoneyToMoveCard paycheques={paycheques} sourcesById={sourcesById} today={today} />
 
       <div id="allocation-buckets" tabIndex={-1} className="mt-4 scroll-mt-6 focus:outline-none">
         <Card padding={5}>

@@ -1,3 +1,4 @@
+import type { AllocationRule } from '@/lib/allocation-engine';
 import type { Paycheque, Source, UpcomingPayday } from '@/types/payday';
 import type { YearOption } from '@/components/ui/year-dropdown';
 
@@ -29,6 +30,7 @@ export interface SourceCardSummary {
 export interface SourceDetailData {
   source: Source;
   allPaycheques: Paycheque[];
+  allocations: AllocationRule[];
   today: string;
   srcAllPs: Paycheque[];
   srcYears: number[];

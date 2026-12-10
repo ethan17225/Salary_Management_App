@@ -17,6 +17,7 @@ import {
   computePaychequeBreakdown,
 } from '@/lib/tax-intelligence';
 import { dateLabel, fmt, KIND_LABELS, plural, resolveYearFilter } from '@/lib/utils';
+import { TaxReserveChecklistCard } from './tax-reserve-checklist-card';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface TaxesDashboardProps {
@@ -151,6 +152,13 @@ export function TaxesDashboard({
           </div>
         </div>
       </Card>
+
+      <TaxReserveChecklistCard
+        paycheques={paycheques}
+        inYearPaycheques={inY}
+        sourcesById={sourcesById}
+        today={today}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
         <div className="md:col-span-6 lg:col-span-3">
@@ -332,7 +340,7 @@ export function TaxesDashboard({
               </thead>
               <tbody>
                 {sourceTaxRows.map(({ source: s, count, sum }) => {
-                  const isUntaxed = s.is_tax_withheld === 0;
+                  const isUntaxed = !s.is_tax_withheld;
                   return (
                     <tr
                       key={s.id}

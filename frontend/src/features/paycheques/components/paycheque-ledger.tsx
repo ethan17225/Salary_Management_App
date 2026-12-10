@@ -11,7 +11,8 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { ExportButton } from '@/components/ui/export-button';
-import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
+import { PaychequeSplitBreakdown } from './paycheque-split-breakdown';
+import type { AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
 import {
   copyTextToClipboard,
@@ -404,110 +405,13 @@ export function PaychequeLedger({
                               </div>
                             ) : null}
                             {canShowSplit && expandedSplitId === p.id ? (
-                              <div className="mt-2 grid gap-1.5 text-[12px] text-right">
-                                {hasSnapshots ? (
-                                  p.splits!.map((sp) => {
-                                    const key = `${p.id}:sp:${sp.id}`;
-                                    const isReserve = sp.kind === 'tax_reserve';
-                                    return (
-                                      <span
-                                        key={sp.id}
-                                        className="inline-flex items-center justify-end gap-2 text-[var(--color-text-secondary)]"
-                                      >
-                                        <span>
-                                          {!isReserve ? (
-                                            <span
-                                              className="size-[7px] rounded-full bg-(--c) shrink-0 inline-block mr-1"
-                                              style={{ '--c': sp.color } as CSSProperties}
-                                            />
-                                          ) : null}
-                                          {sp.label}:{' '}
-                                          <strong className="num font-semibold text-[var(--color-text-primary)]">
-                                            {fmt(sp.amount_cents)}
-                                          </strong>
-                                        </span>
-                                        {sp.completed_at ? (
-                                          <Badge variant="success" label="Moved" />
-                                        ) : null}
-                                        <Button
-                                          type="button"
-                                          size="sm"
-                                          variant="ghost"
-                                          label={copiedKey === key ? 'Copied' : 'Copy'}
-                                          aria-label={`Copy ${sp.label} amount ${fmt(sp.amount_cents)}`}
-                                          onClick={() =>
-                                            void copyCents(key, sp.amount_cents, sp.label)
-                                          }
-                                        />
-                                      </span>
-                                    );
-                                  })
-                                ) : (
-                                  <>
-                                    {b.contractorTaxReserveCents > 0 ? (
-                                      <span className="inline-flex items-center justify-end gap-2 text-[var(--color-text-secondary)]">
-                                        <span>
-                                          Tax reserve:{' '}
-                                          <strong className="num font-semibold text-[var(--color-text-primary)]">
-                                            {fmt(b.contractorTaxReserveCents)}
-                                          </strong>
-                                        </span>
-                                        <Button
-                                          type="button"
-                                          size="sm"
-                                          variant="ghost"
-                                          label={copiedKey === `${p.id}:reserve` ? 'Copied' : 'Copy'}
-                                          aria-label={`Copy Tax reserve amount ${fmt(b.contractorTaxReserveCents)}`}
-                                          onClick={() =>
-                                            void copyCents(
-                                              `${p.id}:reserve`,
-                                              b.contractorTaxReserveCents,
-                                              'Tax reserve'
-                                            )
-                                          }
-                                        />
-                                      </span>
-                                    ) : null}
-                                    {allocateCentsLargestRemainder(
-                                      b.trueSpendableNetCents,
-                                      allocations,
-                                      b.contractorTaxReserveCents
-                                    ).buckets.map((bucket) => {
-                                      const key = `${p.id}:${bucket.rule_id}`;
-                                      return (
-                                        <span
-                                          key={bucket.rule_id}
-                                          className="inline-flex items-center justify-end gap-2 text-[var(--color-text-secondary)]"
-                                        >
-                                          <span>
-                                            <span
-                                              className="size-[7px] rounded-full bg-(--c) shrink-0 inline-block mr-1"
-                                              style={{ '--c': bucket.color } as CSSProperties}
-                                            />
-                                            {bucket.name}:{' '}
-                                            <strong className="num font-semibold text-[var(--color-text-primary)]">
-                                              {fmt(bucket.allocated_cents)}
-                                            </strong>
-                                          </span>
-                                          <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            label={copiedKey === key ? 'Copied' : 'Copy'}
-                                            aria-label={`Copy ${bucket.name} amount ${fmt(bucket.allocated_cents)}`}
-                                            onClick={() =>
-                                              void copyCents(key, bucket.allocated_cents, bucket.name)
-                                            }
-                                          />
-                                        </span>
-                                      );
-                                    })}
-                                    <span className="text-[11px] text-[var(--color-text-secondary)]">
-                                      Estimated with current rules
-                                    </span>
-                                  </>
-                                )}
-                              </div>
+                              <PaychequeSplitBreakdown
+                                paycheque={p}
+                                breakdown={b}
+                                allocations={allocations}
+                                copiedKey={copiedKey}
+                                onCopy={copyCents}
+                              />
                             ) : null}
                           </td>
                         </tr>

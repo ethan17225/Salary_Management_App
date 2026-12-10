@@ -33,6 +33,7 @@ export function SourceDetailView({
   const {
     source,
     allPaycheques,
+    allocations,
     today,
     srcAllPs,
     srcCadence,
@@ -89,7 +90,7 @@ export function SourceDetailView({
             <span className="size-3 rounded-[4px] bg-(--c) shrink-0" aria-hidden="true" />
             <Badge label={KIND_LABELS[source.kind]} />
             {source.archived ? <Badge label="Archived" /> : null}
-            {source.is_tax_withheld === 0 ? (
+            {!source.is_tax_withheld ? (
               <Badge
                 variant="warning"
                 label={`Tax reserve ${((source.tax_reserve_bps ?? 0) / 100).toFixed(0)}% · ${fmt(
@@ -361,6 +362,7 @@ export function SourceDetailView({
       <SourcePaychequeLedger
         source={source}
         srcPs={srcPs}
+        allocations={allocations}
         srcAvg={srcAvg}
         srcIsAll={srcIsAll}
         srcYear={srcYear}

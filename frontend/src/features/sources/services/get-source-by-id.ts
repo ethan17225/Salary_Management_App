@@ -52,6 +52,7 @@ export const getSourceById = cache(
     return {
       source,
       allPaycheques: state.paycheques,
+      allocations: state.allocations,
       srcAllPs,
       ...yearSlice,
       srcCadence: { weekday, gap },

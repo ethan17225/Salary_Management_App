@@ -52,6 +52,14 @@ export const pad = (n: number): string => String(n).padStart(2, '0');
 export const iso = (d: Date = new Date()): string =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+export function subtractDaysIso(isoDate: string, days: number): string {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(isoDate)
+    ? new Date(`${isoDate}T00:00:00Z`)
+    : new Date();
+  base.setUTCDate(base.getUTCDate() - days);
+  return base.toISOString().slice(0, 10);
+}
+
 function formatIsoInZone(now: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,

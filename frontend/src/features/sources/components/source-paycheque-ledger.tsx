@@ -1,19 +1,22 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { PaychequeSplitBreakdown } from '@/features/paycheques/components/paycheque-split-breakdown';
+import type { AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { dateLabel, fmt, monthLabel, plural, sumCents } from '@/lib/utils';
+import { copyTextToClipboard, dateLabel, fmt, monthLabel, plural, sumCents } from '@/lib/utils';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface SourcePaychequeLedgerProps {
   source: Source;
   srcPs: Paycheque[];
+  allocations?: AllocationRule[];
   srcAvg: number;
   srcIsAll: boolean;
   srcYear: 'all' | number;
@@ -23,13 +26,34 @@ interface SourcePaychequeLedgerProps {
 export function SourcePaychequeLedger({
   source,
   srcPs,
+  allocations = [],
   srcAvg,
   srcIsAll,
   srcYear,
   initialSearch = '',
 }: SourcePaychequeLedgerProps) {
   const [srcSearch, setSrcSearch] = useState(initialSearch);
-  const { openPaychequeDialog } = useDialogs();
+  const [expandedSplitId, setExpandedSplitId] = useState<number | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { openPaychequeDialog, toast } = useDialogs();
+  const hasActiveAllocations = useMemo(
+    () => allocations.some((r) => Boolean(r.active) && r.weight_bps > 0),
+    [allocations]
+  );
+
+  async function copyCents(key: string, cents: number) {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    const ok = await copyTextToClipboard((cents / 100).toFixed(2));
+    if (ok) {
+      setCopiedKey(key);
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedKey((cur) => (cur === key ? null : cur));
+      }, 1600);
+    } else {
+      toast('Could not copy to clipboard');
+    }
+  }
 
   const srcFilteredRows = useMemo(() => {
     const q = srcSearch.trim().toLowerCase();
@@ -132,6 +156,9 @@ export function SourcePaychequeLedger({
                       const diff = p.amount_cents - srcAvg;
                       const pctDiff = srcAvg ? Math.round((diff / srcAvg) * 100) : 0;
                       const b = computePaychequeBreakdown(p, source);
+                      const hasSnapshots = Boolean(p.splits && p.splits.length > 0);
+                      const canShowSplit =
+                        hasSnapshots || hasActiveAllocations || b.contractorTaxReserveCents > 0;
                       return (
                         <tr
                           key={p.id}
@@ -180,7 +207,26 @@ export function SourcePaychequeLedger({
                             )}
                           </td>
                           <td className="num text-right">
-                            <span className="font-medium">{fmt(p.amount_cents)}</span>
+                            {canShowSplit ? (
+                              <button
+                                type="button"
+                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${
+                                  expandedSplitId === p.id
+                                    ? '!text-[var(--color-text-accent)]'
+                                    : 'hover:!text-[var(--color-text-accent)]'
+                                }`}
+                                aria-expanded={expandedSplitId === p.id}
+                                aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
+                                title={expandedSplitId === p.id ? 'Hide split' : 'Show split'}
+                                onClick={() =>
+                                  setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
+                                }
+                              >
+                                {fmt(p.amount_cents)}
+                              </button>
+                            ) : (
+                              <span className="font-medium">{fmt(p.amount_cents)}</span>
+                            )}
                             {b.hasGrossBreakdown ? (
                               <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
                                 Gross {fmt(b.effectiveGrossCents)} · -
@@ -194,6 +240,15 @@ export function SourcePaychequeLedger({
                                   label={`Reserve ${fmt(b.contractorTaxReserveCents)}`}
                                 />
                               </div>
+                            ) : null}
+                            {canShowSplit && expandedSplitId === p.id ? (
+                              <PaychequeSplitBreakdown
+                                paycheque={p}
+                                breakdown={b}
+                                allocations={allocations}
+                                copiedKey={copiedKey}
+                                onCopy={(key, cents) => copyCents(key, cents)}
+                              />
                             ) : null}
                           </td>
                         </tr>

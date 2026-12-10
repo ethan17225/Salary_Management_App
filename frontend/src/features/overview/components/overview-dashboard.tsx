@@ -16,7 +16,7 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { ExportButton } from '@/components/ui/export-button';
 import { YearDropdown } from '@/components/ui/year-dropdown';
 import { AddSourceButton } from '@/features/sources/components/source-detail-actions';
-import { dateLabel, fmt, monthLabel, plural, sumCents } from '@/lib/utils';
+import { dateLabel, fmt, monthLabel, plural, subtractDaysIso, sumCents, withYearQuery } from '@/lib/utils';
 import { computeOverviewYearSlice } from '../lib/compute-overview';
 import { GoalDialogTrigger } from './goal-dialog';
 import { HeroTotalCounter } from './hero-total-counter';
@@ -111,6 +111,17 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
   const expectedToDateCents = Math.round((goal * daysDone) / Math.max(daysInYr, 1));
   const paceDeltaCents = goalSum - expectedToDateCents;
   const exportHref = isAll ? '/api/export.csv' : `/api/export.csv?year=${activeYear}`;
+  const pendingSplitsCount = useMemo(() => {
+    const cutoff = subtractDaysIso(today, 60);
+    let count = 0;
+    for (const p of paycheques) {
+      if (p.paid_on < cutoff || !p.splits?.length) continue;
+      for (const s of p.splits) {
+        if (!s.completed_at) count += 1;
+      }
+    }
+    return count;
+  }, [paycheques, today]);
 
   return (
     <section>
@@ -122,6 +133,14 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
         )}`}
         actions={
           <>
+            {pendingSplitsCount > 0 ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                href={withYearQuery('/allocations', yearParam)}
+                label={`${pendingSplitsCount} ${pendingSplitsCount === 1 ? 'transfer' : 'transfers'} to move`}
+              />
+            ) : null}
             <YearDropdown activeYear={activeYear} options={yearOptions} />
             <ExportButton href={exportHref} label="Export" />
             <Button
