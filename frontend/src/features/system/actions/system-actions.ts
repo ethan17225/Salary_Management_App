@@ -1,10 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { db, SESSION_COOKIE_MAX_AGE_SECONDS, SESSION_COOKIE_NAME } from '@/lib/db';
-import { env } from '@/lib/env';
+import { actionError } from '@/lib/action-error';
+import { db, SESSION_COOKIE_MAX_AGE_SECONDS, setSessionCookie } from '@/lib/db';
 import type { ActionState, UserProfile } from '@/types/payday';
 import { createSystemUserSchema, updateSystemUserSchema } from '../schemas/system-schemas';
 import type { SystemUserSummary } from '../types/system-types';
@@ -37,10 +36,7 @@ export async function createSystemUserAction(
     revalidateSystemUsers();
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not create user.',
-    };
+    return actionError(err, 'Could not create user.');
   }
 }
 
@@ -72,10 +68,7 @@ export async function updateSystemUserAction(
     revalidateSystemUsers();
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not update user.',
-    };
+    return actionError(err, 'Could not update user.');
   }
 }
 
@@ -94,10 +87,7 @@ export async function revokeUserSessionsAction(
     revalidateSystemUsers();
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not revoke sessions.',
-    };
+    return actionError(err, 'Could not revoke sessions.');
   }
 }
 
@@ -111,10 +101,7 @@ export async function deleteSystemUserAction(userId: number): Promise<ActionStat
     revalidateSystemUsers();
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not delete user.',
-    };
+    return actionError(err, 'Could not delete user.');
   }
 }
 
@@ -130,20 +117,12 @@ export async function impersonateUserAction(
       'POST',
       `system/users/${uid.data}/impersonate`
     );
-    const cookieStore = await cookies();
-    cookieStore.set(SESSION_COOKIE_NAME, res.token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.AUTH_COOKIE_SECURE === 'true',
-      path: '/',
+    await setSessionCookie(res.token, {
       maxAge: Math.min(SESSION_COOKIE_MAX_AGE_SECONDS, 60 * 60 * 2),
     });
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not impersonate user.',
-    };
+    return actionError(err, 'Could not impersonate user.');
   }
 }

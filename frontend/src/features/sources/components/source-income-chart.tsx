@@ -73,7 +73,7 @@ export function SourceIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [source, srcPs, srcIsAll, srcYear, srcTimeline, resolvedMode]);
+  }, [source, srcPs, srcIsAll, srcYear, srcTimeline, resolvedMode, formatDollars, shortCurrency]);
 
   return (
     <div className="relative h-[320px]">

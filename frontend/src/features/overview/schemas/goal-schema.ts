@@ -17,7 +17,7 @@ export const updateGoalSchema = z.object({
         }
         const trimmed = raw === null || raw === undefined ? '' : String(raw).trim();
         if (trimmed === '') continue;
-        const n = Number(trimmed.replace(/[,$]/g, ''));
+        const n = Number(trimmed.replace(/[$€£,\s]/g, ''));
         if (!Number.isFinite(n) || n <= 0 || n >= 10_000_000) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,

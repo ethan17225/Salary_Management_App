@@ -195,7 +195,8 @@ export function SourceDialog({
       closeSourceDialog();
       toast('Source deleted');
       if (pathname === `/sources/${deletedId}`) {
-        router.push('/sources');
+        const year = new URLSearchParams(window.location.search).get('year');
+        router.push(withYearQuery('/sources', year));
       }
     } catch (err) {
       setSrcErr(err instanceof Error ? err.message : 'Failed to delete source');
@@ -206,19 +207,28 @@ export function SourceDialog({
   }
 
   async function archiveSrc() {
-    if (!srcForm.id || pending) return;
+    if (!original || !srcForm.id || pending) return;
     setSrcErr('');
     setSessionExpired(false);
     setPending('archive');
     try {
-      const res = await saveSourceAction({ ...srcForm, archived: true });
+      const res = await saveSourceAction({
+        id: original.id,
+        name: original.name,
+        kind: original.kind,
+        color: original.color,
+        archived: true,
+        is_tax_withheld: original.is_tax_withheld,
+        tax_reserve_percent: String((original.tax_reserve_bps ?? 0) / 100),
+        pay_schedule: original.pay_schedule ?? 'auto',
+      });
       if (!res.success) {
         setSrcErr(res.error);
         setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
       closeSourceDialog();
-      toast(`Archived ${srcForm.name}`);
+      toast(`Archived ${original.name}`);
     } catch (err) {
       setSrcErr(err instanceof Error ? err.message : 'Failed to archive source');
     } finally {
@@ -466,16 +476,16 @@ export function SourceDialog({
                 )}
               </VStack>
 
-              {usedBy > 0 ? (
+              {usedBy > 0 || mergeOptions.length > 0 ? (
                 <VStack
                   gap={3}
                   padding={3}
                   className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
                 >
                   <Text as="p" type="supporting" hasTabularNumbers>
-                    {plural(usedBy, 'paycheque')} {usedBy === 1 ? 'uses' : 'use'} this source, so
-                    it can&apos;t be deleted. Archive it to hide it from quick add, or merge it
-                    into another source.
+                    {usedBy > 0
+                      ? `${plural(usedBy, 'paycheque')} ${usedBy === 1 ? 'uses' : 'use'} this source, so it can't be deleted. Archive it to hide it from quick add, or merge it into another source.`
+                      : 'Archive this source to hide it from quick add, or merge its allocation rules and import names into another source.'}
                   </Text>
                   <HStack gap={2} wrap="wrap">
                     {!original.archived ? (

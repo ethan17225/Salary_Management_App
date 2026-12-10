@@ -26,7 +26,7 @@ export function HeroTotalCounter({ totalCents }: { totalCents: number }) {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [totalCents]);
+  }, [totalCents, fmt]);
 
   return (
     <p

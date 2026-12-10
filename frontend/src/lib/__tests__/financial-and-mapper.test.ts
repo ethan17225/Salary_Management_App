@@ -39,6 +39,7 @@ import {
   resetPasswordSchema,
 } from '@/features/auth/schemas/auth-schema';
 import { moneyFormatter, toCurrency } from '@/lib/utils';
+import { updateGoalSchema } from '@/features/overview/schemas/goal-schema';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import { sanitizeNextPath } from '@/lib/auth-redirect';
 import {
@@ -842,4 +843,76 @@ test('previousYearSlice uses same-date YTD cutoff for current year and full year
   assert.equal(ratePointsDelta(7500, 7290, 2025), '▲ 2.1 pts vs 2025');
   assert.equal(ratePointsDelta(7000, 7250, 2025), '▼ 2.5 pts vs 2025');
   assert.equal(ratePointsDelta(7000, null, 2025), null);
+});
+
+test('buildRowsFromSheetOverride rejects non-numeric money, truncates long labels, and unescapes CSV prefixes', () => {
+  const longSource = 'A'.repeat(75);
+  const sheet = {
+    name: 'Pay',
+    raw_rows: [
+      ['Date', 'Source', 'Take-home', 'Gross', 'Note'],
+      ['2026-11-01', "'=Acme Corp", 'CAD 1,500.00', 'Invoice #1234', "'@Holiday bonus"],
+      ['2026-11-15', longSource, '€250.50', '£300.00', 'N'.repeat(230)],
+    ],
+    header_row_index: 0,
+    default_source: null,
+    default_year: 2026,
+    default_note: null,
+    inferred_mapping: { paid_on: 0, source_name: 1, amount: 2, gross: 3, note: 4 },
+  };
+  const override = initialSheetOverride(sheet);
+  const rows = buildRowsFromSheetOverride(sheet, override);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].source_name, '=Acme Corp');
+  assert.equal(rows[0].raw_source_name, '=Acme Corp');
+  assert.equal(rows[0].amount, '1500.00');
+  assert.equal(rows[0].gross, null);
+  assert.equal(rows[0].note, '@Holiday bonus');
+  assert.equal(rows[1].source_name?.length, 60);
+  assert.equal(rows[1].raw_source_name?.length, 60);
+  assert.equal(rows[1].amount, '250.50');
+  assert.equal(rows[1].gross, '300.00');
+  assert.equal(rows[1].note?.length, 200);
+});
+
+test('reconcileEditedImportRow avoids false mismatch on gross-only stubs and clears reimbursement warnings', () => {
+  const grossOnlyRow: ParsedRow = {
+    source_name: 'Acme',
+    raw_source_name: 'Acme',
+    paid_on: '2026-11-01',
+    amount: '1500.00',
+    gross: '2000.00',
+    tax: null,
+    deductions: null,
+    reimbursement: null,
+    hours: null,
+    note: null,
+    confidence: 0.7,
+    warnings: ['Reimbursements must be less than take-home pay.'],
+    sheet_name: null,
+  };
+
+  const clearedReimb = reconcileEditedImportRow(grossOnlyRow, { reimbursement: '€100.00' });
+  assert.deepEqual(clearedReimb.warnings, []);
+  assert.equal(clearedReimb.confidence, 1);
+
+  const tooLowGross = reconcileEditedImportRow(grossOnlyRow, { gross: '1200.00' });
+  assert.deepEqual(tooLowGross.warnings, [
+    "Gross minus tax and deductions doesn't equal take-home",
+  ]);
+});
+
+test('updateGoalSchema accepts formatted multi-currency goal strings', () => {
+  assert.equal(
+    updateGoalSchema.safeParse({
+      goals: { '2026': '€50,000', '2027': '£ 42,500.50' },
+    }).success,
+    true
+  );
+  assert.equal(
+    updateGoalSchema.safeParse({
+      goals: { '2026': 'not-money' },
+    }).success,
+    false
+  );
 });

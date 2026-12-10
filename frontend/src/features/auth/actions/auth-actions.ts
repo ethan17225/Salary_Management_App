@@ -3,8 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { actionError } from '@/lib/action-error';
-import { db, SESSION_COOKIE_MAX_AGE_SECONDS, SESSION_COOKIE_NAME } from '@/lib/db';
-import { env } from '@/lib/env';
+import { db, SESSION_COOKIE_NAME, setSessionCookie } from '@/lib/db';
 import type { ActionState, UserProfile } from '@/types/payday';
 import {
   currencySchema,
@@ -30,17 +29,6 @@ export async function saveCurrencyAction(rawInput: unknown): Promise<ActionState
   }
 }
 
-async function setSessionCookie(token: string, rememberMe = false): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.AUTH_COOKIE_SECURE === 'true',
-    path: '/',
-    ...(rememberMe ? { maxAge: SESSION_COOKIE_MAX_AGE_SECONDS } : {}),
-  });
-}
-
 export async function loginAction(rawInput: unknown): Promise<ActionState<UserProfile>> {
   const parsed = loginSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -57,7 +45,7 @@ export async function loginAction(rawInput: unknown): Promise<ActionState<UserPr
       'auth/login',
       parsed.data
     );
-    await setSessionCookie(res.token, Boolean(res.remember_me));
+    await setSessionCookie(res.token, { rememberMe: Boolean(res.remember_me) });
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
@@ -81,7 +69,7 @@ export async function registerAction(rawInput: unknown): Promise<ActionState<Use
       'auth/register',
       parsed.data
     );
-    await setSessionCookie(res.token, Boolean(parsed.data.remember_me));
+    await setSessionCookie(res.token, { rememberMe: Boolean(parsed.data.remember_me) });
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
@@ -92,7 +80,7 @@ export async function registerAction(rawInput: unknown): Promise<ActionState<Use
 export async function demoLoginAction(): Promise<ActionState<UserProfile>> {
   try {
     const res = await db.request<{ user: UserProfile; token: string }>('POST', 'auth/demo');
-    await setSessionCookie(res.token, false);
+    await setSessionCookie(res.token);
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
@@ -184,7 +172,7 @@ export async function stopImpersonationAction(): Promise<ActionState<UserProfile
       'POST',
       'auth/impersonation/stop'
     );
-    await setSessionCookie(res.token, false);
+    await setSessionCookie(res.token);
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
@@ -212,7 +200,7 @@ export async function updateProfileAction(rawInput: unknown): Promise<ActionStat
         new_password: parsed.data.new_password || null,
       }
     );
-    await setSessionCookie(res.token, Boolean(res.remember_me));
+    await setSessionCookie(res.token, { rememberMe: Boolean(res.remember_me) });
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {

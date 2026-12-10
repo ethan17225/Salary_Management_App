@@ -3,6 +3,7 @@ import type { Paycheque, Source, UpcomingPayday } from '@/types/payday';
 import type { YearOption } from '@/components/ui/year-dropdown';
 
 export interface OverviewData {
+  userId?: number;
   sources: Source[];
   paycheques: Paycheque[];
   allocations: AllocationRule[];

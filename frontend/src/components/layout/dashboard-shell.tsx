@@ -349,9 +349,11 @@ export function DashboardShell({
     const encoded = encodeURIComponent(tz);
     const existing = document.cookie.split('; ').find((c) => c.startsWith('tz='));
     if (existing !== `tz=${encoded}`) {
-      document.cookie = `tz=${encoded}; path=/; max-age=31536000; samesite=lax`;
+      const secure = window.location.protocol === 'https:' ? '; secure' : '';
+      document.cookie = `tz=${encoded}; path=/; max-age=31536000; samesite=lax${secure}`;
+      if (!existing) router.refresh();
     }
-  }, []);
+  }, [router]);
 
   async function handleStopImpersonation() {
     if (stoppingImp || !onStopImpersonation) return;

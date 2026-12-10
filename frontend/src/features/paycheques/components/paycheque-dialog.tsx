@@ -47,7 +47,7 @@ export function PaychequeDialog({
   paycheques: Paycheque[];
   allocations?: AllocationRule[];
 }) {
-  const { fmt, formatDollars } = useMoney();
+  const { fmt, formatDollars, symbol } = useMoney();
   const router = useRouter();
   const { paychequeRequest, closePaychequeDialog, openSourceDialog, toast } = useDialogs();
 
@@ -413,7 +413,7 @@ export function PaychequeDialog({
 
           <TextInput
             ref={amountInputRef}
-            label="Take-home amount ($)"
+            label={`Take-home amount (${symbol})`}
             htmlName="amount"
             size="lg"
             inputMode="decimal"
@@ -449,7 +449,7 @@ export function PaychequeDialog({
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <TextInput
-                    label="Gross pay ($)"
+                    label={`Gross pay (${symbol})`}
                     htmlName="gross"
                     inputMode="decimal"
                     enterKeyHint="next"
@@ -459,7 +459,7 @@ export function PaychequeDialog({
                     onChange={(val) => updateBreakdownField('gross', val)}
                   />
                   <TextInput
-                    label="Tax withheld ($)"
+                    label={`Tax withheld (${symbol})`}
                     htmlName="tax"
                     inputMode="decimal"
                     enterKeyHint="next"
@@ -469,7 +469,7 @@ export function PaychequeDialog({
                     onChange={(val) => updateBreakdownField('tax', val)}
                   />
                   <TextInput
-                    label="Deductions ($)"
+                    label={`Deductions (${symbol})`}
                     htmlName="deductions"
                     inputMode="decimal"
                     enterKeyHint="next"
@@ -479,7 +479,7 @@ export function PaychequeDialog({
                     onChange={(val) => updateBreakdownField('deductions', val)}
                   />
                   <TextInput
-                    label="Reimbursements ($)"
+                    label={`Reimbursements (${symbol})`}
                     htmlName="reimbursement"
                     inputMode="decimal"
                     enterKeyHint="next"

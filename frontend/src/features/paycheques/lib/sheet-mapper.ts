@@ -81,18 +81,26 @@ export function initialSheetOverride(sheet: ParsedSheetPreview): SheetOverride {
   };
 }
 
+const CURRENCY_CODE_RE = /\b(?:cad|usd|eur|gbp|aud|nzd)\b/gi;
+
+function unescapeCsvCell(value: string): string {
+  return /^'[=+\-@]/.test(value) ? value.slice(1) : value;
+}
+
 function cleanMoneyCell(raw: string | null | undefined, allowNegativeAbs = false): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const isParenNeg = /^\(.*\)$/.test(trimmed);
-  const isDashNeg = /^(?:-\s*\$?|\$\s*-)/.test(trimmed);
+  const noCode = trimmed.replace(CURRENCY_CODE_RE, '').trim();
+  if (!noCode || /[a-z#]/i.test(noCode)) return null;
+  const isParenNeg = /^\(.*\)$/.test(noCode);
+  const isDashNeg = /^(?:-\s*[$€£]?|[$€£]\s*-)/.test(noCode);
   if ((isParenNeg || isDashNeg) && !allowNegativeAbs) return null;
   const body = isParenNeg
-    ? trimmed.slice(1, -1).trim()
-    : trimmed.replace(/^(?:-\s*\$?|\$\s*-)/, '');
+    ? noCode.slice(1, -1).trim()
+    : noCode.replace(/^(?:-\s*[$€£]?|[$€£]\s*-)/, '');
   if (body.includes('-')) return null;
-  const cleaned = trimmed.replace(/[^\d.]/g, '');
+  const cleaned = noCode.replace(/[^\d.]/g, '');
   if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) return null;
   const n = Number(cleaned);
   if (!Number.isFinite(n) || n < 0) return null;
@@ -248,9 +256,12 @@ export function buildRowsFromSheetOverride(
     if (gross === null && tax === '0.00') tax = null;
     if (gross === null && deductions === '0.00') deductions = null;
 
-    const sourceName =
-      get('source_name')?.trim() || override.defaultSource.trim() || null;
-    const note = get('note')?.trim() || override.defaultNote.trim() || null;
+    const rawSourceCell = get('source_name')?.trim();
+    const unescapedSource = rawSourceCell ? unescapeCsvCell(rawSourceCell) : '';
+    const sourceName = (unescapedSource || override.defaultSource.trim()).slice(0, 60) || null;
+    const rawNoteCell = get('note')?.trim();
+    const unescapedNote = rawNoteCell ? unescapeCsvCell(rawNoteCell) : '';
+    const note = (unescapedNote || override.defaultNote.trim()).slice(0, 200) || null;
 
     const warnings: string[] = [];
     if (!paidOn) warnings.push('Pay date not found');

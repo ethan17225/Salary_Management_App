@@ -8,9 +8,16 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { PaychequeSplitBreakdown } from '@/features/paycheques/components/paycheque-split-breakdown';
-import type { AllocationRule } from '@/lib/allocation-engine';
+import { rulesForSource, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { copyTextToClipboard, dateLabel, monthLabel, plural, sumCents } from '@/lib/utils';
+import {
+  copyTextToClipboard,
+  dateLabel,
+  matchesPaychequeSearch,
+  monthLabel,
+  plural,
+  sumCents,
+} from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
@@ -40,8 +47,11 @@ export function SourcePaychequeLedger({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { openPaychequeDialog, toast } = useDialogs();
   const hasActiveAllocations = useMemo(
-    () => allocations.some((r) => Boolean(r.active) && ((r.weight_bps ?? 0) > 0 || (r.fixed_cents ?? 0) > 0)),
-    [allocations]
+    () =>
+      rulesForSource(allocations, source.id).some(
+        (r) => Boolean(r.active) && ((r.weight_bps ?? 0) > 0 || (r.fixed_cents ?? 0) > 0)
+      ),
+    [allocations, source.id]
   );
 
   async function copyCents(key: string, cents: number) {
@@ -58,15 +68,15 @@ export function SourcePaychequeLedger({
   }
 
   const srcFilteredRows = useMemo(() => {
-    const q = srcSearch.trim().toLowerCase();
+    const trimmed = srcSearch.trim();
+    if (!trimmed) return srcPs;
+    const q = trimmed.toLowerCase();
     return srcPs.filter(
       (p) =>
-        !q ||
-        `${p.note} ${(p.amount_cents / 100).toFixed(2)} ${p.paid_on} ${dateLabel(p.paid_on)}`
-          .toLowerCase()
-          .includes(q)
+        matchesPaychequeSearch(p, source.name, trimmed) ||
+        dateLabel(p.paid_on).toLowerCase().includes(q)
     );
-  }, [srcPs, srcSearch]);
+  }, [srcPs, srcSearch, source.name]);
 
   const srcMonthGroups = useMemo(() => {
     const g = new Map<string, Paycheque[]>();

@@ -30,7 +30,7 @@ function formatGoalInput(cents: number | undefined): string {
 function parseDraftCents(raw: string | undefined): number {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return 0;
-  const n = Number(trimmed.replace(/[,$]/g, ''));
+  const n = Number(trimmed.replace(/[$€£,\s]/g, ''));
   return Number.isFinite(n) && n > 0 && n < 10_000_000 ? Math.round(n * 100) : 0;
 }
 
@@ -40,7 +40,7 @@ export function GoalDialogTrigger({
   activeYear,
   curYear,
 }: GoalDialogTriggerProps) {
-  const { fmt } = useMoney();
+  const { fmt, symbol } = useMoney();
   const [isOpen, setIsOpen] = useState(false);
   const [years, setYears] = useState<number[]>([]);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
@@ -195,7 +195,8 @@ export function GoalDialogTrigger({
 
               {years.map((y) => {
                 const val = drafts[y] ?? '';
-                const label = y === activeYear ? `${y} goal ($) · viewing` : `${y} goal ($)`;
+                const label =
+                  y === activeYear ? `${y} goal (${symbol}) · viewing` : `${y} goal (${symbol})`;
                 return (
                   <div key={y} className="flex items-end gap-2">
                     <div className="flex-1 min-w-0">

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ArrowUpTrayIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -95,6 +96,8 @@ export function PaychequeLedger({
   initialFilters,
 }: PaychequeLedgerProps) {
   const { fmt } = useMoney();
+  const searchParams = useSearchParams();
+  const importQuery = searchParams.get('import');
   const [fYear, setFYear] = useState(() => normalizeYearFilter(initialFilters?.year));
   const [fMonth, setFMonth] = useState(() => normalizeMonthFilter(initialFilters?.month));
   const [fSource, setFSource] = useState(initialFilters?.source || '');
@@ -118,20 +121,27 @@ export function PaychequeLedger({
   }, []);
 
   useEffect(() => {
+    if (importQuery !== '1') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('import') !== '1') return;
     params.delete('import');
     const qs = params.toString();
     window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
     openImportDialog();
-  }, [openImportDialog]);
+  }, [importQuery, openImportDialog]);
 
   useEffect(() => {
     setFYear(normalizeYearFilter(initialFilters?.year));
     setFMonth(normalizeMonthFilter(initialFilters?.month));
     setFSource(initialFilters?.source || '');
     setFSearch(initialFilters?.q || '');
-  }, [initialFilters?.year, initialFilters?.month, initialFilters?.source, initialFilters?.q]);
+    setFSort(toSort(initialFilters?.sort));
+  }, [
+    initialFilters?.year,
+    initialFilters?.month,
+    initialFilters?.source,
+    initialFilters?.q,
+    initialFilters?.sort,
+  ]);
 
   useEffect(() => {
     const params = new URLSearchParams();

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import type { ActionState } from '@/types/payday';
 import { updateAdminConfigSchema } from '../schemas/admin-schemas';
@@ -34,10 +35,7 @@ export async function updateAdminConfigAction(
     revalidateAdminAll();
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not update app controls.',
-    };
+    return actionError(err, 'Could not update app controls.');
   }
 }
 
@@ -47,10 +45,7 @@ export async function resetAdminConfigAction(): Promise<ActionState<AdminAppConf
     revalidateAdminAll();
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not reset app controls.',
-    };
+    return actionError(err, 'Could not reset app controls.');
   }
 }
 
@@ -65,10 +60,7 @@ export async function revokeAllNonAdminSessionsAction(): Promise<
     revalidateAdminAll();
     return { success: true, data: { revoked_users_count: data.revoked_users_count } };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not revoke sessions.',
-    };
+    return actionError(err, 'Could not revoke sessions.');
   }
 }
 
@@ -88,10 +80,7 @@ export async function adminDeletePaychequeAction(
     revalidatePath('/admin/audit');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not delete paycheque.',
-    };
+    return actionError(err, 'Could not delete paycheque.');
   }
 }
 
@@ -111,10 +100,7 @@ export async function adminDeleteSourceAction(
     revalidatePath('/admin/audit');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not delete source.',
-    };
+    return actionError(err, 'Could not delete source.');
   }
 }
 
@@ -134,10 +120,7 @@ export async function adminDeleteAllocationAction(
     revalidatePath('/admin/audit');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not delete allocation rule.',
-    };
+    return actionError(err, 'Could not delete allocation rule.');
   }
 }
 
@@ -167,9 +150,6 @@ export async function adminClearUserLogsAction(
       },
     };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not clear logs.',
-    };
+    return actionError(err, 'Could not clear logs.');
   }
 }

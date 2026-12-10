@@ -29,6 +29,7 @@ export const getOverviewData = cache(async (yearParam?: string): Promise<Overvie
   const upcoming = computeUpcomingPaydays(state.sources, state.paycheques, yearSlice.today);
 
   return {
+    userId: state.user?.id,
     sources: state.sources,
     paycheques: state.paycheques,
     allocations: state.allocations ?? [],

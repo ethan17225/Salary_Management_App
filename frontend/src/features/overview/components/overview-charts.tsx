@@ -158,6 +158,9 @@ export function MonthlyIncomeChart({
       const key = `${p.source_id}:${p.paid_on.slice(0, 7)}`;
       bySourceMonth.set(key, (bySourceMonth.get(key) || 0) + p.amount_cents);
     }
+    const monthTotals = monthKeys.map((ym) =>
+      used.reduce((sum, s) => sum + (bySourceMonth.get(`${s.id}:${ym}`) || 0), 0)
+    );
 
     const datasets: ChartDataset<'bar' | 'line', (number | null)[]>[] = used.map((s) => ({
       type: 'bar' as const,
@@ -336,12 +339,19 @@ export function MonthlyIncomeChart({
       options: {
         interaction: { mode: 'index', intersect: false },
         onClick: (_evt, elements) => {
-          const ym = elements[0] ? monthKeys[elements[0].index] : undefined;
-          if (ym) router.push(`/paycheques?year=${ym.slice(0, 4)}&month=${ym.slice(5, 7)}`);
+          const idx = elements[0]?.index;
+          const ym = idx !== undefined ? monthKeys[idx] : undefined;
+          if (ym && (monthTotals[idx] ?? 0) > 0) {
+            router.push(`/paycheques?year=${ym.slice(0, 4)}&month=${ym.slice(5, 7)}`);
+          }
         },
         onHover: (evt, elements) => {
           const target = evt.native?.target as HTMLElement | undefined;
-          if (target) target.style.cursor = elements.length ? 'pointer' : 'default';
+          const idx = elements[0]?.index;
+          if (target) {
+            target.style.cursor =
+              idx !== undefined && (monthTotals[idx] ?? 0) > 0 ? 'pointer' : 'default';
+          }
         },
         scales: {
           x: { stacked: true, grid: { display: false } },
@@ -374,7 +384,7 @@ export function MonthlyIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [sources, inY, bySrc, isAll, activeYear, timelineMonths, goalsByYear, resolvedMode, isDark, router]);
+  }, [sources, inY, bySrc, isAll, activeYear, timelineMonths, goalsByYear, resolvedMode, isDark, router, formatDollars, shortCurrency]);
 
   return (
     <div className="relative flex-1 min-h-[320px] w-full">
@@ -390,7 +400,7 @@ export function MonthlyIncomeChart({
           <li key={ym}>
             <Link
               href={`/paycheques?year=${ym.slice(0, 4)}&month=${ym.slice(5, 7)}`}
-              className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--color-background-surface)] focus:px-2 focus:py-1 focus:text-[13px]"
+              className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--color-background-surface)] focus:text-[var(--color-text-primary)] focus:outline-2 focus:outline-[var(--color-accent)] focus:px-2 focus:py-1 focus:text-[13px]"
             >
               {monthLabel(ym)} paycheques
             </Link>
@@ -527,7 +537,7 @@ export function CumulativeIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [paycheques, inY, isAll, isCur, activeYear, timelineMonths, today, goal, resolvedMode, isDark]);
+  }, [paycheques, inY, isAll, isCur, activeYear, timelineMonths, today, goal, resolvedMode, isDark, formatDollars, shortCurrency]);
 
   return (
     <div className="relative flex-1 min-h-[260px] w-full">
@@ -549,14 +559,23 @@ interface SplitChartProps {
   bySrcEntries: [number, number][];
   sumY: number;
   yearParam?: string;
+  activeYear?: number | 'all';
 }
 
-export function SourceSplitChart({ sources, bySrcEntries, sumY, yearParam }: SplitChartProps) {
+export function SourceSplitChart({
+  sources,
+  bySrcEntries,
+  sumY,
+  yearParam,
+  activeYear,
+}: SplitChartProps) {
   const { formatDollars } = useMoney();
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bySrc = useMemo(() => new Map(bySrcEntries), [bySrcEntries]);
   const { resolvedMode } = useThemeMode();
+  const effectiveYearParam =
+    yearParam ?? (activeYear != null && activeYear !== 'all' ? String(activeYear) : null);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -580,7 +599,7 @@ export function SourceSplitChart({ sources, bySrcEntries, sumY, yearParam }: Spl
         cutout: '66%',
         onClick: (_evt, elements) => {
           const src = elements[0] ? used[elements[0].index] : undefined;
-          if (src) router.push(withYearQuery(`/sources/${src.id}`, yearParam ?? null));
+          if (src) router.push(withYearQuery(`/sources/${src.id}`, effectiveYearParam));
         },
         onHover: (evt, elements) => {
           const target = evt.native?.target as HTMLElement | undefined;
@@ -599,7 +618,7 @@ export function SourceSplitChart({ sources, bySrcEntries, sumY, yearParam }: Spl
       },
     });
     return () => chart.destroy();
-  }, [sources, bySrc, sumY, resolvedMode, router, yearParam]);
+  }, [sources, bySrc, sumY, resolvedMode, router, effectiveYearParam, formatDollars]);
 
   return (
     <div className="relative flex-1 min-h-[260px] w-full">
@@ -612,8 +631,8 @@ export function SourceSplitChart({ sources, bySrcEntries, sumY, yearParam }: Spl
           .map((s) => (
             <li key={s.id}>
               <Link
-                href={withYearQuery(`/sources/${s.id}`, yearParam ?? null)}
-                className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--color-background-surface)] focus:px-2 focus:py-1 focus:text-[13px]"
+                href={withYearQuery(`/sources/${s.id}`, effectiveYearParam)}
+                className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--color-background-surface)] focus:text-[var(--color-text-primary)] focus:outline-2 focus:outline-[var(--color-accent)] focus:px-2 focus:py-1 focus:text-[13px]"
               >
                 {s.name} details
               </Link>

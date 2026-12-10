@@ -77,6 +77,7 @@ export function SourceDetailView({
     biweekly: 'Biweekly (set)',
     semimonthly: 'Semi-monthly (set)',
     monthly: 'Monthly (set)',
+    irregular: 'Irregular (set)',
   };
   const explicitScheduleLabel = source.pay_schedule
     ? SCHEDULE_LABELS[source.pay_schedule] ?? null
@@ -95,7 +96,7 @@ export function SourceDetailView({
             {!source.is_tax_withheld ? (
               <Badge
                 variant="warning"
-                label={`Tax reserve ${((source.tax_reserve_bps ?? 0) / 100).toFixed(0)}% · ${fmt(
+                label={`Tax reserve ${+((source.tax_reserve_bps ?? 0) / 100).toFixed(2)}% · ${fmt(
                   taxSum.totalContractorTaxReserveCents
                 )}`}
               />

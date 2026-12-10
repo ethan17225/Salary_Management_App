@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import type { ActionState } from '@/types/payday';
 import {
@@ -38,10 +39,7 @@ export async function createBatchLogAction(
     revalidateBatchPaths(data.id);
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not create batch log.',
-    };
+    return actionError(err, 'Could not create batch log.');
   }
 }
 
@@ -71,10 +69,7 @@ export async function updateBatchLogAction(
     revalidateBatchPaths(rid.data);
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not update batch log.',
-    };
+    return actionError(err, 'Could not update batch log.');
   }
 }
 
@@ -88,10 +83,7 @@ export async function deleteBatchLogAction(runId: number): Promise<ActionState> 
     revalidateBatchPaths(rid.data);
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not delete batch log.',
-    };
+    return actionError(err, 'Could not delete batch log.');
   }
 }
 
@@ -116,9 +108,6 @@ export async function pruneBatchLogsAction(
     revalidateBatchPaths();
     return { success: true, data: { deleted_count: data.deleted_count } };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not prune batch logs.',
-    };
+    return actionError(err, 'Could not prune batch logs.');
   }
 }

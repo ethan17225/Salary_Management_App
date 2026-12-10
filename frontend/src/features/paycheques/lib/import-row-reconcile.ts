@@ -4,7 +4,7 @@ const MISMATCH_WARNING = "Gross minus tax and deductions doesn't equal take-home
 
 function parseMoneyCents(value: string | null | undefined): number | null {
   if (!value) return null;
-  const cleaned = value.replace(/[$,\s]/g, '');
+  const cleaned = value.replace(/[$€£,\s]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   return Math.round(Number(cleaned) * 100);
 }
@@ -35,7 +35,11 @@ function warningBelongsToPatchedField(warning: string, patch: Partial<ParsedRow>
     (w.includes("doesn't equal take-home") ||
       w.includes('deductions calculated') ||
       w.includes('exceed gross') ||
-      w.includes('must be at least take-home'))
+      w.includes('must be at least take-home') ||
+      w.includes('less than take-home') ||
+      w.includes('greater than or equal') ||
+      w.includes('cannot exceed') ||
+      ('reimbursement' in patch && w.includes('reimburs')))
   ) {
     return true;
   }
@@ -73,15 +77,23 @@ export function reconcileEditedImportRow<T extends ParsedRow>(
   const warnings = (row.warnings ?? []).filter((w) => !warningBelongsToPatchedField(w, patch));
 
   const touchedMoney =
-    'amount' in patch || 'gross' in patch || 'tax' in patch || 'deductions' in patch;
+    'amount' in patch ||
+    'gross' in patch ||
+    'tax' in patch ||
+    'deductions' in patch ||
+    'reimbursement' in patch;
   const netCents = parseMoneyCents(next.amount);
   const grossCents = parseMoneyCents(next.gross);
   if (grossCents !== null && netCents !== null) {
-    const taxCents = parseMoneyCents(next.tax) ?? 0;
-    const dedCents = parseMoneyCents(next.deductions) ?? 0;
+    const rawTaxCents = parseMoneyCents(next.tax);
+    const rawDedCents = parseMoneyCents(next.deductions);
+    const taxCents = rawTaxCents ?? 0;
+    const dedCents = rawDedCents ?? 0;
     const reimbCents = parseMoneyCents(next.reimbursement) ?? 0;
+    const hasBreakdown = rawTaxCents !== null || rawDedCents !== null;
+    const grossTooLow = grossCents < netCents - reimbCents;
     const mismatch = Math.abs(grossCents - (taxCents + dedCents) + reimbCents - netCents) > 1;
-    if (mismatch && !warnings.includes(MISMATCH_WARNING)) {
+    if ((hasBreakdown || grossTooLow) && mismatch && !warnings.includes(MISMATCH_WARNING)) {
       warnings.push(MISMATCH_WARNING);
     }
   } else if (touchedMoney && next.gross == null) {

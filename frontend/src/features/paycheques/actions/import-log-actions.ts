@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import type { ActionState } from '@/types/payday';
 import {
@@ -41,10 +42,7 @@ export async function createImportLogAction(
     revalidateLogPaths(data.id);
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not create import log.',
-    };
+    return actionError(err, 'Could not create import log.');
   }
 }
 
@@ -74,10 +72,7 @@ export async function updateImportLogAction(
     revalidateLogPaths(lid.data);
     return { success: true, data };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not update import log.',
-    };
+    return actionError(err, 'Could not update import log.');
   }
 }
 
@@ -91,10 +86,7 @@ export async function deleteImportLogAction(logId: number): Promise<ActionState>
     revalidateLogPaths(lid.data);
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not delete import log.',
-    };
+    return actionError(err, 'Could not delete import log.');
   }
 }
 
@@ -119,9 +111,6 @@ export async function pruneImportLogsAction(
     revalidateLogPaths();
     return { success: true, data: { deleted_count: data.deleted_count } };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not prune import logs.',
-    };
+    return actionError(err, 'Could not prune import logs.');
   }
 }

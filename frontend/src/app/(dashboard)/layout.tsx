@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { DashboardShell } from '@/components/layout/dashboard-shell';
 import { BackendUnavailableScreen } from '@/components/ui/backend-unavailable-screen';
@@ -12,8 +11,8 @@ import { getAuthProviders } from '@/features/auth/services/get-auth-providers';
 import { getCurrentUser } from '@/features/auth/services/get-current-user';
 import { getPaychequesData, ImportDialog, PaychequeDialog } from '@/features/paycheques';
 import { SourceDialog } from '@/features/sources';
-import { loginHrefWithNext } from '@/lib/auth-redirect';
 import { CurrencyProvider } from '@/lib/currency-context';
+import { getLoginRedirectTarget } from '@/lib/db';
 import { BackendUnavailableError } from '@/lib/errors';
 import type { PublicAppStatus, UserProfile } from '@/types/payday';
 
@@ -32,14 +31,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   }
 
   if (!user) {
-    let target = '/login';
-    try {
-      const hdrs = await headers();
-      target = loginHrefWithNext(hdrs.get('x-pathname'));
-    } catch {
-      // fallback
-    }
-    redirect(target);
+    redirect(await getLoginRedirectTarget());
   }
 
   const isAdminActor = user.role === 'ADMIN' || user.impersonated_by?.role === 'ADMIN';
@@ -49,7 +41,17 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   const googleEnabled = (await getAuthProviders().catch(() => null))?.google ?? false;
   const pureAdmin = isPureAdmin(user);
-  const workspaceData = pureAdmin ? null : await getPaychequesData();
+  let workspaceData: Awaited<ReturnType<typeof getPaychequesData>> | null = null;
+  if (!pureAdmin) {
+    try {
+      workspaceData = await getPaychequesData();
+    } catch (err) {
+      if (err instanceof BackendUnavailableError) {
+        return <BackendUnavailableScreen message={err.message} />;
+      }
+      throw err;
+    }
+  }
   const paychequeCounts: Record<number, number> = {};
   for (const p of workspaceData?.paycheques ?? []) {
     paychequeCounts[p.source_id] = (paychequeCounts[p.source_id] ?? 0) + 1;

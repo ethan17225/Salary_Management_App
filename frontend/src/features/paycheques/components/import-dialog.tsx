@@ -397,6 +397,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
           ? {
               ...reconcileEditedImportRow(r, patch),
               duplicate_of: touchesKey ? null : r.duplicate_of,
+              allow_duplicate: touchesKey ? undefined : r.allow_duplicate,
             }
           : r
       )
@@ -407,7 +408,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     setRows((prev) =>
       prev.map((r) =>
         (activeSheet === '__all__' || rowSheetKey(r) === activeSheet) && !r.source_name?.trim()
-          ? { ...r, source_name: name }
+          ? reconcileEditedImportRow(r, { source_name: name })
           : r
       )
     );

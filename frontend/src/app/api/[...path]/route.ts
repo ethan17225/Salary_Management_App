@@ -14,7 +14,15 @@ async function proxy(req: Request, { params }: RouteContext): Promise<Response> 
   ) {
     return Response.json({ error: 'Invalid API path.' }, { status: 400 });
   }
-  const res = await db.proxy(path.map(encodeURIComponent).join('/'), req);
+  let res: Response;
+  try {
+    res = await db.proxy(path.map(encodeURIComponent).join('/'), req);
+  } catch {
+    return Response.json(
+      { error: "ChequeMate can't reach its server. Try again." },
+      { status: 503 }
+    );
+  }
   const headers = new Headers();
   for (const k of ['content-type', 'content-disposition', 'cache-control', 'location']) {
     const v = res.headers.get(k);

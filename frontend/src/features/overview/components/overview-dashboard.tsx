@@ -81,10 +81,15 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
   );
 
   const landedOnLatest = !yearParam && activeYear !== 'all' && activeYear !== curYear;
+  const dismissedStorageKey = `${CHECKLIST_DISMISSED_KEY}:${data.userId ?? 'anon'}`;
   const [checklistDismissed, setChecklistDismissed] = useState<boolean | null>(null);
   useEffect(() => {
-    setChecklistDismissed(window.localStorage.getItem(CHECKLIST_DISMISSED_KEY) === '1');
-  }, []);
+    try {
+      setChecklistDismissed(window.localStorage.getItem(dismissedStorageKey) === '1');
+    } catch {
+      setChecklistDismissed(false);
+    }
+  }, [dismissedStorageKey]);
   const stepThreeDone = Object.keys(goalsByYear).length > 0 || allocations.length > 0;
   const checklistDone = sources.length > 0 && paycheques.length > 0 && stepThreeDone;
   // New workspaces always see it; after the first cheque it stays until done or hidden.
@@ -291,7 +296,11 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     size="sm"
                     label="Hide checklist"
                     onClick={() => {
-                      window.localStorage.setItem(CHECKLIST_DISMISSED_KEY, '1');
+                      try {
+                        window.localStorage.setItem(dismissedStorageKey, '1');
+                      } catch {
+                        // Storage unavailable (e.g. private browsing restrictions).
+                      }
                       setChecklistDismissed(true);
                     }}
                   />
@@ -324,7 +333,11 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   {sources.length === 0 ? (
                     <AddSourceButton />
                   ) : (
-                    <Button variant="secondary" label="Manage sources" href="/sources" />
+                    <Button
+                      variant="secondary"
+                      label="Manage sources"
+                      href={withYearQuery('/sources', yearParam)}
+                    />
                   )}
                 </li>
                 <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
@@ -372,7 +385,11 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                       activeYear={activeYear}
                       curYear={curYear}
                     />
-                    <Button variant="secondary" label="Allocation rules" href="/allocations" />
+                    <Button
+                      variant="secondary"
+                      label="Allocation rules"
+                      href={withYearQuery('/allocations', yearParam)}
+                    />
                   </HStack>
                 </li>
               </ol>
@@ -641,6 +658,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     bySrcEntries={bySrcEntries}
                     sumY={sumY}
                     yearParam={yearParam}
+                    activeYear={activeYear}
                   />
                 </div>
               </Card>

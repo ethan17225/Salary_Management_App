@@ -1129,7 +1129,7 @@ export function AllocationsDashboard({
           {simMode === 'direct' ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 items-end">
               <TextInput
-                label="Net deposit ($)"
+                label={`Net deposit (${symbol})`}
                 htmlName="simDirect"
                 inputMode="decimal"
                 autoComplete="off"
