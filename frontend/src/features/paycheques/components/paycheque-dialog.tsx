@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@astryxdesign/core/Button';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -16,6 +17,7 @@ import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
 import { advancePayDate, computeUpcomingPaydays, fmt, formatDollars, iso } from '@/lib/utils';
 import { deletePaychequeAction } from '../actions/delete-paycheque';
 import { savePaychequeAction } from '../actions/save-paycheque';
+import { recalculatePaychequeSplitsAction } from '../actions/split-actions';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface PaychequeFormState {
@@ -39,6 +41,7 @@ export function PaychequeDialog({
   paycheques: Paycheque[];
   allocations?: AllocationRule[];
 }) {
+  const router = useRouter();
   const { paychequeRequest, closePaychequeDialog, openSourceDialog, toast } = useDialogs();
 
   const [payForm, setPayForm] = useState<PaychequeFormState>({
@@ -56,7 +59,8 @@ export function PaychequeDialog({
   const [netAutoSynced, setNetAutoSynced] = useState(true);
   const [payErr, setPayErr] = useState('');
   const [sessionExpired, setSessionExpired] = useState(false);
-  const [pending, setPending] = useState<'save' | 'save-another' | 'delete' | null>(null);
+  const [pending, setPending] = useState<'save' | 'save-another' | 'delete' | 'recalc' | null>(null);
+  const [staleSplitPaychequeId, setStaleSplitPaychequeId] = useState<number | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
 
   const upcoming = useMemo(
@@ -97,6 +101,7 @@ export function PaychequeDialog({
     setPayErr('');
     setSessionExpired(false);
     setPending(null);
+    setStaleSplitPaychequeId(null);
     setShowDrawer(initGrossCents != null);
     setNetAutoSynced(initGrossCents != null ? hasExactBreakdown : true);
     setPayForm({
@@ -216,6 +221,11 @@ export function PaychequeDialog({
         setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
+      if (res.data?.splits_stale && (res.data.id ?? payForm.id)) {
+        setStaleSplitPaychequeId(res.data.id ?? payForm.id);
+        router.refresh();
+        return;
+      }
       toast(buildSavedToast());
       if (addAnother) {
         setPayErr('');
@@ -245,6 +255,28 @@ export function PaychequeDialog({
       }
     } catch (err) {
       setPayErr(err instanceof Error ? err.message : 'Failed to save paycheque');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleRecalculateSplits() {
+    if (!staleSplitPaychequeId || pending !== null) return;
+    setPayErr('');
+    setSessionExpired(false);
+    setPending('recalc');
+    try {
+      const res = await recalculatePaychequeSplitsAction(staleSplitPaychequeId);
+      if (!res.success) {
+        setPayErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
+        return;
+      }
+      toast('Split recalculated from current rules');
+      router.refresh();
+      closePaychequeDialog();
+    } catch (err) {
+      setPayErr(err instanceof Error ? err.message : 'Failed to recalculate split');
     } finally {
       setPending(null);
     }
@@ -537,6 +569,36 @@ export function PaychequeDialog({
           />
 
           <SessionErrorBanner error={payErr} sessionExpired={sessionExpired} />
+
+          {staleSplitPaychequeId ? (
+            <div
+              role="status"
+              className="rounded-[var(--radius-container,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-muted)] p-3 flex flex-col gap-2"
+            >
+              <Text as="p" type="supporting" weight="medium">
+                Paycheque saved. Completed transfer splits were preserved — recalculate with current rules?
+              </Text>
+              <HStack gap={2} wrap="wrap">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  label="Keep existing"
+                  isDisabled={pending !== null}
+                  onClick={closePaychequeDialog}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  label={pending === 'recalc' ? 'Recalculating…' : 'Recalculate split'}
+                  isLoading={pending === 'recalc'}
+                  isDisabled={pending !== null && pending !== 'recalc'}
+                  onClick={() => void handleRecalculateSplits()}
+                />
+              </HStack>
+            </div>
+          ) : null}
           </VStack>
         </div>
 

@@ -1,6 +1,21 @@
-import type { AllocationRule } from '@/lib/allocation-engine';
+import type { AllocationCategory, AllocationRule } from '@/lib/allocation-engine';
 
 export type SourceKind = 'job' | 'government' | 'other';
+export type SplitKind = 'tax_reserve' | 'bucket';
+
+export interface PaychequeSplit {
+  id: number;
+  paycheque_id: number;
+  kind: SplitKind;
+  rule_id: number | null;
+  label: string;
+  category: AllocationCategory | null;
+  color: string;
+  weight_bps: number | null;
+  amount_cents: number;
+  sort_order: number;
+  completed_at: string | null;
+}
 export type PaySchedule =
   | 'auto'
   | 'weekly'
@@ -30,6 +45,7 @@ export interface Paycheque {
   deductions_cents?: number | null;
   hours?: number | null;
   note?: string;
+  splits?: PaychequeSplit[];
 }
 
 export interface PaydaySettings {

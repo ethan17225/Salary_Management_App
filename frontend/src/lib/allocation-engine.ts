@@ -1,7 +1,7 @@
 // frontend/src/lib/allocation-engine.ts
 
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import type { Source } from '@/types/payday';
+import type { PaychequeSplit, Source } from '@/types/payday';
 
 export type AllocationCategory = 'essentials' | 'investments' | 'savings' | 'lifestyle';
 
@@ -45,6 +45,8 @@ export interface AggregateBucketSummary {
 
 export interface AggregateAllocationReport {
   paychequeCount: number;
+  snapshottedPaychequeCount: number;
+  legacyPaychequeCount: number;
   totalNetCents: number;
   totalTaxReserveCents: number;
   totalDistributableCents: number;
@@ -141,6 +143,7 @@ export function computeAggregateAllocations(
     amount_cents: number;
     gross_cents?: number | null;
     tax_cents?: number | null;
+    splits?: PaychequeSplit[];
   }>,
   rules: AllocationRule[],
   sourcesById?: Map<
@@ -151,6 +154,7 @@ export function computeAggregateAllocations(
   const activeRules = rules
     .filter((r) => Boolean(r.active) && r.weight_bps > 0)
     .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+  const rulesById = new Map(rules.map((r) => [r.id, r]));
 
   const totalActiveBps = Math.min(
     10000,
@@ -158,7 +162,18 @@ export function computeAggregateAllocations(
   );
 
   const bucketTotals = new Map<number, number>();
-  activeRules.forEach((r) => bucketTotals.set(r.id, 0));
+  rules.forEach((r) => bucketTotals.set(r.id, 0));
+  const orphanedTotals = new Map<
+    string,
+    {
+      rule_id: number;
+      name: string;
+      category: AllocationCategory;
+      color: string;
+      total: number;
+    }
+  >();
+  let nextOrphanId = -1;
 
   const byCategoryCents: Record<AllocationCategory, number> = {
     essentials: 0,
@@ -172,8 +187,53 @@ export function computeAggregateAllocations(
   let totalDistributableCents = 0;
   let totalAllocatedCents = 0;
   let totalUnallocatedCents = 0;
+  let snapshottedPaychequeCount = 0;
+  let legacyPaychequeCount = 0;
 
   for (const p of paycheques) {
+    totalNetCents += p.amount_cents;
+    if (p.splits && p.splits.length > 0) {
+      snapshottedPaychequeCount += 1;
+      const reserveCents = p.splits.reduce(
+        (sum, s) => (s.kind === 'tax_reserve' ? sum + s.amount_cents : sum),
+        0
+      );
+      const distributable = Math.max(0, p.amount_cents - reserveCents);
+      let allocatedForPaycheque = 0;
+
+      for (const s of p.splits) {
+        if (s.kind !== 'bucket') continue;
+        allocatedForPaycheque += s.amount_cents;
+        const cat = (s.category ?? 'savings') as AllocationCategory;
+        byCategoryCents[cat] += s.amount_cents;
+
+        if (s.rule_id !== null && rulesById.has(s.rule_id)) {
+          bucketTotals.set(s.rule_id, (bucketTotals.get(s.rule_id) ?? 0) + s.amount_cents);
+        } else {
+          const orphanKey = `deleted:${s.label.trim().toLowerCase()}`;
+          const existing = orphanedTotals.get(orphanKey);
+          if (existing) {
+            existing.total += s.amount_cents;
+          } else {
+            orphanedTotals.set(orphanKey, {
+              rule_id: nextOrphanId--,
+              name: s.label,
+              category: cat,
+              color: s.color,
+              total: s.amount_cents,
+            });
+          }
+        }
+      }
+
+      totalTaxReserveCents += reserveCents;
+      totalDistributableCents += distributable;
+      totalAllocatedCents += allocatedForPaycheque;
+      totalUnallocatedCents += Math.max(0, distributable - allocatedForPaycheque);
+      continue;
+    }
+
+    legacyPaychequeCount += 1;
     const src = sourcesById?.get(p.source_id);
     const { contractorTaxReserveCents: taxReserveCents, trueSpendableNetCents } =
       computePaychequeBreakdown(
@@ -194,7 +254,6 @@ export function computeAggregateAllocations(
       taxReserveCents
     );
 
-    totalNetCents += p.amount_cents;
     totalTaxReserveCents += taxReserveCents;
     totalDistributableCents += split.distributableCents;
     totalAllocatedCents += split.allocatedTotalCents;
@@ -220,8 +279,38 @@ export function computeAggregateAllocations(
     };
   });
 
+  // Preserve historical allocations for currently paused or deleted rules.
+  for (const r of rules) {
+    if (Boolean(r.active)) continue;
+    const total = bucketTotals.get(r.id) ?? 0;
+    if (total <= 0) continue;
+    buckets.push({
+      rule_id: r.id,
+      name: r.name,
+      category: r.category,
+      color: r.color,
+      weight_bps: 0,
+      total_allocated_cents: total,
+      average_per_cheque_cents: count > 0 ? Math.round(total / count) : 0,
+    });
+  }
+  for (const orphan of orphanedTotals.values()) {
+    if (orphan.total <= 0) continue;
+    buckets.push({
+      rule_id: orphan.rule_id,
+      name: orphan.name,
+      category: orphan.category,
+      color: orphan.color,
+      weight_bps: 0,
+      total_allocated_cents: orphan.total,
+      average_per_cheque_cents: count > 0 ? Math.round(orphan.total / count) : 0,
+    });
+  }
+
   return {
     paychequeCount: count,
+    snapshottedPaychequeCount,
+    legacyPaychequeCount,
     totalNetCents,
     totalTaxReserveCents,
     totalDistributableCents,

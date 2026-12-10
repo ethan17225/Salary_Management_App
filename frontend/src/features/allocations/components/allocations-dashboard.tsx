@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type FormEvent,
 } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -40,6 +40,7 @@ import {
   deleteAllocationRuleAction,
   saveAllocationRuleAction,
 } from '../actions';
+import { backfillSplitsAction } from '@/features/paycheques/actions/split-actions';
 import type { Paycheque, Source } from '@/types/payday';
 
 const CATEGORY_LABELS: Record<AllocationCategory, string> = {
@@ -95,6 +96,7 @@ export function AllocationsDashboard({
   initialYear,
   today,
 }: AllocationsDashboardProps) {
+  const router = useRouter();
   const { toast, errorToast } = useDialogs();
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year') ?? initialYear;
@@ -113,6 +115,14 @@ export function AllocationsDashboard({
     () => computeAggregateAllocations(inY, rules, sourcesById),
     [inY, rules, sourcesById]
   );
+
+  const overallReport = useMemo(
+    () => computeAggregateAllocations(paycheques, rules, sourcesById),
+    [paycheques, rules, sourcesById]
+  );
+  const canBackfillLegacy =
+    overallReport.legacyPaychequeCount > 0 &&
+    (rules.some((r) => Boolean(r.active)) || sources.some((s) => !s.is_tax_withheld));
 
   const [isRuleModalOpen, setIsRuleModalOpen] = useState(false);
   const [formState, setFormState] = useState<{
@@ -133,7 +143,7 @@ export function AllocationsDashboard({
   });
   const [formErr, setFormErr] = useState('');
   const [sessionExpired, setSessionExpired] = useState(false);
-  const [pending, setPending] = useState<'save' | 'preset' | number | null>(null);
+  const [pending, setPending] = useState<'save' | 'preset' | 'backfill' | number | null>(null);
   const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
 
   const defaultSimSourceId = (inY[0] ?? paycheques[0])?.source_id ?? sources[0]?.id ?? null;
@@ -291,6 +301,28 @@ export function AllocationsDashboard({
     }
   }
 
+  async function handleBackfillLegacy() {
+    if (pending !== null) return;
+    setPending('backfill');
+    try {
+      const res = await backfillSplitsAction();
+      if (!res.success) {
+        errorToast(res.error, res.sessionExpired);
+        return;
+      }
+      toast(
+        res.data?.backfilled_count
+          ? `Frozen splits for ${plural(res.data.backfilled_count, 'paycheque')}`
+          : 'All paycheque splits are already frozen'
+      );
+      router.refresh();
+    } catch (err) {
+      errorToast(err instanceof Error ? err.message : 'Failed to freeze past splits');
+    } finally {
+      setPending(null);
+    }
+  }
+
   async function handleToggleActive(rule: AllocationRule) {
     if (pending !== null) return;
     setPending(rule.id);
@@ -437,19 +469,36 @@ export function AllocationsDashboard({
                 Each paycheque is split across these buckets using the Largest Remainder Method.
               </Text>
             </div>
-            <div className="min-w-[230px]">
-              <Selector
-                label="Replace buckets with a preset"
-                isLabelHidden
-                placeholder={pending === 'preset' ? 'Applying…' : 'Replace with a preset…'}
-                options={PRESET_OPTIONS}
-                value={undefined}
-                isDisabled={pending !== null}
-                onChange={(val) => {
-                  if (val) void handleApplyPreset(val);
-                }}
-              />
-            </div>
+            <HStack gap={2} wrap="wrap" vAlign="center">
+              {canBackfillLegacy ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  label={
+                    pending === 'backfill'
+                      ? 'Freezing…'
+                      : `Freeze past splits (${overallReport.legacyPaychequeCount})`
+                  }
+                  isLoading={pending === 'backfill'}
+                  isDisabled={pending !== null}
+                  onClick={() => void handleBackfillLegacy()}
+                />
+              ) : null}
+              <div className="min-w-[230px]">
+                <Selector
+                  label="Replace buckets with a preset"
+                  isLabelHidden
+                  placeholder={pending === 'preset' ? 'Applying…' : 'Replace with a preset…'}
+                  options={PRESET_OPTIONS}
+                  value={undefined}
+                  isDisabled={pending !== null}
+                  onChange={(val) => {
+                    if (val) void handleApplyPreset(val);
+                  }}
+                />
+              </div>
+            </HStack>
           </div>
 
           <div

@@ -66,17 +66,23 @@ export function computePaychequeBreakdown(
     totalWithheldCents - explicitTaxCents - explicitDeductionsCents
   );
 
+  const hasSplits = Array.isArray(paycheque.splits) && paycheque.splits.length > 0;
   // Contractor tax reserve applies if source is marked untaxed and no tax was withheld on stub
   const isTaxWithheld =
     source?.is_tax_withheld === undefined ? true : Boolean(source.is_tax_withheld);
   const reserveBps = source?.tax_reserve_bps ?? 0;
 
-  const contractorTaxReserveCents =
-    !isTaxWithheld && reserveBps > 0 && explicitTaxCents === 0
+  const hasExplicitTax = explicitTaxCents > 0 || (paycheque.tax_cents ?? 0) > 0;
+  const contractorTaxReserveCents = hasSplits
+    ? paycheque.splits!.reduce(
+        (sum, s) => (s.kind === 'tax_reserve' ? sum + s.amount_cents : sum),
+        0
+      )
+    : !isTaxWithheld && reserveBps > 0 && !hasExplicitTax
       ? Math.floor((netCents * reserveBps + 5000) / 10000)
       : 0;
 
-  const trueSpendableNetCents = netCents - contractorTaxReserveCents;
+  const trueSpendableNetCents = Math.max(0, netCents - contractorTaxReserveCents);
 
   const netRetentionBps =
     effectiveGrossCents > 0

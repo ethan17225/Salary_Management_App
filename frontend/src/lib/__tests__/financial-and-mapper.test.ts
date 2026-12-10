@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   allocateCentsLargestRemainder,
@@ -394,6 +395,140 @@ test('matchesPaychequeSearch matches formatted money, breakdown fields, and igno
   assert.equal(matchesPaychequeSearch(row, 'Acme', '450'), true);
   assert.equal(matchesPaychequeSearch(row, 'Acme', '50.00'), true);
   assert.equal(matchesPaychequeSearch(row, 'Acme', 'undefined'), false);
+});
+
+test('LRM and contractor tax reserve match shared parity vectors', () => {
+  const vectorsPath = new URL('../../../../shared/lrm-parity-vectors.json', import.meta.url);
+  const vectors = JSON.parse(readFileSync(vectorsPath, 'utf8')) as Array<{
+    name: string;
+    amount_cents: number;
+    tax_cents: number | null;
+    is_tax_withheld: boolean;
+    tax_reserve_bps: number;
+    rules: AllocationRule[];
+    expected: {
+      tax_reserve_cents: number;
+      distributable_cents: number;
+      allocated_total_cents: number;
+      unallocated_cents: number;
+      buckets: Array<{ rule_id: number; allocated_cents: number }>;
+    };
+  }>;
+
+  for (const vec of vectors) {
+    const src: Source = {
+      id: 1,
+      name: 'Vector',
+      kind: 'other',
+      color: '#2563eb',
+      archived: 0,
+      is_tax_withheld: vec.is_tax_withheld ? 1 : 0,
+      tax_reserve_bps: vec.tax_reserve_bps,
+    };
+    const breakdown = computePaychequeBreakdown(
+      {
+        id: 1,
+        source_id: 1,
+        paid_on: '2026-10-01',
+        amount_cents: vec.amount_cents,
+        tax_cents: vec.tax_cents,
+      },
+      src
+    );
+    assert.equal(breakdown.contractorTaxReserveCents, vec.expected.tax_reserve_cents, vec.name);
+
+    const res = allocateCentsLargestRemainder(
+      breakdown.trueSpendableNetCents,
+      vec.rules,
+      breakdown.contractorTaxReserveCents
+    );
+    assert.equal(res.distributableCents, vec.expected.distributable_cents, vec.name);
+    assert.equal(res.allocatedTotalCents, vec.expected.allocated_total_cents, vec.name);
+    assert.equal(res.unallocatedCents, vec.expected.unallocated_cents, vec.name);
+    assert.deepEqual(
+      res.buckets.map((b) => ({ rule_id: b.rule_id, allocated_cents: b.allocated_cents })),
+      vec.expected.buckets,
+      vec.name
+    );
+  }
+});
+
+test('computeAggregateAllocations reads immutable split snapshots and preserves deleted rules', () => {
+  const updatedRules: AllocationRule[] = [
+    { id: 1, name: 'Essentials', category: 'essentials', weight_bps: 9000, color: '#2563eb', sort_order: 1, active: 1 },
+  ];
+  const srcMap = new Map<number, Source>([
+    [1, { id: 1, name: 'Client', kind: 'other', color: '#7c3aed', archived: 0, is_tax_withheld: 0, tax_reserve_bps: 4000 }],
+  ]);
+
+  const snapshotted: Paycheque = {
+    id: 10,
+    source_id: 1,
+    paid_on: '2026-10-01',
+    amount_cents: 100_000,
+    splits: [
+      {
+        id: 1,
+        paycheque_id: 10,
+        kind: 'tax_reserve',
+        rule_id: null,
+        label: 'Tax reserve',
+        category: null,
+        color: '#b45309',
+        weight_bps: null,
+        amount_cents: 25_000,
+        sort_order: 0,
+        completed_at: null,
+      },
+      {
+        id: 2,
+        paycheque_id: 10,
+        kind: 'bucket',
+        rule_id: 1,
+        label: 'Essentials',
+        category: 'essentials',
+        color: '#2563eb',
+        weight_bps: 5000,
+        amount_cents: 37_500,
+        sort_order: 1,
+        completed_at: null,
+      },
+      {
+        id: 3,
+        paycheque_id: 10,
+        kind: 'bucket',
+        rule_id: null,
+        label: 'Retired Fund',
+        category: 'savings',
+        color: '#16a34a',
+        weight_bps: 5000,
+        amount_cents: 37_500,
+        sort_order: 2,
+        completed_at: null,
+      },
+    ],
+  };
+
+  const legacy: Paycheque = {
+    id: 11,
+    source_id: 1,
+    paid_on: '2025-05-01',
+    amount_cents: 100_000,
+  };
+
+  const breakdownSnap = computePaychequeBreakdown(snapshotted, srcMap.get(1));
+  assert.equal(breakdownSnap.contractorTaxReserveCents, 25_000);
+  const breakdownLegacy = computePaychequeBreakdown(legacy, srcMap.get(1));
+  assert.equal(breakdownLegacy.contractorTaxReserveCents, 40_000);
+
+  const report = computeAggregateAllocations([snapshotted, legacy], updatedRules, srcMap);
+  assert.equal(report.snapshottedPaychequeCount, 1);
+  assert.equal(report.legacyPaychequeCount, 1);
+  assert.equal(report.totalTaxReserveCents, 65_000);
+  assert.equal(report.totalAllocatedCents, 129_000);
+  assert.equal(report.totalUnallocatedCents, 6_000);
+  assert.equal(report.buckets.find((b) => b.rule_id === 1)?.total_allocated_cents, 91_500);
+  assert.equal(report.buckets.find((b) => b.name === 'Retired Fund')?.total_allocated_cents, 37_500);
 });
 
 
