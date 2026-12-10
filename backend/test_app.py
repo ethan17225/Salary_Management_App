@@ -4735,5 +4735,112 @@ async def test_bulk_paycheques_delete_and_reassign(
     assert p_completed["id"] not in after_del and p_open["id"] not in after_del
 
 
+@pytest.mark.asyncio
+async def test_parse_duplicate_preview_and_forced_duplicate_import(client: AsyncClient) -> None:
+    # Manual entry has import_hash = None (L22b); imported entry has import_hash set
+    manual = await client.post(
+        "/api/paycheques",
+        json={"source_id": 1, "paid_on": "2026-10-10", "amount": "555.00"},
+    )
+    assert manual.status_code == 201
+    manual_id = manual.json()["id"]
+
+    imp1 = await client.post(
+        "/api/paycheques/import",
+        json={
+            "rows": [{"source_name": "Kung Fu Tea", "paid_on": "2026-10-11", "amount": "666.00"}],
+            "auto_create_sources": False,
+        },
+    )
+    assert imp1.status_code == 200
+    all_ps = (await client.get("/api/paycheques")).json()
+    imported_id = next(
+        p["id"]
+        for p in all_ps
+        if p["source_id"] == 1 and p["paid_on"] == "2026-10-11" and p["amount_cents"] == 66600
+    )
+
+    csv_bytes = (
+        b"source,date,amount\n"
+        b"Kung Fu Tea,2026-10-10,555.00\n"
+        b"Kung Fu Tea,2026-10-11,666.00\n"
+        b"Kung Fu Tea,2026-10-12,777.00\n"
+    )
+    parsed = await client.post(
+        "/api/paycheques/parse",
+        files={"file": ("dups.csv", csv_bytes, "text/csv")},
+    )
+    assert parsed.status_code == 200
+    parsed_rows = parsed.json()["rows"]
+    assert parsed_rows[0]["duplicate_of"] == manual_id
+    assert parsed_rows[1]["duplicate_of"] == imported_id
+    assert parsed_rows[2]["duplicate_of"] is None
+
+    # Default import skips the two existing rows
+    normal_imp = await client.post(
+        "/api/paycheques/import",
+        json={"rows": parsed_rows, "auto_create_sources": False},
+    )
+    assert normal_imp.status_code == 200
+    assert normal_imp.json()["imported_count"] == 1
+    assert normal_imp.json()["skipped_duplicates"] == 2
+
+    # Forcing duplicates inserts both with suffixed import_hash values without 400/500 collision
+    forced_rows = [
+        {**parsed_rows[0], "allow_duplicate": True},
+        {**parsed_rows[1], "allow_duplicate": True},
+    ]
+    forced_imp = await client.post(
+        "/api/paycheques/import",
+        json={"rows": forced_rows, "auto_create_sources": False},
+    )
+    assert forced_imp.status_code == 200
+    assert forced_imp.json()["imported_count"] == 2
+    assert forced_imp.json()["skipped_duplicates"] == 0
+
+
+@pytest.mark.asyncio
+async def test_large_sheet_total_rows_and_server_remap(client: AsyncClient) -> None:
+    lines = ["employer,pay_date,net_pay"]
+    for idx in range(1, 251):
+        month = (idx - 1) // 28 + 1
+        day = (idx - 1) % 28 + 1
+        lines.append(f"Kung Fu Tea,2026-{month:02d}-{day:02d},{100 + idx}.00")
+    csv_bytes = ("\n".join(lines) + "\n").encode("utf-8")
+
+    parsed = await client.post(
+        "/api/paycheques/parse",
+        files={"file": ("large.csv", csv_bytes, "text/csv")},
+    )
+    assert parsed.status_code == 200
+    body = parsed.json()
+    assert len(body["rows"]) == 250
+    assert len(body["sheets"]) == 1
+    assert len(body["sheets"][0]["raw_rows"]) == 200
+    assert body["sheets"][0]["total_rows"] == 251
+
+    override = {
+        "headerRowIndex": 0,
+        "defaultSource": "",
+        "defaultYear": 2026,
+        "defaultNote": "Remapped full sheet",
+        "mapping": {"source_name": 0, "paid_on": 1, "amount": 2},
+    }
+    remapped = await client.post(
+        "/api/paycheques/parse/remap",
+        data={
+            "sheet_name": body["sheets"][0]["name"],
+            "override_json": json.dumps(override),
+        },
+        files={"file": ("large.csv", csv_bytes, "text/csv")},
+    )
+    assert remapped.status_code == 200
+    remapped_body = remapped.json()
+    assert remapped_body["total_rows"] == 251
+    assert len(remapped_body["rows"]) == 250
+    assert remapped_body["rows"][-1]["note"] == "Remapped full sheet"
+    assert remapped_body["rows"][-1]["amount"] == "350.00"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

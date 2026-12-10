@@ -14,7 +14,7 @@ from datetime import date as dt_date
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import openpyxl
 
@@ -996,12 +996,126 @@ def _unique_section_name(base: str, seen: set[str]) -> str:
     return unique
 
 
-def parse_table_with_sheets(
+def _parse_section_rows(
+    body: Sequence[Sequence[object]],
+    cols: Mapping[str, int],
+    multi_cols: Mapping[str, list[int]],
+    *,
+    preview_name: str,
+    eff_src: str | None,
+    eff_raw: str | None,
+    section_year: int | None,
+    fallback_year: int,
+    section_note: str | None,
+    known_sources: Sequence[str],
+    source_aliases: Mapping[str, str] | None,
+    last_ym_by_source: dict[str, tuple[int, int]] | None = None,
+) -> list[ParsedPaychequeRow]:
+    rows: list[ParsedPaychequeRow] = []
+    current_month: int | None = None
+    current_year: int | None = section_year
+
+    for raw in body:
+        def cell(
+            field: str,
+            raw: Sequence[object] = raw,
+            cols: Mapping[str, int] = cols,
+        ) -> object:
+            idx = cols.get(field)
+            return raw[idx] if idx is not None and idx < len(raw) else None
+
+        if any(
+            _SUMMARY_FOOTER_RE.match(str(v))
+            for v in raw
+            if v is not None and str(v).strip()
+        ):
+            row_has_full_date = (
+                clean_date(cell("paid_on")) is not None
+                if "paid_on" in cols
+                else False
+            )
+            if not row_has_full_date:
+                continue
+
+        if "year" in cols and (parsed_y := _clean_year(cell("year"))) is not None:
+            current_year = parsed_y
+        if "month" in cols and (parsed_m := _clean_month(cell("month"))) is not None:
+            current_month = parsed_m
+
+        paid_on = clean_date(cell("paid_on"))
+        if paid_on is None and "day" in cols:
+            day_val = cell("day")
+            paid_on = clean_date(day_val)
+            if paid_on is None and (day_num := _clean_day(day_val)) is not None:
+                if current_month is not None:
+                    use_year = current_year or fallback_year
+                    try:
+                        paid_on = dt_date(use_year, current_month, day_num).isoformat()
+                    except ValueError:
+                        paid_on = None
+
+        amount = clean_money(cell("amount"))
+        if paid_on is None and amount is None:
+            continue
+
+        gross = clean_money(cell("gross"))
+        tax = _sum_money_cells(raw, multi_cols.get("tax", ()))
+        deductions = _sum_money_cells(raw, multi_cols.get("deductions", ()))
+        if gross == "0.00" and tax in (None, "0.00") and deductions in (None, "0.00"):
+            gross = None
+        if gross is None and tax == "0.00":
+            tax = None
+        if gross is None and deductions == "0.00":
+            deductions = None
+
+        raw_src_cell = unescape_csv_cell(_clean_text(cell("source_name")) or "") or None
+        if raw_src_cell:
+            src_resolved, src_raw = _resolve_source_name(
+                raw_src_cell, known_sources, source_aliases
+            )
+        else:
+            src_resolved, src_raw = eff_src, eff_raw
+
+        if last_ym_by_source is not None and src_resolved and paid_on:
+            y_val, m_val = int(paid_on[:4]), int(paid_on[5:7])
+            last_ym_by_source[src_resolved.lower()] = (y_val, m_val)
+
+        note_cell = _clean_text(cell("note"))
+        note_text = (unescape_csv_cell(note_cell) if note_cell else None) or section_note
+        rows.append(
+            check_row(
+                ParsedPaychequeRow(
+                    source_name=src_resolved,
+                    raw_source_name=src_raw,
+                    paid_on=paid_on,
+                    amount=amount,
+                    gross=gross,
+                    tax=tax,
+                    deductions=deductions,
+                    hours=clean_hours(cell("hours")),
+                    note=(note_text or "")[:MAX_NOTE_LENGTH] or None,
+                    sheet_name=preview_name,
+                    document_type="tabular",
+                )
+            )
+        )
+    return rows
+
+
+def _process_tabular_sheets(
     content: bytes,
     mime: str,
     known_sources: Sequence[str] = (),
     source_aliases: Mapping[str, str] | None = None,
-) -> tuple[list[ParsedPaychequeRow], list[str], list[ParsedSheetPreview]]:
+    *,
+    remap_sheet_name: str | None = None,
+    remap_override: Mapping[str, Any] | None = None,
+) -> tuple[
+    list[ParsedPaychequeRow],
+    list[str],
+    list[ParsedSheetPreview],
+    tuple[list[ParsedPaychequeRow], int] | None,
+]:
     sheets = _read_sheets(content, mime)
     if not any(rows for _, rows in sheets):
         raise BadRequestError("The file has no rows.")
@@ -1133,6 +1247,54 @@ def parse_table_with_sheets(
                 base_name = f"{base_name} ({section_year})"
             preview_name = _unique_section_name(base_name, seen_sheet_names)
 
+            if remap_sheet_name is not None and preview_name == remap_sheet_name:
+                ov = remap_override or {}
+                try:
+                    header_row_index = max(-1, int(ov.get("headerRowIndex", 0)))
+                except (TypeError, ValueError):
+                    header_row_index = 0
+                start_idx = header_row_index + 1 if header_row_index >= 0 else 0
+                ov_body = sec_rows[start_idx:]
+
+                raw_mapping = ov.get("mapping") or {}
+                ov_cols: dict[str, int] = {}
+                ov_multi: dict[str, list[int]] = {"tax": [], "deductions": []}
+                for field, col_idx in raw_mapping.items():
+                    if isinstance(col_idx, int) and col_idx >= 0:
+                        if field in ("tax", "deductions"):
+                            ov_multi[field] = [col_idx]
+                        else:
+                            ov_cols[field] = col_idx
+
+                default_src = str(ov.get("defaultSource") or "").strip()
+                if default_src:
+                    ov_eff_src, ov_eff_raw = _resolve_source_name(
+                        default_src, known_sources, source_aliases
+                    )
+                else:
+                    ov_eff_src, ov_eff_raw = None, None
+                raw_year = ov.get("defaultYear")
+                try:
+                    ov_year = int(raw_year) if raw_year not in (None, "") else None
+                except (TypeError, ValueError):
+                    ov_year = None
+                ov_note = str(ov.get("defaultNote") or "").strip() or None
+
+                remapped = _parse_section_rows(
+                    ov_body,
+                    ov_cols,
+                    ov_multi,
+                    preview_name=preview_name,
+                    eff_src=ov_eff_src,
+                    eff_raw=ov_eff_raw,
+                    section_year=ov_year,
+                    fallback_year=fallback_year,
+                    section_note=ov_note,
+                    known_sources=known_sources,
+                    source_aliases=source_aliases,
+                )
+                return all_rows, all_unmapped, previews, (remapped, len(sec_rows))
+
             inferred_map: dict[str, int | None] = {
                 field: cols.get(field)
                 for field in (
@@ -1159,6 +1321,7 @@ def parse_table_with_sheets(
                 ParsedSheetPreview(
                     name=preview_name,
                     raw_rows=preview_rows,
+                    total_rows=len(sec_rows),
                     header_row_index=preview_header_idx,
                     default_source=eff_src,
                     default_year=section_year,
@@ -1167,97 +1330,62 @@ def parse_table_with_sheets(
                 )
             )
 
-            current_month: int | None = None
-            current_year: int | None = section_year
-
-            for raw in body:
-                def cell(
-                    field: str,
-                    raw: Sequence[object] = raw,
-                    cols: Mapping[str, int] = cols,
-                ) -> object:
-                    idx = cols.get(field)
-                    return raw[idx] if idx is not None and idx < len(raw) else None
-
-                if any(
-                    _SUMMARY_FOOTER_RE.match(str(v))
-                    for v in raw
-                    if v is not None and str(v).strip()
-                ):
-                    row_has_full_date = (
-                        clean_date(cell("paid_on")) is not None
-                        if "paid_on" in cols
-                        else False
-                    )
-                    if not row_has_full_date:
-                        continue
-
-                if "year" in cols and (parsed_y := _clean_year(cell("year"))) is not None:
-                    current_year = parsed_y
-                if "month" in cols and (parsed_m := _clean_month(cell("month"))) is not None:
-                    current_month = parsed_m
-
-                paid_on = clean_date(cell("paid_on"))
-                if paid_on is None and "day" in cols:
-                    day_val = cell("day")
-                    paid_on = clean_date(day_val)
-                    if paid_on is None and (day_num := _clean_day(day_val)) is not None:
-                        if current_month is not None:
-                            use_year = current_year or fallback_year
-                            try:
-                                paid_on = dt_date(use_year, current_month, day_num).isoformat()
-                            except ValueError:
-                                paid_on = None
-
-                amount = clean_money(cell("amount"))
-                if paid_on is None and amount is None:
-                    continue
-
-                gross = clean_money(cell("gross"))
-                tax = _sum_money_cells(raw, multi_cols["tax"])
-                deductions = _sum_money_cells(raw, multi_cols["deductions"])
-                if gross == "0.00" and tax in (None, "0.00") and deductions in (None, "0.00"):
-                    gross = None
-                if gross is None and tax == "0.00":
-                    tax = None
-                if gross is None and deductions == "0.00":
-                    deductions = None
-
-                raw_src_cell = unescape_csv_cell(_clean_text(cell("source_name")) or "") or None
-                if raw_src_cell:
-                    src_resolved, src_raw = _resolve_source_name(
-                        raw_src_cell, known_sources, source_aliases
-                    )
-                else:
-                    src_resolved, src_raw = eff_src, eff_raw
-
-                if src_resolved and paid_on:
-                    y_val, m_val = int(paid_on[:4]), int(paid_on[5:7])
-                    last_ym_by_source[src_resolved.lower()] = (y_val, m_val)
-
-                note_cell = _clean_text(cell("note"))
-                note_text = (unescape_csv_cell(note_cell) if note_cell else None) or section_note
-                all_rows.append(
-                    check_row(
-                        ParsedPaychequeRow(
-                            source_name=src_resolved,
-                            raw_source_name=src_raw,
-                            paid_on=paid_on,
-                            amount=amount,
-                            gross=gross,
-                            tax=tax,
-                            deductions=deductions,
-                            hours=clean_hours(cell("hours")),
-                            note=(note_text or "")[:MAX_NOTE_LENGTH] or None,
-                            sheet_name=preview_name,
-                            document_type="tabular",
-                        )
-                    )
+            all_rows.extend(
+                _parse_section_rows(
+                    body,
+                    cols,
+                    multi_cols,
+                    preview_name=preview_name,
+                    eff_src=eff_src,
+                    eff_raw=eff_raw,
+                    section_year=section_year,
+                    fallback_year=fallback_year,
+                    section_note=section_note,
+                    known_sources=known_sources,
+                    source_aliases=source_aliases,
+                    last_ym_by_source=last_ym_by_source,
                 )
+            )
 
     if not found_valid_schema:
         raise BadRequestError("No date or amount column found. Name them 'date' and 'amount'.")
+    return all_rows, all_unmapped, previews, None
+
+
+def parse_table_with_sheets(
+    content: bytes,
+    mime: str,
+    known_sources: Sequence[str] = (),
+    source_aliases: Mapping[str, str] | None = None,
+) -> tuple[list[ParsedPaychequeRow], list[str], list[ParsedSheetPreview]]:
+    all_rows, all_unmapped, previews, _ = _process_tabular_sheets(
+        content, mime, known_sources, source_aliases
+    )
     return all_rows, all_unmapped, previews
+
+
+def remap_sheet_rows(
+    content: bytes,
+    filename: str,
+    sheet_name: str,
+    override: Mapping[str, Any],
+    known_sources: Sequence[str] = (),
+    source_aliases: Mapping[str, str] | None = None,
+) -> tuple[list[ParsedPaychequeRow], int]:
+    mime = detect_mime(content, filename)
+    if mime not in {CSV, TSV, XLSX}:
+        raise BadRequestError("Only spreadsheets can be remapped.")
+    _, _, _, remapped = _process_tabular_sheets(
+        content,
+        mime,
+        known_sources,
+        source_aliases,
+        remap_sheet_name=sheet_name,
+        remap_override=override,
+    )
+    if remapped is None:
+        raise BadRequestError(f"Sheet '{sheet_name}' not found.")
+    return remapped
 
 
 # --- Tiers 2 & 3: one paystub or cheque -> one row ----------------------------------------

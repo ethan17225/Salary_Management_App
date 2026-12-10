@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import hashlib
 import io
@@ -23,9 +24,10 @@ from src.paycheques.constants import MAX_HOURS, MAX_NOTE_LENGTH, ErrorCode
 from src.paycheques.exceptions import BatchHasCompletedSplitsError, InvalidSourceReference
 from src.paycheques.import_logs import PipelineTrace
 from src.paycheques.models import ImportPipelineLog, Paycheque, PaychequeSplit
-from src.paycheques.parsers import detect_mime, parse_upload
+from src.paycheques.parsers import detect_mime, parse_upload, remap_sheet_rows
 from src.paycheques.schemas import (
     BulkPaychequeActionPayload,
+    ParsedPaychequeRow,
     ParseResponse,
     PaychequeCreate,
     PaychequeImportPayload,
@@ -147,6 +149,7 @@ async def parse_and_log(
             source_aliases=source_aliases,
             trace=trace,
         )
+        await annotate_duplicate_rows(db, user_id, result.rows)
         log_id = await import_logs.save_import_log(
             db,
             **log_meta,
@@ -176,9 +179,103 @@ async def parse_and_log(
         return None, log_id, exc
 
 
-def compute_paycheque_import_hash(source_id: int, paid_on: str, amount_cents: int) -> str:
-    payload = f"{source_id}:{paid_on.strip()}:{int(amount_cents)}".encode()
+def compute_paycheque_import_hash(
+    source_id: int, paid_on: str, amount_cents: int, occurrence: int = 1
+) -> str:
+    suffix = f":{occurrence}" if occurrence > 1 else ""
+    payload = f"{source_id}:{paid_on.strip()}:{int(amount_cents)}{suffix}".encode()
     return hashlib.sha256(payload).hexdigest()
+
+
+async def annotate_duplicate_rows(
+    db: AsyncSession,
+    user_id: int,
+    rows: Sequence[ParsedPaychequeRow],
+) -> None:
+    if not rows:
+        return
+    src_rows = (
+        await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
+    ).all()
+    src_map = {name.strip().lower(): sid for sid, name in src_rows}
+    alias_rows = (
+        await db.execute(
+            select(SourceAlias.raw_name, SourceAlias.source_id).where(
+                SourceAlias.user_id == user_id
+            )
+        )
+    ).all()
+    alias_map = {raw.strip().lower(): sid for raw, sid in alias_rows if raw and raw.strip()}
+
+    pay_rows = (
+        await db.execute(
+            select(
+                Paycheque.id,
+                Paycheque.source_id,
+                Paycheque.paid_on,
+                Paycheque.amount_cents,
+                Paycheque.import_hash,
+            ).where(Paycheque.user_id == user_id)
+        )
+    ).all()
+    hash_to_id: dict[str, int] = {}
+    for pid, sid, paid_on, amount_cents, imp_hash in pay_rows:
+        if imp_hash:
+            hash_to_id.setdefault(imp_hash, pid)
+        hash_to_id.setdefault(compute_paycheque_import_hash(sid, paid_on, amount_cents), pid)
+
+    for row in rows:
+        row.duplicate_of = None
+        if not row.source_name or not row.paid_on or not row.amount:
+            continue
+        key = row.source_name.strip().lower()
+        sid = src_map.get(key) or alias_map.get(key)
+        if sid is None:
+            continue
+        try:
+            paid_on = date.fromisoformat(row.paid_on.strip()).isoformat()
+            amount_cents = parse_cents(row.amount, "Amount", required=True)
+        except ValueError:
+            continue
+        row_hash = compute_paycheque_import_hash(sid, paid_on, amount_cents)
+        row.duplicate_of = hash_to_id.get(row_hash)
+
+
+async def remap_sheet_and_annotate(
+    db: AsyncSession,
+    user_id: int,
+    content: bytes,
+    filename: str,
+    sheet_name: str,
+    override: dict[str, Any],
+) -> tuple[list[ParsedPaychequeRow], int]:
+    source_rows = (
+        await db.execute(select(Source.id, Source.name).where(Source.user_id == user_id))
+    ).all()
+    sources_by_id = {sid: name for sid, name in source_rows}
+    alias_rows = (
+        await db.execute(
+            select(SourceAlias.raw_name, SourceAlias.source_id).where(
+                SourceAlias.user_id == user_id
+            )
+        )
+    ).all()
+    source_aliases = {
+        raw.strip().lower(): sources_by_id[sid]
+        for raw, sid in alias_rows
+        if raw and raw.strip() and sid in sources_by_id
+    }
+    rows, total_rows = await asyncio.to_thread(
+        remap_sheet_rows,
+        content,
+        filename,
+        sheet_name,
+        override,
+        [name for _, name in source_rows],
+        source_aliases,
+    )
+    await annotate_duplicate_rows(db, user_id, rows)
+    return rows, total_rows
 
 
 def _pick_alias(row: dict[str, Any], *aliases: str) -> Any:
@@ -757,11 +854,25 @@ async def import_paycheques_batch(
             if not source_id and not payload.auto_create_sources:
                 raise ValueError(f"Unknown source '{source_name}'.")
 
+            allow_duplicate = str(norm.get("allow_duplicate") or "").strip().lower() in {
+                "1",
+                "true",
+                "yes",
+            }
             if source_id is not None:
                 import_hash = compute_paycheque_import_hash(source_id, paid_on, amount_cents)
                 if import_hash in seen_hashes:
-                    skipped_duplicates += 1
-                    continue
+                    if not allow_duplicate:
+                        skipped_duplicates += 1
+                        continue
+                    occ = 2
+                    while (
+                        candidate := compute_paycheque_import_hash(
+                            source_id, paid_on, amount_cents, occ
+                        )
+                    ) in seen_hashes:
+                        occ += 1
+                    import_hash = candidate
             else:
                 raw_kind = str(_pick_alias(norm, "source_kind", "kind") or "job").strip().lower()
                 kind = (

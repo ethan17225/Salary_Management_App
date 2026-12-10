@@ -192,6 +192,7 @@ class ParsedPaychequeRow(CustomModel):
     document_type: Literal["paystub", "cheque", "deposit", "tabular"] = "paystub"
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     warnings: list[str] = Field(default_factory=list)
+    duplicate_of: int | None = None
 
 
 class ParsedSheetPreview(CustomModel):
@@ -199,11 +200,17 @@ class ParsedSheetPreview(CustomModel):
 
     name: str
     raw_rows: list[list[str | None]] = Field(default_factory=list)
+    total_rows: int = 0
     header_row_index: int = 0
     default_source: str | None = None
     default_year: int | None = None
     default_note: str | None = None
     inferred_mapping: dict[str, int | None] = Field(default_factory=dict)
+
+
+class RemapSheetResponse(CustomModel):
+    rows: list[ParsedPaychequeRow]
+    total_rows: int
 
 
 class ParseResponse(CustomModel):

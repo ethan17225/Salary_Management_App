@@ -1,8 +1,9 @@
+import json
 import time
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Response, UploadFile, status
+from fastapi import APIRouter, Form, Query, Response, UploadFile, status
 from fastapi.responses import JSONResponse
 
 from src.admin.config_service import (
@@ -38,6 +39,7 @@ from src.paycheques.schemas import (
     PaychequeSplitResponse,
     PaychequeUpdate,
     PaychequeUpdateResponse,
+    RemapSheetResponse,
     SplitTogglePayload,
 )
 
@@ -391,6 +393,51 @@ async def parse_paycheque_file(
         raise exc
     assert result is not None
     return result
+
+
+@router.post(
+    "/parse/remap",
+    status_code=status.HTTP_200_OK,
+    summary="Remap all rows of a parsed spreadsheet sheet",
+    description=(
+        "Re-applies user column mappings across all rows (up to 10,000) of an uploaded sheet "
+        "without client-side 200-row preview truncation."
+    ),
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse, "description": "Invalid mapping"},
+        status.HTTP_413_CONTENT_TOO_LARGE: {"model": ErrorResponse},
+    },
+)
+async def remap_parsed_sheet(
+    file: UploadFile,
+    sheet_name: Annotated[str, Form()],
+    override_json: Annotated[str, Form()],
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> RemapSheetResponse:
+    cfg = await get_effective_app_config(db)
+    max_bytes = cfg.max_upload_bytes
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise FileTooLarge(f"Files must be {cfg.max_upload_mb} MB or smaller.")
+    if not content:
+        raise BadRequestError("The file is empty.")
+    try:
+        override = json.loads(override_json)
+    except ValueError:
+        raise BadRequestError("Invalid remap override JSON.") from None
+    if not isinstance(override, dict):
+        raise BadRequestError("Remap override must be a JSON object.")
+
+    rows, total_rows = await service.remap_sheet_and_annotate(
+        db,
+        current_user.id,
+        content,
+        file.filename or "upload.csv",
+        sheet_name,
+        override,
+    )
+    return RemapSheetResponse(rows=rows, total_rows=total_rows)
 
 
 @router.get(
