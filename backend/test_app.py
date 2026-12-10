@@ -711,6 +711,12 @@ async def test_parse_upload_guards_and_fuzzy_spreadsheets(client: AsyncClient) -
     assert detect_mime(b"\x89PNG\r\n\x1a\n", "photo.jpg") == "image/png"
     assert (await _upload(client, "evil.pdf", b"MZ\x90\x00")).status_code == 415
     assert (await _upload(client, "evil.csv", b"MZ\x00\x00")).status_code == 415
+    old_xls = await _upload(client, "legacy.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+    assert old_xls.status_code == 415
+    assert (
+        old_xls.json()["error"]
+        == "Old .xls files aren't supported. Save as .xlsx or .csv and try again."
+    )
     assert (await _upload(client, "empty.csv", b"")).status_code == 400
     assert (await _upload(client, "big.csv", b"a" * (MAX_UPLOAD_BYTES + 1))).status_code == 413
 

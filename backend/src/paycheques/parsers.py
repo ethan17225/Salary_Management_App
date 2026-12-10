@@ -62,6 +62,8 @@ def detect_mime(content: bytes, filename: str) -> str:
         return "image/webp"
     ext = Path(filename).suffix.lower()
     if ext in {".csv", ".tsv", ".xls"}:
+        if ext == ".xls" and content.startswith(b"\xd0\xcf\x11\xe0"):
+            return "application/vnd.ms-excel"
         if content.startswith((b"MZ", b"\xd0\xcf\x11\xe0")):
             return "application/octet-stream"
         if content.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" not in content[:4096]:
@@ -2297,6 +2299,10 @@ async def parse_upload(
     trace: PipelineTrace | None = None,
 ) -> ParseResponse:
     mime = detect_mime(content, filename)
+    if mime == "application/vnd.ms-excel":
+        raise UnsupportedFileType(
+            "Old .xls files aren't supported. Save as .xlsx or .csv and try again."
+        )
     if mime not in {CSV, TSV, XLSX, PDF, *IMAGES}:
         raise UnsupportedFileType()
     if trace is not None:
