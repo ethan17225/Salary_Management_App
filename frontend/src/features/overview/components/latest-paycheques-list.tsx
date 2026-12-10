@@ -20,8 +20,7 @@ export function LatestPaychequesList({
   if (!paycheques.length) {
     return (
       <Text as="p" type="supporting" color="secondary">
-        No paycheques yet.{' '}
-        <span className="hidden [@media(pointer:fine)]:inline">Press N to add one.</span>
+        No paycheques yet.
       </Text>
     );
   }

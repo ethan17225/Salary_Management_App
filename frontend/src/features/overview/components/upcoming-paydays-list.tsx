@@ -6,15 +6,17 @@ import { Button } from '@astryxdesign/core/Button';
 import { Text } from '@astryxdesign/core/Text';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { dateLabel, diffDays, fmt, plural } from '@/lib/utils';
-import type { UpcomingPayday } from '@/types/payday';
+import type { Paycheque, UpcomingPayday } from '@/types/payday';
 
 const INITIAL_VISIBLE = 3;
 
 export function UpcomingPaydaysList({
   upcoming,
+  paycheques = [],
   today,
 }: {
   upcoming: UpcomingPayday[];
+  paycheques?: Paycheque[];
   today: string;
 }) {
   const { openPaychequeDialog } = useDialogs();
@@ -81,13 +83,18 @@ export function UpcomingPaydaysList({
                   size="sm"
                   variant="secondary"
                   label="Add"
-                  onClick={() =>
+                  onClick={() => {
+                    const lastForSrc = paycheques.find((p) => p.source_id === u.source.id);
                     openPaychequeDialog(null, u.source.id, {
                       sourceId: u.source.id,
                       amountCents: Math.round(u.amount),
-                      paidOn: u.next <= today ? u.next : today,
-                    })
-                  }
+                      paidOn: u.next,
+                      grossCents: lastForSrc?.gross_cents ?? null,
+                      taxCents: lastForSrc?.tax_cents ?? null,
+                      deductionsCents: lastForSrc?.deductions_cents ?? null,
+                      hours: lastForSrc?.hours ?? null,
+                    });
+                  }}
                 />
               </span>
             </div>

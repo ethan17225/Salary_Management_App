@@ -102,6 +102,14 @@ export function TaxesDashboard({
             <Button
               variant="primary"
               icon={<PlusIcon className="size-4" aria-hidden="true" />}
+              endContent={
+                <kbd
+                  aria-hidden="true"
+                  className="hidden [@media(pointer:fine)]:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono leading-none rounded border border-current/25 opacity-80"
+                >
+                  N
+                </kbd>
+              }
               label="Add paycheque"
               onClick={() => openPaychequeDialog()}
             />

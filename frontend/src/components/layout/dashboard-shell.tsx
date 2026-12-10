@@ -8,7 +8,6 @@ import {
   BuildingOffice2Icon,
   ChartPieIcon,
   ClipboardDocumentListIcon,
-  Cog6ToothIcon,
   CpuChipIcon,
   DocumentMagnifyingGlassIcon,
   DocumentTextIcon,
@@ -18,7 +17,7 @@ import {
   Squares2X2Icon,
   UsersIcon,
 } from '@heroicons/react/24/outline';
-import { AppShell } from '@astryxdesign/core/AppShell';
+import { AppShell, useAppShellMobile } from '@astryxdesign/core/AppShell';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -47,7 +46,7 @@ const USER_NAV_ITEMS = [
   {
     href: '/sources',
     label: 'Income sources',
-    keepYear: false,
+    keepYear: true,
     icon: BuildingOffice2Icon,
     match: (p: string) => p.startsWith('/sources'),
   },
@@ -255,15 +254,11 @@ function HashAndYearSync({
         return;
       }
       if (HASH_ROUTES[h]) {
-        const dest =
-          HASH_ROUTES[h] === '/sources'
-            ? HASH_ROUTES[h]
-            : withYearQuery(HASH_ROUTES[h], yearParam);
-        router.replace(dest);
+        router.replace(withYearQuery(HASH_ROUTES[h], yearParam));
         return;
       }
       const m = h.match(/^source\/(\d+)$/);
-      if (m) router.replace(`/sources/${m[1]}`);
+      if (m) router.replace(withYearQuery(`/sources/${m[1]}`, yearParam));
     };
     handleHash();
     window.addEventListener('hashchange', handleHash);
@@ -271,6 +266,60 @@ function HashAndYearSync({
   }, [router, openPaychequeDialog, activeSourceId, yearParam, isPureAdmin]);
 
   return <SidebarNavContent pathname={pathname} yearParam={yearParam} user={user} />;
+}
+
+function BrandHeading({ isPureAdmin }: { isPureAdmin: boolean }) {
+  const searchParams = useSearchParams();
+  const yearParam = searchParams.get('year');
+  return (
+    <SideNavHeading
+      icon={<BrandLogo size={36} />}
+      heading="ChequeMate"
+      subheading={isPureAdmin ? 'Admin console' : 'Salary, tax & income'}
+      headingHref={isPureAdmin ? '/admin' : withYearQuery('/', yearParam)}
+    />
+  );
+}
+
+function SidebarAccountButton({
+  user,
+  badge,
+  onOpenAccount,
+}: {
+  user: UserProfile;
+  badge: { variant: 'orange' | 'teal' | 'neutral'; label: string } | null;
+  onOpenAccount: () => void;
+}) {
+  const { closeMobileNav } = useAppShellMobile();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        closeMobileNav();
+        onOpenAccount();
+      }}
+      aria-label={`Account & settings — ${user.name}`}
+      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+    >
+      <span
+        className="size-8 rounded-full bg-[var(--color-background-inverted)] text-[var(--avatar-fg)] text-[12px] font-semibold grid place-items-center shrink-0"
+        aria-hidden="true"
+      >
+        {userInitials(user.name)}
+      </span>
+      <span className="min-w-0 flex-1 grid">
+        <span className="flex items-center justify-between gap-1.5 min-w-0">
+          <Text as="span" type="label" weight="semibold" maxLines={1}>
+            {user.name}
+          </Text>
+          {badge ? <Badge variant={badge.variant} label={badge.label} /> : null}
+        </span>
+        <Text as="span" type="supporting" color="secondary" size="sm" maxLines={1}>
+          {user.email}
+        </Text>
+      </span>
+    </button>
+  );
 }
 
 export function DashboardShell({
@@ -389,48 +438,25 @@ export function DashboardShell({
     <SideNav
       aria-label="ChequeMate workspace"
       header={
-        <SideNavHeading
-          icon={<BrandLogo size={36} />}
-          heading="ChequeMate"
-          subheading={isPureAdmin ? 'Admin console' : 'Salary, tax & income'}
-          headingHref={isPureAdmin ? '/admin' : '/'}
-        />
+        <Suspense
+          fallback={
+            <SideNavHeading
+              icon={<BrandLogo size={36} />}
+              heading="ChequeMate"
+              subheading={isPureAdmin ? 'Admin console' : 'Salary, tax & income'}
+              headingHref={isPureAdmin ? '/admin' : '/'}
+            />
+          }
+        >
+          <BrandHeading isPureAdmin={isPureAdmin} />
+        </Suspense>
       }
       footer={
-        <div className="grid gap-1 w-full">
-          <SideNavItem
-            label="Settings"
-            icon={<Cog6ToothIcon className="size-[18px]" aria-hidden="true" />}
-            onClick={() => openAccountDialog()}
-          />
-
-          {user ? (
-            <button
-              type="button"
-              onClick={() => openAccountDialog()}
-              aria-label={`Account settings for ${user.name}`}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              <span
-                className="size-8 rounded-full bg-[var(--color-background-inverted)] text-[var(--avatar-fg)] text-[12px] font-semibold grid place-items-center shrink-0"
-                aria-hidden="true"
-              >
-                {userInitials(user.name)}
-              </span>
-              <span className="min-w-0 flex-1 grid">
-                <span className="flex items-center justify-between gap-1.5 min-w-0">
-                  <Text as="span" type="label" weight="semibold" maxLines={1}>
-                    {user.name}
-                  </Text>
-                  {badge ? <Badge variant={badge.variant} label={badge.label} /> : null}
-                </span>
-                <Text as="span" type="supporting" color="secondary" size="sm" maxLines={1}>
-                  {user.email}
-                </Text>
-              </span>
-            </button>
-          ) : null}
-        </div>
+        user ? (
+          <div className="w-full">
+            <SidebarAccountButton user={user} badge={badge} onOpenAccount={openAccountDialog} />
+          </div>
+        ) : undefined
       }
     >
       <Suspense fallback={<SidebarNavContent pathname={pathname} yearParam={null} user={user} />}>

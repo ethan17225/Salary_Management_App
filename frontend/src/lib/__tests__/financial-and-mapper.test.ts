@@ -11,6 +11,7 @@ import {
   buildRowsFromSheetOverride,
   initialSheetOverride,
 } from '@/features/paycheques/lib/sheet-mapper';
+import { reconcileEditedImportRow } from '@/features/paycheques/lib/import-row-reconcile';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import type { Paycheque, Source } from '@/types/payday';
 
@@ -319,6 +320,45 @@ test('todayIso resolves browser IANA timezone and falls back safely to UTC', () 
   assert.equal(todayIso('Invalid/Timezone', instant), '2026-12-11');
   assert.equal(todayIso(undefined, instant), '2026-12-11');
 });
+
+test('reconcileEditedImportRow keeps unrelated warnings and re-checks gross-to-net math', () => {
+  const row = {
+    source_name: null,
+    paid_on: '2026-11-01',
+    amount: '1500.00',
+    gross: '2000.00',
+    tax: '300.00',
+    deductions: '100.00',
+    hours: null,
+    note: null,
+    confidence: 0.65,
+    warnings: [
+      'Payer not found. Pick the source.',
+      "Gross minus tax and deductions doesn't equal take-home",
+    ],
+    sheet_name: null,
+    raw_source_name: null,
+  };
+
+  // Editing source_name drops only the payer warning and keeps breakdown mismatch + low confidence.
+  const afterSource = reconcileEditedImportRow(row, { source_name: 'Acme' });
+  assert.deepEqual(afterSource.warnings, [
+    "Gross minus tax and deductions doesn't equal take-home",
+  ]);
+  assert.equal(afterSource.confidence, 0.65);
+
+  // Fixing deductions clears the mismatch warning and promotes confidence to 1.
+  const afterFix = reconcileEditedImportRow(afterSource, { deductions: '200.00' });
+  assert.deepEqual(afterFix.warnings, []);
+  assert.equal(afterFix.confidence, 1);
+
+  // Creating a new mismatch re-adds the warning.
+  const afterBreak = reconcileEditedImportRow(afterFix, { tax: '100.00' });
+  assert.deepEqual(afterBreak.warnings, [
+    "Gross minus tax and deductions doesn't equal take-home",
+  ]);
+});
+
 
 
 

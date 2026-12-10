@@ -137,7 +137,7 @@ export function YearDropdown({
                   role="option"
                   aria-selected={selected}
                   className={cn(
-                    'w-full min-h-[38px] py-1.5 px-2.5 rounded-[8px] flex items-center gap-2 cursor-pointer font-medium text-[14px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:-outline-offset-2',
+                    'w-full min-h-[38px] [@media(pointer:coarse)]:min-h-[44px] py-1.5 px-2.5 rounded-[8px] flex items-center gap-2 cursor-pointer font-medium text-[14px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:-outline-offset-2',
                     selected
                       ? 'bg-[var(--color-accent-soft)] text-[var(--color-text-accent)]'
                       : 'text-[var(--color-text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--color-background-muted)]'

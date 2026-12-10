@@ -128,6 +128,14 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               variant="primary"
               size="md"
               icon={<PlusIcon className="size-4" aria-hidden="true" />}
+              endContent={
+                <kbd
+                  aria-hidden="true"
+                  className="hidden [@media(pointer:fine)]:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono leading-none rounded border border-current/25 opacity-80"
+                >
+                  N
+                </kbd>
+              }
               label="Add paycheque"
               onClick={() => openPaychequeDialog()}
             />
@@ -513,7 +521,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                 <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3">
                   Next paydays
                 </Heading>
-                <UpcomingPaydaysList upcoming={upcoming} today={today} />
+                <UpcomingPaydaysList upcoming={upcoming} paycheques={paycheques} today={today} />
               </Card>
             </div>
           </div>

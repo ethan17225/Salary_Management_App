@@ -19,6 +19,7 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Source } from '@/types/payday';
 import { importPaychequesAction } from '../actions/import-paycheques';
+import { reconcileEditedImportRow } from '../lib/import-row-reconcile';
 import {
   buildRowsFromSheetOverride,
   colLetter,
@@ -38,7 +39,7 @@ type Row = ParsedRow & { _id: number };
 type Status = { tone: 'down' | 'warn' | 'up'; text: string };
 type ParsingFile = { name: string; size: number; kind: 'table' | 'pdf' | 'image' };
 
-const ACCEPT = '.csv,.tsv,.xlsx,.xlsm,.xls,.ods,.pdf,.png,.jpg,.jpeg,.webp';
+const ACCEPT = '.csv,.tsv,.xlsx,.xlsm,.ods,.pdf,.png,.jpg,.jpeg,.webp';
 const MONEY_FIELDS = [
   ['amount', 'Take-home'],
   ['gross', 'Gross'],
@@ -127,7 +128,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   const [isOpen, setIsOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const { toast } = useDialogs();
+  const { toast, userRole } = useDialogs();
 
   const [meta, setMeta] = useState<Omit<ParseResponse, 'rows'> | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -287,9 +288,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   }
 
   function updateRow(id: number, patch: Partial<ParsedRow>) {
-    setRows((prev) =>
-      prev.map((r) => (r._id === id ? { ...r, ...patch, warnings: [], confidence: 1 } : r))
-    );
+    setRows((prev) => prev.map((r) => (r._id === id ? reconcileEditedImportRow(r, patch) : r)));
   }
 
   function fillMissingSource(name: string) {
@@ -348,12 +347,18 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
         return;
       }
       const failed = new Map(data.errors.map((e) => [e.row, e.error]));
-      setRows((prev) =>
-        prev.flatMap((r, i) => {
-          const error = failed.get(i + 1);
-          return error ? [{ ...r, warnings: [error] }] : [];
-        })
-      );
+      const failedRows = rows.flatMap((r, i) => {
+        const error = failed.get(i + 1);
+        return error ? [{ ...r, warnings: [error] }] : [];
+      });
+      setRows(failedRows);
+      if (
+        activeSheet !== '__all__' &&
+        failedRows.length > 0 &&
+        !failedRows.some((r) => r.sheet_name === activeSheet)
+      ) {
+        setActiveSheet(failedRows[0].sheet_name ?? '__all__');
+      }
       setErr(
         `${data.error_count} row${data.error_count === 1 ? '' : 's'} couldn't be imported. Fix ${
           data.error_count === 1 ? 'it' : 'them'
@@ -510,7 +515,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                   · <span className="num">{rows.length}</span> row{rows.length === 1 ? '' : 's'} ·
                   read as {READ_AS[meta.parser_used]}
                   {meta.used_llm_fallback ? ' with local AI' : ''}
-                  {meta.parse_log_id ? (
+                  {meta.parse_log_id && (userRole === 'DEVELOPER' || userRole === 'ADMIN') ? (
                     <>
                       {' '}
                       ·{' '}

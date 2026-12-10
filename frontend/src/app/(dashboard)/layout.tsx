@@ -27,7 +27,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const workspaceData = pureAdmin ? null : await getPaychequesData();
 
   return (
-    <DialogProvider>
+    <DialogProvider userRole={user.role}>
       <DashboardShell
         user={user}
         appStatus={appStatus}

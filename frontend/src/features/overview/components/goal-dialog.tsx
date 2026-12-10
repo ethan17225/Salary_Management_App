@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type KeyboardEvent } from 'react';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -44,6 +45,8 @@ export function GoalDialogTrigger({
   const [newYearVal, setNewYearVal] = useState('');
   const [goalErr, setGoalErr] = useState('');
   const [pending, setPending] = useState<'save' | 'remove' | null>(null);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [isCoarsePointer, setIsCoarsePointer] = useState(false);
   const { toast } = useDialogs();
 
   const savedGoalEntries = useMemo(
@@ -77,6 +80,8 @@ export function GoalDialogTrigger({
     setNewYearVal('');
     setGoalErr('');
     setPending(null);
+    setConfirmRemoveOpen(false);
+    setIsCoarsePointer(window.matchMedia('(pointer: coarse)').matches);
     setIsOpen(true);
   };
 
@@ -123,6 +128,7 @@ export function GoalDialogTrigger({
         setGoalErr(res.error);
         return;
       }
+      setConfirmRemoveOpen(false);
       setIsOpen(false);
       const hasRemaining = Object.values(payload).some((v) => v !== '');
       toast(hasRemaining ? 'Goals saved' : 'Goals removed');
@@ -196,7 +202,7 @@ export function GoalDialogTrigger({
                         placeholder="30000"
                         value={val}
                         onChange={(next) => setDrafts((prev) => ({ ...prev, [y]: next }))}
-                        hasAutoFocus={y === focusYear}
+                        hasAutoFocus={!isCoarsePointer && y === focusYear}
                       />
                     </div>
                     {val ? (
@@ -269,7 +275,7 @@ export function GoalDialogTrigger({
                 }
                 isLoading={pending === 'remove'}
                 isDisabled={pending !== null && pending !== 'remove'}
-                onClick={() => void saveGoals('remove')}
+                onClick={() => setConfirmRemoveOpen(true)}
               />
             ) : (
               <span />
@@ -299,6 +305,24 @@ export function GoalDialogTrigger({
           </HStack>
         </form>
       </Dialog>
+
+      <AlertDialog
+        isOpen={confirmRemoveOpen}
+        onOpenChange={(open) => {
+          if (!open && pending === null) setConfirmRemoveOpen(false);
+        }}
+        title={savedGoalEntries.length > 1 ? 'Remove all income goals?' : 'Remove income goal?'}
+        description={
+          savedGoalEntries.length > 1
+            ? 'This clears every saved yearly income goal. You can set new goals anytime.'
+            : 'This clears your saved income goal. You can set a new goal anytime.'
+        }
+        cancelLabel="Cancel"
+        actionLabel={savedGoalEntries.length > 1 ? 'Remove all' : 'Remove goal'}
+        actionVariant="destructive"
+        isActionLoading={pending === 'remove'}
+        onAction={() => void saveGoals('remove')}
+      />
     </>
   );
 }

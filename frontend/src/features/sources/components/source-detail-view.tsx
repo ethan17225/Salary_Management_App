@@ -11,7 +11,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { PageHeader } from '@/components/layout/page-header';
 import { YearDropdown } from '@/components/ui/year-dropdown';
 import { computeAggregateTaxSummary } from '@/lib/tax-intelligence';
-import { cn, dateLabel, fmt, KIND_LABELS, plural, sumCents } from '@/lib/utils';
+import { cn, dateLabel, fmt, KIND_LABELS, plural, sumCents, withYearQuery } from '@/lib/utils';
 import { computeSourceYearSlice } from '../lib/compute-source-detail';
 import {
   SourceDetailHeaderActions,
@@ -74,7 +74,7 @@ export function SourceDetailView({
     <section style={{ '--c': source.color } as CSSProperties}>
       <PageHeader
         title={source.name}
-        backLink={{ href: '/sources', label: 'Income sources' }}
+        backLink={{ href: withYearQuery('/sources', yearParam), label: 'Income sources' }}
         leading={
           <HStack gap={1.5} vAlign="center" wrap="wrap">
             <span className="size-3 rounded-[4px] bg-(--c) shrink-0" aria-hidden="true" />

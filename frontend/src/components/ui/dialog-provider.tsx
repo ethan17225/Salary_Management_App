@@ -10,12 +10,16 @@ import {
 } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { useToast } from '@astryxdesign/core/Toast';
-import type { Paycheque, Source } from '@/types/payday';
+import type { Paycheque, Source, UserRole } from '@/types/payday';
 
 export interface PaychequePrefill {
   sourceId?: number;
   amountCents?: number;
   paidOn?: string;
+  grossCents?: number | null;
+  taxCents?: number | null;
+  deductionsCents?: number | null;
+  hours?: number | null;
 }
 
 interface PaychequeDialogRequest {
@@ -30,6 +34,7 @@ interface SourceDialogRequest {
 }
 
 interface DialogContextValue {
+  userRole: UserRole | null;
   paychequeRequest: PaychequeDialogRequest | null;
   sourceRequest: SourceDialogRequest | null;
   accountDialogOpen: boolean;
@@ -48,7 +53,13 @@ interface DialogContextValue {
 
 const DialogContext = createContext<DialogContextValue | null>(null);
 
-export function DialogProvider({ children }: { children: ReactNode }) {
+export function DialogProvider({
+  userRole = null,
+  children,
+}: {
+  userRole?: UserRole | null;
+  children: ReactNode;
+}) {
   const showToast = useToast();
   const [paychequeRequest, setPaychequeRequest] = useState<PaychequeDialogRequest | null>(null);
   const [sourceRequest, setSourceRequest] = useState<SourceDialogRequest | null>(null);
@@ -117,6 +128,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       const target = e.target as HTMLElement | null;
       if (
         e.key.toLowerCase() === 'n' &&
+        !e.shiftKey &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
@@ -134,6 +146,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   return (
     <DialogContext.Provider
       value={{
+        userRole,
         paychequeRequest,
         sourceRequest,
         accountDialogOpen,

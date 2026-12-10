@@ -1,0 +1,74 @@
+import { importRowSchema, type ParsedRow } from '@/features/paycheques/schemas/import-schema';
+
+const MISMATCH_WARNING = "Gross minus tax and deductions doesn't equal take-home";
+
+function parseMoneyCents(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const cleaned = value.replace(/[$,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  return Math.round(Number(cleaned) * 100);
+}
+
+function warningBelongsToPatchedField(warning: string, patch: Partial<ParsedRow>): boolean {
+  const w = warning.toLowerCase();
+  if ('paid_on' in patch && (w.includes('date') || w.includes('paid_on'))) return true;
+  if ('source_name' in patch && (w.includes('payer') || w.includes('source'))) return true;
+  if (
+    'amount' in patch &&
+    (w.includes('take-home') ||
+      w.includes('cheque amount') ||
+      w.includes('unusually large') ||
+      w.includes('disagree') ||
+      w.includes('registration number') ||
+      w.includes('cheque number'))
+  ) {
+    return true;
+  }
+  const touchedMoney =
+    'amount' in patch || 'gross' in patch || 'tax' in patch || 'deductions' in patch;
+  if (
+    touchedMoney &&
+    (w.includes("doesn't equal take-home") ||
+      w.includes('deductions calculated') ||
+      w.includes('exceed gross') ||
+      w.includes('must be at least take-home'))
+  ) {
+    return true;
+  }
+  if ('gross' in patch && w.includes('gross')) return true;
+  if ('tax' in patch && w.includes('tax')) return true;
+  if ('deductions' in patch && w.includes('deduction')) return true;
+  return false;
+}
+
+export function reconcileEditedImportRow<T extends ParsedRow>(
+  row: T,
+  patch: Partial<ParsedRow>
+): T {
+  const next: T = { ...row, ...patch };
+  const warnings = (row.warnings ?? []).filter((w) => !warningBelongsToPatchedField(w, patch));
+
+  const touchedMoney =
+    'amount' in patch || 'gross' in patch || 'tax' in patch || 'deductions' in patch;
+  const netCents = parseMoneyCents(next.amount);
+  const grossCents = parseMoneyCents(next.gross);
+  if (grossCents !== null && netCents !== null) {
+    const taxCents = parseMoneyCents(next.tax) ?? 0;
+    const dedCents = parseMoneyCents(next.deductions) ?? 0;
+    const mismatch = Math.abs(grossCents - (taxCents + dedCents) - netCents) > 1;
+    if (mismatch && !warnings.includes(MISMATCH_WARNING)) {
+      warnings.push(MISMATCH_WARNING);
+    }
+  } else if (touchedMoney && next.gross == null) {
+    // Gross was cleared; no gross-to-net mismatch remains.
+  }
+
+  const schemaResult = importRowSchema.safeParse(next);
+  const confidence = warnings.length === 0 && schemaResult.success ? 1 : row.confidence;
+
+  return {
+    ...next,
+    warnings,
+    confidence,
+  };
+}

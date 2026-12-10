@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { DateInput } from '@astryxdesign/core/DateInput';
@@ -13,7 +13,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { computeUpcomingPaydays, fmt, formatDollars, iso } from '@/lib/utils';
+import { advancePayDate, computeUpcomingPaydays, fmt, formatDollars, iso } from '@/lib/utils';
 import { deletePaychequeAction } from '../actions/delete-paycheque';
 import { savePaychequeAction } from '../actions/save-paycheque';
 import type { Paycheque, Source } from '@/types/payday';
@@ -56,6 +56,7 @@ export function PaychequeDialog({
   const [netAutoSynced, setNetAutoSynced] = useState(true);
   const [payErr, setPayErr] = useState('');
   const [pending, setPending] = useState<'save' | 'save-another' | 'delete' | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
 
   const upcoming = useMemo(
     () => computeUpcomingPaydays(sources, paycheques, iso(new Date())),
@@ -81,27 +82,30 @@ export function PaychequeDialog({
         activeSources[0]?.id ??
         0);
 
+    const initAmountCents = p ? p.amount_cents : prefill?.amountCents;
+    const initGrossCents = p ? p.gross_cents : prefill?.grossCents;
+    const initTaxCents = p ? p.tax_cents : prefill?.taxCents;
+    const initDedCents = p ? p.deductions_cents : prefill?.deductionsCents;
+    const initHours = p ? p.hours : prefill?.hours;
+
     const hasExactBreakdown =
-      p?.gross_cents != null &&
-      p.gross_cents - (p.tax_cents ?? 0) - (p.deductions_cents ?? 0) === p.amount_cents;
+      initGrossCents != null &&
+      initAmountCents != null &&
+      initGrossCents - (initTaxCents ?? 0) - (initDedCents ?? 0) === initAmountCents;
 
     setPayErr('');
     setPending(null);
-    setShowDrawer(Boolean(p && p.gross_cents != null));
-    setNetAutoSynced(p?.gross_cents != null ? hasExactBreakdown : true);
+    setShowDrawer(initGrossCents != null);
+    setNetAutoSynced(initGrossCents != null ? hasExactBreakdown : true);
     setPayForm({
       id: p ? p.id : null,
       source_id: defaultSrc,
-      amount: p
-        ? (p.amount_cents / 100).toFixed(2)
-        : prefill?.amountCents != null
-          ? (prefill.amountCents / 100).toFixed(2)
-          : '',
-      gross: p?.gross_cents != null ? (p.gross_cents / 100).toFixed(2) : '',
-      tax: p?.tax_cents != null ? (p.tax_cents / 100).toFixed(2) : '',
-      deductions: p?.deductions_cents != null ? (p.deductions_cents / 100).toFixed(2) : '',
+      amount: initAmountCents != null ? (initAmountCents / 100).toFixed(2) : '',
+      gross: initGrossCents != null ? (initGrossCents / 100).toFixed(2) : '',
+      tax: initTaxCents != null ? (initTaxCents / 100).toFixed(2) : '',
+      deductions: initDedCents != null ? (initDedCents / 100).toFixed(2) : '',
       paid_on: p ? p.paid_on : (prefill?.paidOn ?? nowStr),
-      hours: p?.hours != null ? String(p.hours) : '',
+      hours: initHours != null ? String(initHours) : '',
       note: p?.note ?? '',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -211,16 +215,26 @@ export function PaychequeDialog({
       if (addAnother) {
         setPayErr('');
         setNetAutoSynced(true);
-        setPayForm((f) => ({
-          ...f,
-          id: null,
-          amount: '',
-          gross: '',
-          tax: '',
-          deductions: '',
-          hours: '',
-          note: '',
-        }));
+        setShowDrawer(false);
+        setPayForm((f) => {
+          const src = sources.find((s) => s.id === +f.source_id);
+          const srcPs = paycheques.filter((p) => p.source_id === +f.source_id).reverse();
+          const nextPaidOn = advancePayDate(f.paid_on, src?.pay_schedule, srcPs) ?? f.paid_on;
+          return {
+            ...f,
+            id: null,
+            amount: '',
+            gross: '',
+            tax: '',
+            deductions: '',
+            paid_on: nextPaidOn,
+            hours: '',
+            note: '',
+          };
+        });
+        requestAnimationFrame(() => {
+          amountInputRef.current?.focus();
+        });
       } else {
         closePaychequeDialog();
       }
@@ -320,7 +334,7 @@ export function PaychequeDialog({
             ))}
             <button
               type="button"
-              className="inline-flex items-center gap-2 min-h-[40px] px-3.5 border border-dashed border-[var(--color-border-emphasized)] rounded-full font-medium text-[14px] bg-[var(--color-background-surface)] text-[var(--color-text-secondary)] cursor-pointer transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+              className="inline-flex items-center gap-2 min-h-[40px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 border border-dashed border-[var(--color-border-emphasized)] rounded-full font-medium text-[14px] bg-[var(--color-background-surface)] text-[var(--color-text-secondary)] cursor-pointer transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
               onClick={() =>
                 openSourceDialog(null, (newSourceId) => {
                   setPayForm((f) => ({ ...f, source_id: newSourceId }));
@@ -332,6 +346,7 @@ export function PaychequeDialog({
           </fieldset>
 
           <TextInput
+            ref={amountInputRef}
             label="Take-home amount ($)"
             htmlName="amount"
             size="lg"
@@ -436,25 +451,31 @@ export function PaychequeDialog({
                 variant="secondary"
                 label={`Same as last time: ${fmt(lastForSrc.amount_cents)}`}
                 onClick={() => {
-                  setNetAutoSynced(false);
+                  const hasExact =
+                    lastForSrc.gross_cents != null &&
+                    lastForSrc.gross_cents -
+                      (lastForSrc.tax_cents ?? 0) -
+                      (lastForSrc.deductions_cents ?? 0) ===
+                      lastForSrc.amount_cents;
+                  setNetAutoSynced(lastForSrc.gross_cents != null ? hasExact : true);
+                  setShowDrawer(lastForSrc.gross_cents != null);
                   setPayForm((f) => ({
                     ...f,
                     amount: (lastForSrc.amount_cents / 100).toFixed(2),
                     gross:
                       lastForSrc.gross_cents != null
                         ? (lastForSrc.gross_cents / 100).toFixed(2)
-                        : f.gross,
+                        : '',
                     tax:
                       lastForSrc.tax_cents != null
                         ? (lastForSrc.tax_cents / 100).toFixed(2)
-                        : f.tax,
+                        : '',
                     deductions:
                       lastForSrc.deductions_cents != null
                         ? (lastForSrc.deductions_cents / 100).toFixed(2)
-                        : f.deductions,
-                    hours: lastForSrc.hours != null ? String(lastForSrc.hours) : f.hours,
+                        : '',
+                    hours: lastForSrc.hours != null ? String(lastForSrc.hours) : '',
                   }));
-                  if (lastForSrc.gross_cents != null) setShowDrawer(true);
                 }}
               />
             </div>

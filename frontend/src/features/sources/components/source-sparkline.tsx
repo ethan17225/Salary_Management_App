@@ -1,12 +1,12 @@
 'use client';
 
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useRef, useState, type KeyboardEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
-import { cn, fmt, MONTHS } from '@/lib/utils';
+import { cn, fmt, MONTHS, withYearQuery } from '@/lib/utils';
 import type { SparkItem, SparkYearSpan } from '../types/source-types';
 
-export function SourceSparkline({
+function SourceSparklineInner({
   sourceName,
   href,
   items,
@@ -20,6 +20,9 @@ export function SourceSparkline({
   max: number;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const yearParam = searchParams.get('year');
+  const targetHref = href ? withYearQuery(href, yearParam) : undefined;
   const [activeIdx, setActiveIdx] = useState(() => Math.max(0, items.length - 1));
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const clampedActiveIdx = items.length ? Math.min(activeIdx, items.length - 1) : 0;
@@ -67,8 +70,8 @@ export function SourceSparkline({
                 onFocus={() => setActiveIdx(idx)}
                 onKeyDown={(e) => handleKeyDown(e, idx)}
                 onClick={() => {
-                  if (href && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-                    router.push(href);
+                  if (targetHref && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+                    router.push(targetHref);
                   }
                 }}
                 className="group/col relative grid gap-[5px] justify-items-center w-full p-0 border-0 bg-transparent cursor-pointer rounded-[4px] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-1"
@@ -108,5 +111,19 @@ export function SourceSparkline({
         ))}
       </div>
     </div>
+  );
+}
+
+export function SourceSparkline(props: {
+  sourceName: string;
+  href?: string;
+  items: SparkItem[];
+  yrs: SparkYearSpan[];
+  max: number;
+}) {
+  return (
+    <Suspense fallback={<div className="h-[92px]" aria-hidden="true" />}>
+      <SourceSparklineInner {...props} />
+    </Suspense>
   );
 }

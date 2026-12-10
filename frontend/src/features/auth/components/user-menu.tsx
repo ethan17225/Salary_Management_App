@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -35,6 +36,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   const [showPasswords, setShowPasswords] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState<'save' | 'logout' | 'logout_all' | 'stop' | null>(null);
+  const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
   const currentPasswordRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -45,6 +47,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
     setShowPasswords(false);
     setError('');
     setPending(null);
+    setConfirmLogoutAllOpen(false);
   }, [accountDialogOpen, user]);
 
   if (!user) return null;
@@ -119,6 +122,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
       setPending(null);
       return;
     }
+    setConfirmLogoutAllOpen(false);
     closeAccountDialog();
     toast('Signed out of all devices');
     router.push('/login');
@@ -126,7 +130,8 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   }
 
   return (
-    <Dialog
+    <>
+      <Dialog
       isOpen={accountDialogOpen}
       onOpenChange={(open) => {
         if (!open && pending === null) closeAccountDialog();
@@ -270,27 +275,54 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               </VStack>
             ) : null}
 
-            {!isImpersonating ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4">
+            <div className="flex flex-col gap-3 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4">
+              {!isImpersonating ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Text as="p" type="label" weight="semibold" color="secondary">
+                      Active sessions
+                    </Text>
+                    <Text as="p" type="supporting" color="secondary">
+                      Sign out of every browser and remembered device.
+                    </Text>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    label={pending === 'logout_all' ? 'Signing out…' : 'Sign out all devices'}
+                    isLoading={pending === 'logout_all'}
+                    isDisabled={pending !== null && pending !== 'logout_all'}
+                    onClick={() => setConfirmLogoutAllOpen(true)}
+                  />
+                </div>
+              ) : null}
+              <div
+                className={
+                  !isImpersonating
+                    ? 'flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--color-border)]'
+                    : 'flex flex-wrap items-center justify-between gap-3'
+                }
+              >
                 <div className="min-w-0">
                   <Text as="p" type="label" weight="semibold" color="secondary">
-                    Active sessions
+                    Sign out
                   </Text>
                   <Text as="p" type="supporting" color="secondary">
-                    Sign out of every browser and remembered device.
+                    End your session on this browser.
                   </Text>
                 </div>
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="destructive"
                   size="sm"
-                  label={pending === 'logout_all' ? 'Signing out…' : 'Sign out all devices'}
-                  isLoading={pending === 'logout_all'}
-                  isDisabled={pending !== null && pending !== 'logout_all'}
-                  onClick={() => void handleLogoutAll()}
+                  label={pending === 'logout' ? 'Signing out…' : 'Sign out'}
+                  isLoading={pending === 'logout'}
+                  isDisabled={pending !== null && pending !== 'logout'}
+                  onClick={() => void handleLogout()}
                 />
               </div>
-            ) : null}
+            </div>
 
             {error ? <Banner status="error" title={error} /> : null}
           </VStack>
@@ -298,35 +330,40 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
 
         <Divider />
 
-        <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+        <HStack gap={2} hAlign="end" vAlign="center" wrap="wrap">
           <Button
             type="button"
-            variant="destructive"
-            label={pending === 'logout' ? 'Signing out…' : 'Sign out'}
-            isLoading={pending === 'logout'}
-            isDisabled={pending !== null && pending !== 'logout'}
-            onClick={() => void handleLogout()}
+            variant="secondary"
+            label="Close"
+            isDisabled={pending !== null}
+            onClick={closeAccountDialog}
           />
-          <HStack gap={2} wrap="wrap">
+          {!isImpersonating ? (
             <Button
-              type="button"
-              variant="secondary"
-              label="Close"
-              isDisabled={pending !== null}
-              onClick={closeAccountDialog}
+              type="submit"
+              variant="primary"
+              label={pending === 'save' ? 'Saving…' : 'Save account'}
+              isLoading={pending === 'save'}
+              isDisabled={pending !== null && pending !== 'save'}
             />
-            {!isImpersonating ? (
-              <Button
-                type="submit"
-                variant="primary"
-                label={pending === 'save' ? 'Saving…' : 'Save account'}
-                isLoading={pending === 'save'}
-                isDisabled={pending !== null && pending !== 'save'}
-              />
-            ) : null}
-          </HStack>
+          ) : null}
         </HStack>
       </form>
     </Dialog>
+
+    <AlertDialog
+      isOpen={confirmLogoutAllOpen}
+      onOpenChange={(open) => {
+        if (!open && pending === null) setConfirmLogoutAllOpen(false);
+      }}
+      title="Sign out all devices?"
+      description="This revokes every active session and remembered login across all browsers, including this one."
+      cancelLabel="Cancel"
+      actionLabel="Sign out all devices"
+      actionVariant="destructive"
+      isActionLoading={pending === 'logout_all'}
+      onAction={() => void handleLogoutAll()}
+    />
+    </>
   );
 }
