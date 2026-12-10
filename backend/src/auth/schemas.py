@@ -82,6 +82,25 @@ class UserLogin(CustomModel):
         return _validate_password(value, enforce_min=False)
 
 
+class ForgotPasswordPayload(CustomModel):
+    email: str
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def check_email(cls, value: Any) -> str:
+        return _validate_email(value)
+
+
+class ResetPasswordPayload(CustomModel):
+    token: str = Field(min_length=16, max_length=200)
+    new_password: str
+
+    @field_validator("new_password", mode="before")
+    @classmethod
+    def check_new_password(cls, value: Any) -> str:
+        return _validate_password(value, enforce_min=True)
+
+
 class AccountDeletePayload(CustomModel):
     password: str | None = None
     confirm: str | None = None
@@ -135,6 +154,7 @@ class UserResponse(CustomModel):
 
 class AuthProvidersResponse(CustomModel):
     google: bool
+    password_reset: bool = False
     demo_login: bool = False
     allow_registration: bool = True
     maintenance_mode: bool = False

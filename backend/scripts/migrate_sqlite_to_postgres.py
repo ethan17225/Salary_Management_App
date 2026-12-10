@@ -17,7 +17,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from src.admin.models import AppSetting, AuditLog  # noqa: E402
 from src.allocations import AllocationRule  # noqa: E402
-from src.auth.models import User, UserIdentity  # noqa: E402
+from src.auth.models import PasswordResetToken, User, UserIdentity  # noqa: E402
 from src.benchmarks.models import BenchmarkRun  # noqa: E402
 from src.config import normalize_database_url, settings  # noqa: E402
 from src.database import build_async_engine  # noqa: E402
@@ -155,6 +155,11 @@ COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "password_reset_tokens",
+        PasswordResetToken,
+        ("id", "user_id", "token_hash", "expires_at", "used_at", "created_at"),
+    ),
+    (
         "paycheque_splits",
         PaychequeSplit,
         (
@@ -185,6 +190,7 @@ SERIAL_TABLES: tuple[str, ...] = (
     "benchmark_runs",
     "import_pipeline_logs",
     "audit_logs",
+    "password_reset_tokens",
 )
 
 
@@ -298,7 +304,8 @@ async def migrate_sqlite_to_postgres(
                     )
                 await conn.execute(
                     text(
-                        "TRUNCATE TABLE paycheque_splits, audit_logs, app_settings, "
+                        "TRUNCATE TABLE password_reset_tokens, paycheque_splits, audit_logs, "
+                        "app_settings, "
                         "import_pipeline_logs, benchmark_runs, paycheques, source_aliases, "
                         "sources, allocation_rules, settings, user_identities, users "
                         "RESTART IDENTITY CASCADE"

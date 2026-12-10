@@ -2,11 +2,11 @@ import hmac
 import logging
 
 import httpx
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from src.admin.config_service import get_effective_app_config, record_audit_log
-from src.auth import oauth, service
+from src.auth import oauth, password_reset, service
 from src.auth.constants import ErrorCode, UserRole
 from src.auth.dependencies import AuthContextDep
 from src.auth.models import User
@@ -14,7 +14,9 @@ from src.auth.schemas import (
     AccountDeletePayload,
     AuthProvidersResponse,
     AuthResponse,
+    ForgotPasswordPayload,
     PublicAppStatus,
+    ResetPasswordPayload,
     UserLogin,
     UserRegister,
     UserResponse,
@@ -251,6 +253,40 @@ async def get_me(ctx: AuthContextDep, db: DBDep) -> UserResponse:
     return await service.build_user_response(db, ctx.user, impersonator=ctx.impersonator)
 
 
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_200_OK,
+    summary="Request a password reset email",
+    description="Always returns the same response so it can't reveal whether an account exists.",
+)
+async def forgot_password(
+    payload: ForgotPasswordPayload,
+    request: Request,
+    background: BackgroundTasks,
+    db: DBDep,
+) -> OkResponse:
+    if not password_reset.password_reset_enabled():
+        raise NotFoundError()
+    ip = request.client.host if request.client else "unknown"
+    outgoing = await password_reset.request_password_reset(db, payload.email, ip)
+    if outgoing is not None:
+        background.add_task(password_reset.send_reset_email, *outgoing)
+    return OkResponse()
+
+
+@router.post(
+    "/reset-password",
+    status_code=status.HTTP_200_OK,
+    summary="Set a new password from a reset link",
+    description="Single-use token; signs out every existing session.",
+)
+async def reset_password(payload: ResetPasswordPayload, db: DBDep) -> OkResponse:
+    if not password_reset.password_reset_enabled():
+        raise NotFoundError()
+    await password_reset.reset_password(db, payload.token, payload.new_password)
+    return OkResponse()
+
+
 @router.delete(
     "/me",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -360,6 +396,7 @@ async def get_auth_providers(db: DBDep) -> AuthProvidersResponse:
     cfg = await get_effective_app_config(db)
     return AuthProvidersResponse(
         google=settings.google_oauth_enabled,
+        password_reset=password_reset.password_reset_enabled(),
         demo_login=settings.ENVIRONMENT == "local" and cfg.enable_demo_login,
         allow_registration=cfg.allow_registration,
         maintenance_mode=cfg.maintenance_mode,

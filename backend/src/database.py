@@ -824,6 +824,24 @@ def ensure_schema_migrations(conn: Any) -> None:
         "CREATE INDEX IF NOT EXISTS idx_paycheque_splits_user_completed "
         "ON paycheque_splits (user_id, completed_at)",
     )
+    _exec_sql(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            used_at    TEXT NULL,
+            created_at TEXT NOT NULL
+        )
+        """,
+    )
+    _exec_sql(
+        conn,
+        "CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id "
+        "ON password_reset_tokens (user_id)",
+    )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):
         conn.commit()

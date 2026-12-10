@@ -64,6 +64,14 @@ class AppConfig(BaseSettings):
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
 
+    # Password reset email via stdlib smtplib. The feature is off unless SMTP_HOST is set.
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str | None = None
+    SMTP_STARTTLS: bool = True
+
     def validate_security_config(self) -> None:
         if self.ENVIRONMENT != "local":
             if self.AUTH_SECRET_KEY == DEFAULT_AUTH_SECRET_KEY or len(self.AUTH_SECRET_KEY) < 32:

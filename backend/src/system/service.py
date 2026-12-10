@@ -10,7 +10,7 @@ from src.allocations import AllocationRule
 from src.auth.constants import ErrorCode, UserRole
 from src.auth.dependencies import AuthContext, can_impersonate
 from src.auth.exceptions import DuplicateEmailError
-from src.auth.models import User, UserIdentity
+from src.auth.models import PasswordResetToken, User, UserIdentity
 from src.auth.utils import hash_password
 from src.benchmarks.models import BenchmarkRun
 from src.exceptions import BadRequestError, ForbiddenError, NotFoundError, is_unique_violation
@@ -333,6 +333,7 @@ async def delete_user_data(db: AsyncSession, user_id: int) -> None:
         Setting,
         Source,
         UserIdentity,
+        PasswordResetToken,
     ):
         await db.execute(delete(model).where(model.user_id == user_id))
     await db.execute(delete(User).where(User.id == user_id))

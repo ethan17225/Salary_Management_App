@@ -5208,5 +5208,91 @@ async def test_delete_me_password_confirm_demo_and_last_admin_guards(
     assert solo.status_code == 403
 
 
+@pytest.mark.asyncio
+async def test_password_reset_disabled_without_smtp(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "SMTP_HOST", None)
+    assert (await client.get("/api/auth/providers")).json()["password_reset"] is False
+    assert (
+        await client.post("/api/auth/forgot-password", json={"email": "a@example.com"})
+    ).status_code == 404
+    assert (
+        await client.post(
+            "/api/auth/reset-password", json={"token": "x" * 32, "new_password": "Newpass-123"}
+        )
+    ).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_forgot_and_reset_password_flow_rate_limit_and_revocation(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.auth import password_reset
+    from src.auth.models import PasswordResetToken
+
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.test")
+    password_reset._attempts.clear()
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        password_reset, "send_reset_email", lambda to, link: sent.append((to, link))
+    )
+    assert (await client.get("/api/auth/providers")).json()["password_reset"] is True
+
+    uid, old_headers = await _make_user(db_session_factory, "forgot@example.com")
+    unknown = await client.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
+    known = await client.post("/api/auth/forgot-password", json={"email": "Forgot@Example.com"})
+    assert unknown.status_code == known.status_code == 200
+    assert unknown.json() == known.json()
+    assert len(sent) == 1 and sent[0][0] == "forgot@example.com"
+    raw = sent[0][1].split("token=", 1)[1]
+
+    async with db_session_factory() as session:
+        row = (await session.execute(select(PasswordResetToken))).scalar_one()
+        assert row.token_hash != raw and row.user_id == uid
+
+    weak = await client.post("/api/auth/reset-password", json={"token": raw, "new_password": "x"})
+    assert weak.status_code in (400, 422)
+    done = await client.post(
+        "/api/auth/reset-password", json={"token": raw, "new_password": "Brand-new-pass1"}
+    )
+    assert done.status_code == 200
+    assert (await client.get("/api/auth/me", headers=old_headers)).status_code == 401
+    login = await client.post(
+        "/api/auth/login", json={"email": "forgot@example.com", "password": "Brand-new-pass1"}
+    )
+    assert login.status_code == 200
+    reuse = await client.post(
+        "/api/auth/reset-password", json={"token": raw, "new_password": "Another-pass12"}
+    )
+    assert reuse.status_code == 400
+
+    async with db_session_factory() as session:
+        session.add(
+            PasswordResetToken(
+                user_id=uid,
+                token_hash=password_reset.hash_reset_token("e" * 40),
+                expires_at="2000-01-01T00:00:00+00:00",
+                created_at="2000-01-01T00:00:00+00:00",
+            )
+        )
+        await session.commit()
+    expired = await client.post(
+        "/api/auth/reset-password", json={"token": "e" * 40, "new_password": "Expired-pass1"}
+    )
+    assert expired.status_code == 400
+
+    password_reset._attempts.clear()
+    codes = [
+        (await client.post("/api/auth/forgot-password", json={"email": f"x{i}@example.com"}))
+        .status_code
+        for i in range(11)
+    ]
+    assert codes[:10] == [200] * 10 and codes[10] == 429
+    password_reset._attempts.clear()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
