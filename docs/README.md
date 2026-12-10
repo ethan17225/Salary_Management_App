@@ -40,6 +40,8 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [20 — Forgot / Reset Password (SMTP-Gated)](./specs/20-password-reset.md) | `shipped` | 2026-12-10 |
 | [21 — Fixed-Dollar Priority Buckets + Per-Source Overrides](./specs/21-flexible-allocation-rules.md) | `shipped` | 2026-12-10 |
 | [25 — Tax-Year Summary CSV Export](./specs/25-tax-year-summary-export.md) | `shipped` | 2026-12-10 |
+| [26 — Reimbursement (Net > Gross) Stubs](./specs/26-reimbursement-and-adjustment-stubs.md) | `shipped` | 2026-12-10 |
+| [27 — Payroll Adjustments & Clawbacks (V2)](./specs/27-payroll-adjustments-and-clawbacks.md) | `draft` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
 
@@ -76,6 +78,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Display currency preference without FX](./decisions/2026-12-10-display-currency-no-fx.md) (`2026-12-10`)
 - [Password reset over stdlib SMTP with hashed single-use tokens](./decisions/2026-12-10-password-reset-stdlib-smtp.md) (`2026-12-10`)
 - [Fixed-dollar priority buckets and per-source rule overrides](./decisions/2026-12-10-flexible-allocation-rules.md) (`2026-12-10`)
+- [Reimbursements as a separate column; clawbacks deferred](./decisions/2026-12-10-reimbursement-cents.md) (`2026-12-10`)
 
 ## Deployment (`deployment/`)
 

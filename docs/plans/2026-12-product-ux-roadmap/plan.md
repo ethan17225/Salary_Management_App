@@ -229,7 +229,7 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 | [ ] | F23 | Smart year landing, one-click import, onboarding polish | `docs/specs/23-first-run-onboarding-polish.md` |
 | [~] | F24 | Google link/unlink + "Remember me" on register | `docs/specs/24-google-linking-and-register-remember-me.md` |
 | [x] | F25 | Tax-year summary CSV export | `docs/specs/25-tax-year-summary-export.md` |
-| [~] | F26 | Reimbursement (net > gross) and clawback stubs | `docs/specs/26-reimbursement-and-adjustment-stubs.md` + ADR |
+| [x] | F26 | Reimbursement (net > gross) and clawback stubs | `docs/specs/26-reimbursement-and-adjustment-stubs.md` + ADR |
 
 ### Wave 7 — Close-out
 | ✓ | Item |
