@@ -53,11 +53,14 @@ export function computePaychequeBreakdown(
   source?: SourceRecord
 ): PaychequeTaxBreakdown {
   const netCents = paycheque.amount_cents;
+  // Reimbursements are repaid expenses, not income, so tax math uses earned net.
+  const reimbursementCents = paycheque.reimbursement_cents ?? 0;
+  const earnedNetCents = netCents - reimbursementCents;
   const hasGrossBreakdown =
-    typeof paycheque.gross_cents === 'number' && paycheque.gross_cents >= netCents;
+    typeof paycheque.gross_cents === 'number' && paycheque.gross_cents >= earnedNetCents;
 
-  const effectiveGrossCents = hasGrossBreakdown ? paycheque.gross_cents! : netCents;
-  const totalWithheldCents = hasGrossBreakdown ? effectiveGrossCents - netCents : 0;
+  const effectiveGrossCents = hasGrossBreakdown ? paycheque.gross_cents! : earnedNetCents;
+  const totalWithheldCents = hasGrossBreakdown ? effectiveGrossCents - earnedNetCents : 0;
 
   const explicitTaxCents = hasGrossBreakdown ? (paycheque.tax_cents ?? 0) : 0;
   const explicitDeductionsCents = hasGrossBreakdown ? (paycheque.deductions_cents ?? 0) : 0;
@@ -79,14 +82,14 @@ export function computePaychequeBreakdown(
         0
       )
     : !isTaxWithheld && reserveBps > 0 && !hasExplicitTax
-      ? Math.floor((netCents * reserveBps + 5000) / 10000)
+      ? Math.floor((earnedNetCents * reserveBps + 5000) / 10000)
       : 0;
 
   const trueSpendableNetCents = Math.max(0, netCents - contractorTaxReserveCents);
 
   const netRetentionBps =
     effectiveGrossCents > 0
-      ? Math.round((trueSpendableNetCents * 10000) / effectiveGrossCents)
+      ? Math.round(((earnedNetCents - contractorTaxReserveCents) * 10000) / effectiveGrossCents)
       : 10000;
 
   const hasHours = typeof paycheque.hours === 'number' && paycheque.hours > 0;

@@ -10,6 +10,7 @@ export type SheetColumnField =
   | 'gross'
   | 'tax'
   | 'deductions'
+  | 'reimbursement'
   | 'hours'
   | 'note';
 
@@ -31,6 +32,7 @@ export const MAPPING_FIELDS: ReadonlyArray<{ key: SheetColumnField; label: strin
   { key: 'gross', label: 'Gross' },
   { key: 'tax', label: 'Tax' },
   { key: 'deductions', label: 'Deductions' },
+  { key: 'reimbursement', label: 'Reimbursements' },
   { key: 'hours', label: 'Hours' },
   { key: 'note', label: 'Note / type' },
 ];
@@ -262,6 +264,7 @@ export function buildRowsFromSheetOverride(
       gross,
       tax,
       deductions,
+      reimbursement: cleanMoneyCell(get('reimbursement')),
       hours: cleanHoursCell(get('hours')),
       note,
       sheet_name: sheet.name,

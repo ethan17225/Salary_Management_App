@@ -25,7 +25,11 @@ function warningBelongsToPatchedField(warning: string, patch: Partial<ParsedRow>
     return true;
   }
   const touchedMoney =
-    'amount' in patch || 'gross' in patch || 'tax' in patch || 'deductions' in patch;
+    'amount' in patch ||
+    'gross' in patch ||
+    'tax' in patch ||
+    'deductions' in patch ||
+    'reimbursement' in patch;
   if (
     touchedMoney &&
     (w.includes("doesn't equal take-home") ||
@@ -75,7 +79,8 @@ export function reconcileEditedImportRow<T extends ParsedRow>(
   if (grossCents !== null && netCents !== null) {
     const taxCents = parseMoneyCents(next.tax) ?? 0;
     const dedCents = parseMoneyCents(next.deductions) ?? 0;
-    const mismatch = Math.abs(grossCents - (taxCents + dedCents) - netCents) > 1;
+    const reimbCents = parseMoneyCents(next.reimbursement) ?? 0;
+    const mismatch = Math.abs(grossCents - (taxCents + dedCents) + reimbCents - netCents) > 1;
     if (mismatch && !warnings.includes(MISMATCH_WARNING)) {
       warnings.push(MISMATCH_WARNING);
     }

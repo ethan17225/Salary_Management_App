@@ -28,6 +28,7 @@ export const savePaychequeSchema = z
     gross: optionalMoneySchema.optional().default(null),
     tax: optionalMoneySchema.optional().default(null),
     deductions: optionalMoneySchema.optional().default(null),
+    reimbursement: optionalMoneySchema.optional().default(null),
     paid_on: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must look like 2026-11-08')
@@ -54,7 +55,16 @@ export const savePaychequeSchema = z
       .default(''),
   })
   .superRefine((data, ctx) => {
-    const net = Number(data.amount);
+    // Reimbursements aren't income; gross is compared against earned take-home.
+    const net = Number(data.amount) - (data.reimbursement ?? 0);
+    if (net <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reimbursement'],
+        message: 'Reimbursements must be less than take-home pay.',
+      });
+      return;
+    }
     if (data.gross !== null && data.gross < net) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

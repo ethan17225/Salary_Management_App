@@ -18,7 +18,8 @@ export async function savePaychequeAction(
     };
   }
 
-  const { id, source_id, amount, gross, tax, deductions, paid_on, hours, note } = parsed.data;
+  const { id, source_id, amount, gross, tax, deductions, reimbursement, paid_on, hours, note } =
+    parsed.data;
 
   try {
     const result = await db.request<{ id?: number; splits_stale?: boolean }>(
@@ -30,6 +31,7 @@ export async function savePaychequeAction(
         gross,
         tax,
         deductions,
+        reimbursement,
         paid_on,
         hours: hours === '' ? null : Number(hours),
         note,

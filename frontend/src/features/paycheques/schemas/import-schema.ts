@@ -29,6 +29,7 @@ export const importRowSchema = z
     gross: money().nullable(),
     tax: money().nullable(),
     deductions: money().nullable(),
+    reimbursement: money().nullish(),
     hours: z
       .number({ error: 'Hours must be a number' })
       .positive('Hours must be more than 0')
@@ -39,7 +40,8 @@ export const importRowSchema = z
   })
   .superRefine((data, ctx) => {
     if (data.gross === null) return;
-    const netCents = toCents(data.amount);
+    // Reimbursements aren't income; compare gross with earned take-home.
+    const netCents = toCents(data.amount) - toCents(data.reimbursement);
     const grossCents = toCents(data.gross);
     const taxCents = toCents(data.tax);
     const dedCents = toCents(data.deductions);

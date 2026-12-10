@@ -28,6 +28,7 @@ interface PaychequeFormState {
   gross: string;
   tax: string;
   deductions: string;
+  reimbursement: string;
   paid_on: string;
   hours: string;
   note: string;
@@ -53,6 +54,7 @@ export function PaychequeDialog({
     gross: '',
     tax: '',
     deductions: '',
+    reimbursement: '',
     paid_on: '',
     hours: '',
     note: '',
@@ -93,12 +95,14 @@ export function PaychequeDialog({
     const initGrossCents = p ? p.gross_cents : prefill?.grossCents;
     const initTaxCents = p ? p.tax_cents : prefill?.taxCents;
     const initDedCents = p ? p.deductions_cents : prefill?.deductionsCents;
+    const initReimbCents = p?.reimbursement_cents ?? null;
     const initHours = p ? p.hours : prefill?.hours;
 
     const hasExactBreakdown =
       initGrossCents != null &&
       initAmountCents != null &&
-      initGrossCents - (initTaxCents ?? 0) - (initDedCents ?? 0) === initAmountCents;
+      initGrossCents - (initTaxCents ?? 0) - (initDedCents ?? 0) + (initReimbCents ?? 0) ===
+        initAmountCents;
 
     setPayErr('');
     setSessionExpired(false);
@@ -113,6 +117,7 @@ export function PaychequeDialog({
       gross: initGrossCents != null ? (initGrossCents / 100).toFixed(2) : '',
       tax: initTaxCents != null ? (initTaxCents / 100).toFixed(2) : '',
       deductions: initDedCents != null ? (initDedCents / 100).toFixed(2) : '',
+      reimbursement: initReimbCents != null ? (initReimbCents / 100).toFixed(2) : '',
       paid_on: p ? p.paid_on : (prefill?.paidOn ?? nowStr),
       hours: initHours != null ? String(initHours) : '',
       note: p?.note ?? '',
@@ -128,14 +133,16 @@ export function PaychequeDialog({
   const netNum = parseFloat(payForm.amount);
   const taxNum = parseFloat(payForm.tax || '0');
   const dedNum = parseFloat(payForm.deductions || '0');
+  const reimbNum = parseFloat(payForm.reimbursement || '0') || 0;
+  const earnedNetNum = netNum - reimbNum;
   const hoursNum = parseFloat(payForm.hours);
 
   const hasLiveBalance =
     Number.isFinite(grossNum) &&
     grossNum > 0 &&
     Number.isFinite(netNum) &&
-    netNum > 0 &&
-    grossNum >= netNum;
+    earnedNetNum > 0 &&
+    grossNum >= earnedNetNum;
 
   const expectedNet =
     Number.isFinite(grossNum) &&
@@ -143,7 +150,7 @@ export function PaychequeDialog({
     (payForm.tax !== '' || payForm.deductions !== '') &&
     Number.isFinite(taxNum) &&
     Number.isFinite(dedNum)
-      ? Math.round((grossNum - taxNum - dedNum) * 100) / 100
+      ? Math.round((grossNum - taxNum - dedNum + reimbNum) * 100) / 100
       : null;
 
   const netDiverged =
@@ -151,13 +158,17 @@ export function PaychequeDialog({
     expectedNet > 0 &&
     (!Number.isFinite(netNum) || Math.abs(expectedNet - netNum) >= 0.01);
 
-  function updateBreakdownField(field: 'gross' | 'tax' | 'deductions', value: string) {
+  function updateBreakdownField(
+    field: 'gross' | 'tax' | 'deductions' | 'reimbursement',
+    value: string
+  ) {
     setPayForm((f) => {
       const next = { ...f, [field]: value };
       if (netAutoSynced) {
         const g = parseFloat(next.gross);
         const t = parseFloat(next.tax || '0');
         const d = parseFloat(next.deductions || '0');
+        const r = parseFloat(next.reimbursement || '0') || 0;
         if (
           Number.isFinite(g) &&
           g > 0 &&
@@ -165,7 +176,7 @@ export function PaychequeDialog({
           Number.isFinite(t) &&
           Number.isFinite(d)
         ) {
-          const computed = g - t - d;
+          const computed = g - t - d + r;
           if (computed > 0) next.amount = computed.toFixed(2);
         }
       }
@@ -244,6 +255,7 @@ export function PaychequeDialog({
             gross: '',
             tax: '',
             deductions: '',
+            reimbursement: '',
             paid_on: nextPaidOn,
             hours: '',
             note: '',
@@ -311,6 +323,8 @@ export function PaychequeDialog({
           gross: p.gross_cents != null ? (p.gross_cents / 100).toFixed(2) : null,
           tax: p.tax_cents != null ? (p.tax_cents / 100).toFixed(2) : null,
           deductions: p.deductions_cents != null ? (p.deductions_cents / 100).toFixed(2) : null,
+          reimbursement:
+            p.reimbursement_cents != null ? (p.reimbursement_cents / 100).toFixed(2) : null,
           paid_on: p.paid_on,
           hours: p.hours ?? '',
           note: p.note,
@@ -454,11 +468,22 @@ export function PaychequeDialog({
                     value={payForm.deductions}
                     onChange={(val) => updateBreakdownField('deductions', val)}
                   />
+                  <TextInput
+                    label="Reimbursements ($)"
+                    htmlName="reimbursement"
+                    inputMode="decimal"
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    placeholder="0.00"
+                    description="Expense repayments that aren't income"
+                    value={payForm.reimbursement}
+                    onChange={(val) => updateBreakdownField('reimbursement', val)}
+                  />
                 </div>
                 {hasLiveBalance ? (
                   <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                    Total withheld: {formatDollars(grossNum - netNum)} · Net retention:{' '}
-                    {((netNum / grossNum) * 100).toFixed(1)}%
+                    Total withheld: {formatDollars(grossNum - earnedNetNum)} · Net retention:{' '}
+                    {((earnedNetNum / grossNum) * 100).toFixed(1)}%
                   </Text>
                 ) : null}
                 {netDiverged && expectedNet !== null ? (
@@ -516,6 +541,7 @@ export function PaychequeDialog({
                       lastForSrc.deductions_cents != null
                         ? (lastForSrc.deductions_cents / 100).toFixed(2)
                         : '',
+                    reimbursement: '',
                     hours: lastForSrc.hours != null ? String(lastForSrc.hours) : '',
                   }));
                 }}

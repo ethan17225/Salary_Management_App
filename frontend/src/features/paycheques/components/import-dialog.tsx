@@ -61,6 +61,7 @@ const MONEY_FIELDS = [
   ['gross', 'Gross'],
   ['tax', 'Tax'],
   ['deductions', 'Deductions'],
+  ['reimbursement', 'Reimb.'],
 ] as const;
 const READ_AS: Record<ParseResponse['parser_used'], string> = {
   tabular: 'spreadsheet',
@@ -111,6 +112,7 @@ const OPTIONAL_MAPPING_FIELDS: ReadonlyArray<{ key: SheetColumnField; label: str
   { key: 'gross', label: 'Gross' },
   { key: 'tax', label: 'Tax' },
   { key: 'deductions', label: 'Deductions' },
+  { key: 'reimbursement', label: 'Reimbursements' },
   { key: 'hours', label: 'Hours' },
   { key: 'note', label: 'Note / type' },
 ];
@@ -1085,7 +1087,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                               />
                             }
                             endContent={<Badge label={`${optionalMappedCount} mapped`} />}
-                            label="Optional paystub fields (Gross, Tax, Deductions, Hours, Note)"
+                            label="Optional paystub fields (Gross, Tax, Deductions, Reimbursements, Hours, Note)"
                             onClick={() => setOptionalFieldsOpen(!showOptional)}
                           />
                         </div>

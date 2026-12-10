@@ -26,7 +26,10 @@ import {
   reconcileEditedImportRow,
 } from '@/features/paycheques/lib/import-row-reconcile';
 import { importRowSchema, type ParsedRow } from '@/features/paycheques/schemas/import-schema';
-import { bulkPaychequesSchema } from '@/features/paycheques/schemas/paycheque-schema';
+import {
+  bulkPaychequesSchema,
+  savePaychequeSchema,
+} from '@/features/paycheques/schemas/paycheque-schema';
 import { mergeSourceSchema } from '@/features/sources/schemas/source-schema';
 import {
   currencySchema,
@@ -675,4 +678,52 @@ test('allocation save/restore schemas require exactly one amount and cap per sco
     }).success,
     false
   );
+});
+
+test('reimbursements let net exceed gross and stay out of retention and reserve math', () => {
+  const stub = {
+    id: 1,
+    source_id: 1,
+    paid_on: '2026-08-01',
+    amount_cents: 165000,
+    gross_cents: 200000,
+    tax_cents: 40000,
+    deductions_cents: 10000,
+    reimbursement_cents: 15000,
+  };
+  const b = computePaychequeBreakdown(stub);
+  assert.equal(b.hasGrossBreakdown, true);
+  assert.equal(b.totalWithheldCents, 50000);
+  assert.equal(b.unclassifiedWithheldCents, 0);
+  assert.equal(b.netRetentionBps, 7500);
+  assert.equal(b.trueSpendableNetCents, 165000);
+
+  const contractor: Source = {
+    id: 2, name: 'Gig', kind: 'other', color: '#2563eb', archived: 0,
+    is_tax_withheld: 0, tax_reserve_bps: 2000,
+  };
+  const gig = computePaychequeBreakdown(
+    { id: 2, source_id: 2, paid_on: '2026-08-02', amount_cents: 110000, reimbursement_cents: 10000 },
+    contractor
+  );
+  assert.equal(gig.contractorTaxReserveCents, 20000);
+
+  const form = {
+    source_id: 1, amount: '1650.00', gross: '2000.00', tax: '400.00', deductions: '100.00',
+    paid_on: '2026-08-01', hours: '', note: '',
+  };
+  assert.equal(savePaychequeSchema.safeParse(form).success, false);
+  assert.equal(savePaychequeSchema.safeParse({ ...form, reimbursement: '150.00' }).success, true);
+  assert.equal(
+    savePaychequeSchema.safeParse({ ...form, gross: null, tax: null, deductions: null, reimbursement: '1650' })
+      .success,
+    false
+  );
+  const row: ParsedRow = {
+    source_name: 'Acme', raw_source_name: 'Acme', paid_on: '2026-08-01', amount: '1650.00',
+    gross: '2000.00', tax: '400.00', deductions: '100.00', hours: null, note: null,
+    confidence: 1, warnings: [],
+  };
+  assert.equal(importRowSchema.safeParse(row).success, false);
+  assert.equal(importRowSchema.safeParse({ ...row, reimbursement: '150.00' }).success, true);
 });

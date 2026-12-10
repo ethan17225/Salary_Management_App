@@ -43,6 +43,7 @@ export interface Paycheque {
   gross_cents?: number | null;
   tax_cents?: number | null;
   deductions_cents?: number | null;
+  reimbursement_cents?: number | null;
   hours?: number | null;
   note?: string;
   import_log_id?: number | null;
