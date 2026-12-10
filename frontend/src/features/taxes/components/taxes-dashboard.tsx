@@ -52,18 +52,20 @@ export function TaxesDashboard({
   );
 
   const partialCoverage =
-    taxSummary.breakdownCoverageCount > 0 &&
-    taxSummary.breakdownCoverageCount < taxSummary.totalPaychequeCount;
+    taxSummary.coveredPaychequeCount > 0 &&
+    taxSummary.coveredPaychequeCount < taxSummary.totalPaychequeCount;
   const grossBase = Math.max(
-    partialCoverage ? taxSummary.trackedGrossCents : taxSummary.totalEffectiveGrossCents,
+    partialCoverage ? taxSummary.coveredGrossEquivCents : taxSummary.totalEffectiveGrossCents,
     1
   );
   const barNetCents = partialCoverage
-    ? taxSummary.trackedNetCents
+    ? taxSummary.coveredSpendableCents
     : taxSummary.totalTrueSpendableNetCents;
-  const barResCents = partialCoverage ? 0 : taxSummary.totalContractorTaxReserveCents;
+  const barResCents = partialCoverage
+    ? taxSummary.coveredReserveCents
+    : taxSummary.totalContractorTaxReserveCents;
   const barWithheldCents = partialCoverage
-    ? taxSummary.trackedWithheldCents
+    ? taxSummary.coveredWithheldCents
     : taxSummary.totalWithheldCents;
   const segNetPct = (barNetCents / grossBase) * 100;
   const segResPct = (barResCents / grossBase) * 100;
@@ -112,8 +114,8 @@ export function TaxesDashboard({
           <div className="min-w-0">
             <Text as="p" type="supporting" weight="medium" color="secondary">
               {activeYear === 'all'
-                ? 'True spendable across all years'
-                : `True spendable in ${activeYear}`}
+                ? 'Yours to spend across all years'
+                : `Yours to spend in ${activeYear}`}
             </Text>
             <p className="num text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.03em] mt-1 mb-2">
               {fmt(taxSummary.totalTrueSpendableNetCents)}
@@ -121,7 +123,7 @@ export function TaxesDashboard({
             <HStack gap={2} vAlign="center" wrap="wrap">
               <Badge
                 variant="success"
-                label={`${(taxSummary.netRetentionRateBps / 100).toFixed(1)}% retained`}
+                label={`${(taxSummary.netRetentionRateBps / 100).toFixed(1)}% kept`}
               />
               <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                 {partialCoverage ? 'on tracked stubs · ' : ''}
@@ -169,6 +171,9 @@ export function TaxesDashboard({
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
               Tax {fmt(taxSummary.totalExplicitTaxCents)} · Deductions{' '}
               {fmt(taxSummary.totalExplicitDeductionsCents)}
+              {taxSummary.totalUnclassifiedWithheldCents > 0
+                ? ` · Other ${fmt(taxSummary.totalUnclassifiedWithheldCents)}`
+                : ''}
             </Text>
           </Card>
         </div>
@@ -181,9 +186,11 @@ export function TaxesDashboard({
               {(taxSummary.netRetentionRateBps / 100).toFixed(1)}%
             </p>
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              {taxSummary.breakdownCoverageCount
+              {taxSummary.breakdownCoverageCount > 0
                 ? `${(taxSummary.effectiveDeductionRateBps / 100).toFixed(1)}% average deduction rate`
-                : '100% retained on net-only stubs'}
+                : taxSummary.totalContractorTaxReserveCents > 0
+                  ? `${(taxSummary.effectiveDeductionRateBps / 100).toFixed(1)}% set aside for taxes`
+                  : '100% retained on net-only stubs'}
             </Text>
           </Card>
         </div>
@@ -216,7 +223,7 @@ export function TaxesDashboard({
               </Heading>
               <Text as="p" type="supporting" color="secondary">
                 {partialCoverage
-                  ? `Based on ${taxSummary.breakdownCoverageCount} of ${taxSummary.totalPaychequeCount} paycheques with gross pay added.`
+                  ? `Based on ${taxSummary.coveredPaychequeCount} of ${taxSummary.totalPaychequeCount} paycheques with gross or tax-reserve details.`
                   : 'How much you keep, how much to set aside for tax, and how much was withheld.'}
               </Text>
             </div>
@@ -258,18 +265,16 @@ export function TaxesDashboard({
           <div className="flex flex-wrap gap-5 mt-2">
             <span className="inline-flex items-center gap-2 text-[14px]">
               <span className="size-2.5 rounded-full bg-[var(--up)] shrink-0 inline-block" />
-              {partialCoverage ? 'Net (tracked)' : 'Spendable'}:{' '}
+              {partialCoverage ? 'Spendable (tracked)' : 'Spendable'}:{' '}
               <strong className="num font-semibold">{fmt(barNetCents)}</strong> (
               {segNetPct.toFixed(1)}%)
             </span>
-            {!partialCoverage ? (
-              <span className="inline-flex items-center gap-2 text-[14px]">
-                <span className="size-2.5 rounded-full bg-[var(--warn)] shrink-0 inline-block" />
-                Tax to set aside:{' '}
-                <strong className="num font-semibold">{fmt(barResCents)}</strong> (
-                {segResPct.toFixed(1)}%)
-              </span>
-            ) : null}
+            <span className="inline-flex items-center gap-2 text-[14px]">
+              <span className="size-2.5 rounded-full bg-[var(--warn)] shrink-0 inline-block" />
+              Tax to set aside:{' '}
+              <strong className="num font-semibold">{fmt(barResCents)}</strong> (
+              {segResPct.toFixed(1)}%)
+            </span>
             <span className="inline-flex items-center gap-2 text-[14px]">
               <span className="size-2.5 rounded-full bg-[var(--down)] shrink-0 inline-block" />
               Withheld tax and deductions:{' '}
@@ -414,6 +419,9 @@ export function TaxesDashboard({
                     Deductions
                   </th>
                   <th scope="col" className="text-right whitespace-nowrap">
+                    Other withheld
+                  </th>
+                  <th scope="col" className="text-right whitespace-nowrap">
                     Set aside
                   </th>
                   <th scope="col" className="text-right whitespace-nowrap">
@@ -457,8 +465,13 @@ export function TaxesDashboard({
                         {b.explicitTaxCents > 0 ? `-${fmt(b.explicitTaxCents)}` : '—'}
                       </td>
                       <td className="num text-right text-[var(--color-text-secondary)]">
-                        {b.explicitDeductionsCents + b.unclassifiedWithheldCents > 0
-                          ? `-${fmt(b.explicitDeductionsCents + b.unclassifiedWithheldCents)}`
+                        {b.explicitDeductionsCents > 0
+                          ? `-${fmt(b.explicitDeductionsCents)}`
+                          : '—'}
+                      </td>
+                      <td className="num text-right text-[var(--color-text-secondary)]">
+                        {b.unclassifiedWithheldCents > 0
+                          ? `-${fmt(b.unclassifiedWithheldCents)}`
                           : '—'}
                       </td>
                       <td className="num text-right">
@@ -470,9 +483,9 @@ export function TaxesDashboard({
                       </td>
                       <td className="num text-right">
                         <span className="font-medium">{fmt(b.netCents)}</span>
-                        {b.hasGrossBreakdown ? (
+                        {b.hasGrossBreakdown || b.contractorTaxReserveCents > 0 ? (
                           <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
-                            {(b.netRetentionBps / 100).toFixed(1)}% retained
+                            {(b.netRetentionBps / 100).toFixed(1)}% kept
                           </span>
                         ) : null}
                       </td>
@@ -483,7 +496,7 @@ export function TaxesDashboard({
                 <tbody>
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="text-center text-[var(--color-text-secondary)] py-12 px-4"
                     >
                       No paystub details in this period yet. Open a paycheque and choose &ldquo;+

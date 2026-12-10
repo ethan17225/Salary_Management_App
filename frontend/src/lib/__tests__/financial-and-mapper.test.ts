@@ -6,7 +6,7 @@ import {
   type AllocationRule,
 } from '@/lib/allocation-engine';
 import { computeAggregateTaxSummary, computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { iso, resolveYearFilter, roleBadge, withYearQuery } from '@/lib/utils';
+import { iso, resolveYearFilter, roleBadge, todayIso, withYearQuery, computeUpcomingPaydays } from '@/lib/utils';
 import {
   buildRowsFromSheetOverride,
   initialSheetOverride,
@@ -189,5 +189,136 @@ test('computeOverviewYearSlice scopes all-years goal progress to goal years and 
   assert.ok(decShortfall.monthsLeft < 1);
   assert.equal(decShortfall.goalLeft, 100_000);
 });
+
+test('computeAggregateTaxSummary handles mixed T4 + untaxed contractor reserve, retention, and unclassified withholding', () => {
+  const t4: Source = {
+    id: 1,
+    name: 'Employer T4',
+    kind: 'job',
+    color: '#2563eb',
+    archived: 0,
+    is_tax_withheld: 1,
+    tax_reserve_bps: 0,
+  };
+  const contractor: Source = {
+    id: 2,
+    name: 'Client 1099',
+    kind: 'other',
+    color: '#c2410c',
+    archived: 0,
+    is_tax_withheld: 0,
+    tax_reserve_bps: 3000,
+  };
+  const sourcesById = new Map<number, Source>([
+    [1, t4],
+    [2, contractor],
+  ]);
+
+  const mixed = computeAggregateTaxSummary(
+    [
+      {
+        id: 1,
+        source_id: 1,
+        paid_on: '2026-01-15',
+        amount_cents: 200_000,
+        gross_cents: 300_000,
+        tax_cents: 70_000,
+        deductions_cents: 10_000,
+      },
+      {
+        id: 2,
+        source_id: 1,
+        paid_on: '2026-01-30',
+        amount_cents: 200_000,
+      },
+      {
+        id: 3,
+        source_id: 2,
+        paid_on: '2026-02-01',
+        amount_cents: 100_000,
+      },
+    ],
+    sourcesById
+  );
+
+  assert.equal(mixed.totalUnclassifiedWithheldCents, 20_000);
+  assert.equal(mixed.coveredPaychequeCount, 2);
+  assert.equal(mixed.coveredReserveCents, 30_000);
+  assert.equal(mixed.coveredReserveCents, mixed.totalContractorTaxReserveCents);
+  assert.equal(
+    mixed.coveredSpendableCents + mixed.coveredReserveCents + mixed.coveredWithheldCents,
+    mixed.coveredGrossEquivCents
+  );
+
+  const pureContractor = computeAggregateTaxSummary(
+    [{ id: 4, source_id: 2, paid_on: '2026-03-01', amount_cents: 100_000 }],
+    sourcesById
+  );
+  assert.equal(pureContractor.netRetentionRateBps, 7000);
+  assert.equal(pureContractor.effectiveDeductionRateBps, 3000);
+});
+
+test('computeUpcomingPaydays handles early semimonthly, same-day bonus cheques, and 3-cycle late visibility', () => {
+  const semiSrc: Source = {
+    id: 1,
+    name: 'Semi Co',
+    kind: 'job',
+    color: '#2563eb',
+    archived: 0,
+    is_tax_withheld: 1,
+    tax_reserve_bps: 0,
+    pay_schedule: 'semimonthly',
+  };
+  const semi = computeUpcomingPaydays(
+    [semiSrc],
+    [{ id: 1, source_id: 1, paid_on: '2026-11-13', amount_cents: 200_000 }],
+    '2026-11-20'
+  );
+  assert.equal(semi.length, 1);
+  assert.equal(semi[0].next, '2026-11-30');
+
+  const autoSrc: Source = {
+    id: 2,
+    name: 'Bonus Co',
+    kind: 'job',
+    color: '#16a34a',
+    archived: 0,
+    is_tax_withheld: 1,
+    tax_reserve_bps: 0,
+    pay_schedule: 'auto',
+  };
+  const autoRes = computeUpcomingPaydays(
+    [autoSrc],
+    [
+      { id: 1, source_id: 2, paid_on: '2026-10-01', amount_cents: 100_000 },
+      { id: 2, source_id: 2, paid_on: '2026-10-15', amount_cents: 100_000 },
+      { id: 3, source_id: 2, paid_on: '2026-10-15', amount_cents: 50_000 },
+      { id: 4, source_id: 2, paid_on: '2026-10-29', amount_cents: 100_000 },
+    ],
+    '2026-12-01' // 2+ cycles late (gap=14, next=2026-11-12, diff=19 <= 42)
+  );
+  assert.equal(autoRes.length, 1);
+  assert.equal(autoRes[0].gap, 14);
+  assert.equal(autoRes[0].next, '2026-11-12');
+
+  const hiddenAfter3 = computeUpcomingPaydays(
+    [autoSrc],
+    [
+      { id: 1, source_id: 2, paid_on: '2026-10-01', amount_cents: 100_000 },
+      { id: 2, source_id: 2, paid_on: '2026-10-15', amount_cents: 100_000 },
+      { id: 4, source_id: 2, paid_on: '2026-10-29', amount_cents: 100_000 },
+    ],
+    '2026-12-25' // > 3 cycles past 2026-11-12
+  );
+  assert.equal(hiddenAfter3.length, 0);
+});
+
+test('todayIso resolves browser IANA timezone and falls back safely to UTC', () => {
+  const instant = new Date('2026-12-11T03:00:00Z');
+  assert.equal(todayIso('America/Toronto', instant), '2026-12-10');
+  assert.equal(todayIso('Invalid/Timezone', instant), '2026-12-11');
+  assert.equal(todayIso(undefined, instant), '2026-12-11');
+});
+
 
 

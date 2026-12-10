@@ -1,15 +1,16 @@
 import 'server-only';
 import { cache } from 'react';
 import { db } from '@/lib/db';
-import { buildTimelineMonths, computeUpcomingPaydays, iso, sumCents } from '@/lib/utils';
+import { getUserTodayIso } from '@/lib/today';
+import { buildTimelineMonths, computeUpcomingPaydays, sumCents } from '@/lib/utils';
 import { computeOverviewYearSlice, parseGoalsByYear } from '../lib/compute-overview';
 import type { OverviewData } from '../types/overview-types';
 
 export const getOverviewData = cache(async (yearParam?: string): Promise<OverviewData> => {
-  const state = await db.getState();
-  const curYear = Number(iso(new Date()).slice(0, 4));
+  const [state, today] = await Promise.all([db.getState(), getUserTodayIso()]);
+  const curYear = Number(today.slice(0, 4));
   const goalsByYear = parseGoalsByYear(state.settings, curYear);
-  const yearSlice = computeOverviewYearSlice(state.paycheques, goalsByYear, yearParam);
+  const yearSlice = computeOverviewYearSlice(state.paycheques, goalsByYear, yearParam, today);
   const timelineMonths = buildTimelineMonths(state.paycheques, yearSlice.curYear);
   const thisMonthTotal = sumCents(
     state.paycheques.filter((p) => p.paid_on.startsWith(yearSlice.today.slice(0, 7)))

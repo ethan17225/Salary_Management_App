@@ -33,6 +33,7 @@ import {
   type AllocationCategory,
   type AllocationRule,
 } from '@/lib/allocation-engine';
+import { computeAggregateTaxSummary } from '@/lib/tax-intelligence';
 import { cn, fmt, plural, resolveYearFilter, SOURCE_COLORS } from '@/lib/utils';
 import {
   applyAllocationPresetAction,
@@ -134,33 +135,95 @@ export function AllocationsDashboard({
   const [pending, setPending] = useState<'save' | 'preset' | number | null>(null);
   const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
 
+  const defaultSimSourceId = (inY[0] ?? paycheques[0])?.source_id ?? sources[0]?.id ?? null;
   const latestAmount = (inY[0] ?? paycheques[0])?.amount_cents
     ? ((inY[0] ?? paycheques[0]).amount_cents / 100).toFixed(2)
     : '1500.00';
+  const [simSourceId, setSimSourceId] = useState<number | null>(defaultSimSourceId);
   const [simMode, setSimMode] = useState<'direct' | 'hourly'>('direct');
   const [simDirect, setSimDirect] = useState(latestAmount);
   const [simHourly, setSimHourly] = useState('28.50');
   const [simHours, setSimHours] = useState('80');
 
+  const sourceDefaultWithholdingPct = (sourceId: number | null): string => {
+    if (!sourceId) return '0';
+    const src = sourcesById.get(sourceId);
+    if (!src) return '0';
+    const srcCheques = paycheques.filter((p) => p.source_id === sourceId);
+    const tracked = srcCheques.filter((p) => typeof p.gross_cents === 'number' && p.gross_cents >= p.amount_cents);
+    if (!tracked.length) return '0';
+    const sum = computeAggregateTaxSummary(tracked, sourcesById);
+    return (sum.effectiveDeductionRateBps / 100).toFixed(1).replace(/\.0$/, '');
+  };
+
+  const [simWithholdingPct, setSimWithholdingPct] = useState<string>(() =>
+    sourceDefaultWithholdingPct(defaultSimSourceId)
+  );
+
   useEffect(() => {
     setSimDirect(latestAmount);
   }, [latestAmount]);
 
-  const simCents = useMemo(() => {
+  const simSource = simSourceId ? sourcesById.get(simSourceId) ?? null : null;
+
+  const { simNetCents, simReserveCents } = useMemo(() => {
+    let net = 0;
+    let withheldPct = 0;
     if (simMode === 'direct') {
       const n = Number(simDirect.replace(/[^0-9.]/g, ''));
-      return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+      net = Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+    } else {
+      const rate = Number(simHourly.replace(/[^0-9.]/g, ''));
+      const hrs = Number(simHours.replace(/[^0-9.]/g, ''));
+      const rawPct = Number(simWithholdingPct.replace(/[^0-9.]/g, ''));
+      withheldPct = Number.isFinite(rawPct) ? Math.min(100, Math.max(0, rawPct)) : 0;
+      const gross =
+        Number.isFinite(rate) && Number.isFinite(hrs) && rate > 0 && hrs > 0
+          ? Math.round(rate * hrs * 100)
+          : 0;
+      net = Math.round(gross * (1 - withheldPct / 100));
     }
-    const rate = Number(simHourly.replace(/[^0-9.]/g, ''));
-    const hrs = Number(simHours.replace(/[^0-9.]/g, ''));
-    return Number.isFinite(rate) && Number.isFinite(hrs) && rate > 0 && hrs > 0
-      ? Math.round(rate * hrs * 100)
+
+    const simReserveBps = simSource?.tax_reserve_bps ?? 0;
+    const applyReserve =
+      simSource &&
+      !simSource.is_tax_withheld &&
+      simReserveBps > 0 &&
+      (simMode === 'direct' || withheldPct === 0);
+    const reserve = applyReserve
+      ? Math.floor((net * simReserveBps + 5000) / 10000)
       : 0;
-  }, [simMode, simDirect, simHourly, simHours]);
+
+    return { simNetCents: net, simReserveCents: reserve };
+  }, [simMode, simDirect, simHourly, simHours, simWithholdingPct, simSource]);
 
   const simSplit = useMemo(
-    () => allocateCentsLargestRemainder(simCents, rules),
-    [simCents, rules]
+    () =>
+      allocateCentsLargestRemainder(
+        Math.max(0, simNetCents - simReserveCents),
+        rules,
+        simReserveCents
+      ),
+    [simNetCents, simReserveCents, rules]
+  );
+
+  const simSourceOptions = useMemo(
+    () => [
+      { value: 'none', label: 'No source (no tax reserve)' },
+      ...sources
+        .filter((s) => !s.archived || s.id === simSourceId)
+        .map((s) => {
+          const bps = s.tax_reserve_bps ?? 0;
+          return {
+            value: String(s.id),
+            label:
+              !s.is_tax_withheld && bps > 0
+                ? `${s.name} (${(bps / 100).toFixed(0)}% tax reserve)`
+                : s.name,
+          };
+        }),
+    ],
+    [sources, simSourceId]
   );
 
   const otherActiveBps = useMemo(() => {
@@ -194,7 +257,7 @@ export function AllocationsDashboard({
         category: 'investments',
         percentage: String(defaultPct),
         color: nextColor,
-        sort_order: rules.length + 1,
+        sort_order: rules.reduce((max, r) => Math.max(max, r.sort_order), 0) + 1,
         active: availBps > 0,
       });
     }
@@ -358,7 +421,7 @@ export function AllocationsDashboard({
         </div>
       </Card>
 
-      <div className="mt-4">
+      <div id="allocation-buckets" tabIndex={-1} className="mt-4 scroll-mt-6 focus:outline-none">
         <Card padding={5}>
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
             <div>
@@ -508,7 +571,7 @@ export function AllocationsDashboard({
         </Card>
       </div>
 
-      <div className="mt-4">
+      <div id="allocation-buckets" tabIndex={-1} className="mt-4 scroll-mt-6 focus:outline-none">
         <Card padding={5}>
           <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
             <div>
@@ -519,15 +582,32 @@ export function AllocationsDashboard({
                 Preview how a paycheque or hourly shift splits across your active buckets.
               </Text>
             </div>
-            <SegmentedControl
-              label="Split preview mode"
-              value={simMode}
-              onChange={(v) => setSimMode(v as 'direct' | 'hourly')}
-              size="sm"
-            >
-              <SegmentedControlItem value="direct" label="Deposit amount" />
-              <SegmentedControlItem value="hourly" label="Hourly wage" />
-            </SegmentedControl>
+            <HStack gap={2} wrap="wrap" vAlign="center">
+              {sources.length > 0 ? (
+                <div className="min-w-[210px]">
+                  <Selector
+                    label="Source for preview"
+                    isLabelHidden
+                    options={simSourceOptions}
+                    value={simSourceId ? String(simSourceId) : 'none'}
+                    onChange={(val) => {
+                      const nextId = val && val !== 'none' ? Number(val) : null;
+                      setSimSourceId(nextId);
+                      setSimWithholdingPct(sourceDefaultWithholdingPct(nextId));
+                    }}
+                  />
+                </div>
+              ) : null}
+              <SegmentedControl
+                label="Split preview mode"
+                value={simMode}
+                onChange={(v) => setSimMode(v as 'direct' | 'hourly')}
+                size="sm"
+              >
+                <SegmentedControlItem value="direct" label="Deposit amount" />
+                <SegmentedControlItem value="hourly" label="Hourly wage" />
+              </SegmentedControl>
+            </HStack>
           </div>
 
           {simMode === 'direct' ? (
@@ -548,7 +628,8 @@ export function AllocationsDashboard({
                   {fmt(simSplit.allocatedTotalCents)}
                 </p>
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                  {(report.totalActiveBps / 100).toFixed(1)}% of deposit
+                  {(report.totalActiveBps / 100).toFixed(1)}% of{' '}
+                  {simReserveCents > 0 ? 'spendable pay' : 'deposit'}
                 </Text>
               </div>
               <div>
@@ -564,9 +645,9 @@ export function AllocationsDashboard({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 items-end">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 items-end">
               <TextInput
-                label="Net hourly wage ($)"
+                label="Hourly wage (gross)"
                 htmlName="simHourly"
                 inputMode="decimal"
                 autoComplete="off"
@@ -581,12 +662,20 @@ export function AllocationsDashboard({
                 value={simHours}
                 onChange={setSimHours}
               />
+              <TextInput
+                label="Withholding %"
+                htmlName="simWithholdingPct"
+                inputMode="decimal"
+                autoComplete="off"
+                value={simWithholdingPct}
+                onChange={setSimWithholdingPct}
+              />
               <div>
                 <Text as="p" type="supporting" color="secondary">
                   Net paycheque
                 </Text>
                 <p className="num text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] mt-1 mb-0.5 truncate">
-                  {fmt(simCents)}
+                  {fmt(simNetCents)}
                 </p>
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
                   Allocated {fmt(simSplit.allocatedTotalCents)} · Buffer{' '}
@@ -597,6 +686,21 @@ export function AllocationsDashboard({
           )}
 
           <div className="flex flex-col gap-2">
+            {simSplit.taxReserveCents > 0 ? (
+              <div className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
+                <span className="inline-flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
+                  <span className="size-2.5 rounded-full bg-[var(--warn)] shrink-0 inline-block" />
+                  <strong className="font-medium text-[14px]">Tax reserve</strong>
+                  <Badge variant="warning" label="Set aside" />
+                  <span className="num text-[13px] text-[var(--color-text-secondary)]">
+                    {((simSource?.tax_reserve_bps ?? 0) / 100).toFixed(0)}%
+                  </span>
+                </span>
+                <span className="num font-semibold text-[14px]">
+                  {fmt(simSplit.taxReserveCents)}
+                </span>
+              </div>
+            ) : null}
             {simSplit.buckets.map((b) => (
               <div
                 key={b.rule_id}
@@ -710,6 +814,24 @@ export function AllocationsDashboard({
               value={formState.active}
               onChange={(checked) => setFormState((f) => ({ ...f, active: checked }))}
             />
+
+            {!formState.id && otherActiveBps >= 10000 ? (
+              <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] px-3 py-2.5 text-[13px] text-[var(--color-text-secondary)] flex items-center justify-between gap-3 flex-wrap">
+                <span>You&apos;re at 100%. This bucket will be paused until you free up room.</span>
+                <button
+                  type="button"
+                  className="payday-link text-[13px] font-medium shrink-0"
+                  onClick={() => {
+                    setIsRuleModalOpen(false);
+                    const el = document.getElementById('allocation-buckets');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    el?.focus();
+                  }}
+                >
+                  Rebalance
+                </button>
+              </div>
+            ) : null}
 
             {formErr ? <Banner status="error" title={formErr} /> : null}
             </VStack>

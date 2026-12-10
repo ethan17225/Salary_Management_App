@@ -24,9 +24,15 @@ export interface AggregateTaxSummary {
   totalWithheldCents: number;
   totalExplicitTaxCents: number;
   totalExplicitDeductionsCents: number;
+  totalUnclassifiedWithheldCents: number;
   trackedNetCents: number;
   trackedGrossCents: number;
   trackedWithheldCents: number;
+  coveredPaychequeCount: number;
+  coveredGrossEquivCents: number;
+  coveredSpendableCents: number;
+  coveredReserveCents: number;
+  coveredWithheldCents: number;
   untrackedNetCents: number;
   breakdownCoverageCount: number;
   totalPaychequeCount: number;
@@ -60,11 +66,6 @@ export function computePaychequeBreakdown(
     totalWithheldCents - explicitTaxCents - explicitDeductionsCents
   );
 
-  const netRetentionBps =
-    effectiveGrossCents > 0
-      ? Math.round((netCents * 10000) / effectiveGrossCents)
-      : 10000;
-
   // Contractor tax reserve applies if source is marked untaxed and no tax was withheld on stub
   const isTaxWithheld =
     source?.is_tax_withheld === undefined ? true : Boolean(source.is_tax_withheld);
@@ -76,6 +77,11 @@ export function computePaychequeBreakdown(
       : 0;
 
   const trueSpendableNetCents = netCents - contractorTaxReserveCents;
+
+  const netRetentionBps =
+    effectiveGrossCents > 0
+      ? Math.round((trueSpendableNetCents * 10000) / effectiveGrossCents)
+      : 10000;
 
   const hasHours = typeof paycheque.hours === 'number' && paycheque.hours > 0;
   const grossHourlyCents = hasHours
@@ -113,10 +119,16 @@ export function computeAggregateTaxSummary(
   let totalWithheldCents = 0;
   let totalExplicitTaxCents = 0;
   let totalExplicitDeductionsCents = 0;
+  let totalUnclassifiedWithheldCents = 0;
 
   let trackedGrossSumCents = 0;
   let trackedNetSumCents = 0;
   let trackedWithheldCents = 0;
+  let coveredPaychequeCount = 0;
+  let coveredGrossEquivCents = 0;
+  let coveredSpendableCents = 0;
+  let coveredReserveCents = 0;
+  let coveredWithheldCents = 0;
   let untrackedNetCents = 0;
   let breakdownCoverageCount = 0;
 
@@ -136,6 +148,7 @@ export function computeAggregateTaxSummary(
     totalWithheldCents += b.totalWithheldCents;
     totalExplicitTaxCents += b.explicitTaxCents;
     totalExplicitDeductionsCents += b.explicitDeductionsCents;
+    totalUnclassifiedWithheldCents += b.unclassifiedWithheldCents;
 
     if (b.hasGrossBreakdown) {
       breakdownCoverageCount += 1;
@@ -144,6 +157,14 @@ export function computeAggregateTaxSummary(
       trackedWithheldCents += b.totalWithheldCents;
     } else {
       untrackedNetCents += b.netCents;
+    }
+
+    if (b.hasGrossBreakdown || b.contractorTaxReserveCents > 0) {
+      coveredPaychequeCount += 1;
+      coveredGrossEquivCents += b.effectiveGrossCents;
+      coveredSpendableCents += b.trueSpendableNetCents;
+      coveredReserveCents += b.contractorTaxReserveCents;
+      coveredWithheldCents += b.totalWithheldCents;
     }
 
     if (b.contractorTaxReserveCents > 0) {
@@ -158,13 +179,13 @@ export function computeAggregateTaxSummary(
     }
   }
 
-  // Effective deduction rate is computed across paycheques that actually logged gross pay
-  const effectiveDeductionRateBps =
-    trackedGrossSumCents > 0
-      ? Math.round(((trackedGrossSumCents - trackedNetSumCents) * 10000) / trackedGrossSumCents)
-      : 0;
+  // Retention rate includes both source withholdings (on gross) and contractor tax reserves
+  const netRetentionRateBps =
+    coveredGrossEquivCents > 0
+      ? Math.round((coveredSpendableCents * 10000) / coveredGrossEquivCents)
+      : 10000;
 
-  const netRetentionRateBps = 10000 - effectiveDeductionRateBps;
+  const effectiveDeductionRateBps = 10000 - netRetentionRateBps;
 
   return {
     totalNetCents,
@@ -172,9 +193,15 @@ export function computeAggregateTaxSummary(
     totalWithheldCents,
     totalExplicitTaxCents,
     totalExplicitDeductionsCents,
+    totalUnclassifiedWithheldCents,
     trackedNetCents: trackedNetSumCents,
     trackedGrossCents: trackedGrossSumCents,
     trackedWithheldCents,
+    coveredPaychequeCount,
+    coveredGrossEquivCents,
+    coveredSpendableCents,
+    coveredReserveCents,
+    coveredWithheldCents,
     untrackedNetCents,
     breakdownCoverageCount,
     totalPaychequeCount: paycheques.length,

@@ -273,8 +273,8 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
                 ))}
               </HStack>
               <Text as="p" type="supporting" color="secondary">
-                ChequeMate automatically calculates recommended tax set-aside and True Spendable Net
-                on deposits from this source.
+                ChequeMate automatically calculates recommended tax set-aside and spendable pay on
+                deposits from this source.
               </Text>
             </VStack>
           ) : null}

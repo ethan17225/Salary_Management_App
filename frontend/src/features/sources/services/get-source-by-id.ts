@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { db } from '@/lib/db';
+import { getUserTodayIso } from '@/lib/today';
 import {
   buildTimelineMonths,
   computeUpcomingPaydays,
@@ -15,7 +16,7 @@ export const getSourceById = cache(
   async (id: number, yearParam?: string): Promise<SourceDetailData | null> => {
     if (!Number.isFinite(id) || id <= 0) return null;
 
-    const state = await db.getState();
+    const [state, today] = await Promise.all([db.getState(), getUserTodayIso()]);
     const source = state.sources.find((s) => s.id === id);
     if (!source) return null;
 
@@ -23,7 +24,8 @@ export const getSourceById = cache(
     const { curYear, ...yearSlice } = computeSourceYearSlice(
       srcAllPs,
       state.paycheques,
-      yearParam
+      yearParam,
+      today
     );
 
     let weekday: string | null = null;

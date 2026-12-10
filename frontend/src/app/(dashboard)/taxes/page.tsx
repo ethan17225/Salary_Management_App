@@ -1,7 +1,7 @@
 import { redirectIfPureAdmin } from '@/features/admin/services/guards';
 import { TaxesDashboard } from '@/features/taxes';
 import { db } from '@/lib/db';
-import { iso } from '@/lib/utils';
+import { getUserTodayIso } from '@/lib/today';
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -9,16 +9,19 @@ type PageProps = {
 
 export default async function TaxesPage({ searchParams }: PageProps) {
   await redirectIfPureAdmin();
-  const filters = await searchParams;
+  const [filters, state, today] = await Promise.all([
+    searchParams,
+    db.getState(),
+    getUserTodayIso(),
+  ]);
   const yearParam = typeof filters.year === 'string' ? filters.year : undefined;
-  const state = await db.getState();
 
   return (
     <TaxesDashboard
       paycheques={state.paycheques}
       sources={state.sources}
       initialYear={yearParam}
-      today={iso(new Date())}
+      today={today}
     />
   );
 }

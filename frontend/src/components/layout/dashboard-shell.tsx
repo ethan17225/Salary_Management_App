@@ -294,6 +294,16 @@ export function DashboardShell({
   const isPureAdmin = Boolean(user && user.role === 'ADMIN' && !user.impersonated_by);
   const badge = user ? roleBadge(user.role) : null;
 
+  useEffect(() => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz) return;
+    const encoded = encodeURIComponent(tz);
+    const existing = document.cookie.split('; ').find((c) => c.startsWith('tz='));
+    if (existing !== `tz=${encoded}`) {
+      document.cookie = `tz=${encoded}; path=/; max-age=31536000; samesite=lax`;
+    }
+  }, []);
+
   async function handleStopImpersonation() {
     if (stoppingImp || !onStopImpersonation) return;
     setStoppingImp(true);

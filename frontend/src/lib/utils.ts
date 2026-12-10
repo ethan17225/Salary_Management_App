@@ -52,6 +52,31 @@ export const pad = (n: number): string => String(n).padStart(2, '0');
 export const iso = (d: Date = new Date()): string =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+function formatIsoInZone(now: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === 'year')?.value ?? '';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '';
+  return `${year}-${month}-${day}`;
+}
+
+export function todayIso(tz?: string | null, now: Date = new Date()): string {
+  const candidate = tz?.trim();
+  if (candidate) {
+    try {
+      return formatIsoInZone(now, candidate);
+    } catch {
+      // Invalid or unsupported IANA zone falls back to UTC.
+    }
+  }
+  return formatIsoInZone(now, 'UTC');
+}
+
 export const parseDate = (s: string): Date =>
   new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
 
@@ -135,11 +160,25 @@ function nextSemimonthly(last: string, ps: Paycheque[]): string {
   const m = d.getMonth();
   const day = d.getDate();
   const usesFirstOfMonth = ps.slice(-4).some((p) => Number(p.paid_on.slice(8, 10)) <= 5);
-  if (day < 15) return iso(new Date(y, m, 15));
+  // Treat paydays up to 3 days early before the 15th (e.g. Fri Nov 13) as that mid-month anchor.
+  if (day < 12) return iso(new Date(y, m, 15));
   if (day <= 20) {
     return usesFirstOfMonth ? iso(new Date(y, m + 1, 1)) : iso(new Date(y, m + 1, 0));
   }
   return iso(new Date(y, m + 1, 15));
+}
+
+export function advancePayDate(
+  paidOn: string,
+  schedule: Source['pay_schedule'],
+  recentPaycheques: Paycheque[] = []
+): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return null;
+  if (schedule === 'weekly') return addDays(paidOn, 7);
+  if (schedule === 'biweekly') return addDays(paidOn, 14);
+  if (schedule === 'semimonthly') return nextSemimonthly(paidOn, recentPaycheques);
+  if (schedule === 'monthly') return addMonthsClamped(paidOn, 1);
+  return null;
 }
 
 // ponytail: median-gap fallback for 'auto'; explicit pay_schedule handles 1-cheque cold start & irregular sources.
@@ -155,35 +194,35 @@ export function computeUpcomingPaydays(
       const schedule = source.pay_schedule ?? 'auto';
       if (schedule === 'irregular') return null;
 
-      const ps = paycheques.filter((p) => p.source_id === source.id).reverse();
+      const ps = paycheques
+        .filter((p) => p.source_id === source.id)
+        .toSorted((a, b) => (a.paid_on < b.paid_on ? -1 : a.paid_on > b.paid_on ? 1 : a.id - b.id));
       if (schedule === 'auto') {
         if (ps.length < 3) return null;
         const recent = ps.slice(-7);
-        const gap = Math.round(
-          median(recent.slice(1).map((p, i) => diffDays(recent[i].paid_on, p.paid_on)))
-        );
+        const positiveGaps = recent
+          .slice(1)
+          .map((p, i) => diffDays(recent[i].paid_on, p.paid_on))
+          .filter((g) => g > 0);
+        if (!positiveGaps.length) return null;
+        const gap = Math.round(median(positiveGaps));
         const last = ps.at(-1)!.paid_on;
-        if (gap < 1 || diffDays(last, today) > gap * 2 + 7) return null;
+        const next = addDays(last, gap);
+        if (gap < 1 || diffDays(next, today) > gap * 3) return null;
         return {
           source,
           gap,
-          next: addDays(last, gap),
+          next,
           amount: median(ps.slice(-4).map((p) => p.amount_cents)),
         };
       }
 
       if (ps.length < 1) return null;
       const last = ps.at(-1)!.paid_on;
-      const next =
-        schedule === 'weekly'
-          ? addDays(last, 7)
-          : schedule === 'biweekly'
-            ? addDays(last, 14)
-            : schedule === 'semimonthly'
-              ? nextSemimonthly(last, ps)
-              : addMonthsClamped(last, 1);
+      const next = advancePayDate(last, schedule, ps);
+      if (!next) return null;
       const gap = Math.max(1, diffDays(last, next));
-      if (diffDays(last, today) > gap * 2 + 7) return null;
+      if (diffDays(next, today) > gap * 3) return null;
 
       return {
         source,
