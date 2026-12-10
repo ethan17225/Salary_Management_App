@@ -26,6 +26,7 @@ import {
 } from '@/features/paycheques/lib/import-row-reconcile';
 import { importRowSchema, type ParsedRow } from '@/features/paycheques/schemas/import-schema';
 import { bulkPaychequesSchema } from '@/features/paycheques/schemas/paycheque-schema';
+import { mergeSourceSchema } from '@/features/sources/schemas/source-schema';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import { sanitizeNextPath } from '@/lib/auth-redirect';
 import { batchAllocationRulesSchema } from '@/features/allocations/schemas';
@@ -566,6 +567,13 @@ test('bulkPaychequesSchema requires ids and a target source for reassign', () =>
     true
   );
   assert.equal(bulkPaychequesSchema.safeParse({ action: 'merge', ids: [1] }).success, false);
+});
+
+test('mergeSourceSchema rejects self-merge and defaults keep_name_as_alias', () => {
+  assert.equal(mergeSourceSchema.safeParse({ id: 4, target_source_id: 4 }).success, false);
+  const ok = mergeSourceSchema.safeParse({ id: 4, target_source_id: 7 });
+  assert.equal(ok.success, true);
+  assert.equal(ok.success && ok.data.keep_name_as_alias, true);
 });
 
 test('importRowSchema validates hours, note, and allow_duplicate; flagImportDuplicates matches the backend tuple', () => {

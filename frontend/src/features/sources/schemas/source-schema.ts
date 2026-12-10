@@ -28,5 +28,20 @@ export const deleteSourceSchema = z.object({
   id: z.coerce.number().int().positive('Invalid source ID'),
 });
 
+export const mergeSourceSchema = z
+  .object({
+    id: z.number().int().positive('Invalid source ID'),
+    target_source_id: z.number().int().positive('Pick a source to merge into'),
+    keep_name_as_alias: z.boolean().default(true),
+  })
+  .refine((d) => d.id !== d.target_source_id, {
+    path: ['target_source_id'],
+    message: 'Pick a different source to merge into',
+  });
+
+export const deleteAliasSchema = z.object({
+  id: z.number().int().positive('Invalid import name'),
+});
+
 export type SaveSourceInput = z.input<typeof saveSourceSchema>;
 

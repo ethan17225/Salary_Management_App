@@ -414,19 +414,31 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   function replaceSheetRows(sheet: SheetEntry, nextRows: ParsedRow[]) {
     setRows((prev) => {
       const inSheet = (r: Row) => rowSheetKey(r) === sheet.key;
-      // Client rebuilds don't know about saved paycheques, so keep the server's duplicate matches.
+      // Client rebuilds don't know saved paycheques or aliases, so keep what the server resolved.
+      const sheetRows = prev.filter(inSheet);
+      const resolvedNames = new Map(
+        sheetRows.flatMap((r) =>
+          r.raw_source_name && r.source_name && r.raw_source_name !== r.source_name
+            ? [[r.raw_source_name.trim().toLowerCase(), r.source_name] as const]
+            : []
+        )
+      );
       const savedMatches = new Map(
-        prev.filter(inSheet).flatMap((r) => {
+        sheetRows.flatMap((r) => {
           const key = importRowKey(r);
           return key && r.duplicate_of != null ? [[key, r.duplicate_of] as const] : [];
         })
       );
-      const rebuilt: Row[] = nextRows.map((r) => ({
-        ...r,
-        duplicate_of: r.duplicate_of ?? savedMatches.get(importRowKey(r) ?? '') ?? null,
-        _id: nextRowId++,
-        _file: sheet.fileKey,
-      }));
+      const rebuilt: Row[] = nextRows.map((r) => {
+        const resolved = resolvedNames.get(r.source_name?.trim().toLowerCase() ?? '');
+        const row = resolved ? { ...r, source_name: resolved } : r;
+        return {
+          ...row,
+          duplicate_of: row.duplicate_of ?? savedMatches.get(importRowKey(row) ?? '') ?? null,
+          _id: nextRowId++,
+          _file: sheet.fileKey,
+        };
+      });
       const firstIdx = prev.findIndex(inSheet);
       const remaining = prev.filter((r) => !inSheet(r));
       if (firstIdx === -1) return [...remaining, ...rebuilt];

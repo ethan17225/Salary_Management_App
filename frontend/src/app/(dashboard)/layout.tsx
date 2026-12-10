@@ -47,6 +47,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   const pureAdmin = isPureAdmin(user);
   const workspaceData = pureAdmin ? null : await getPaychequesData();
+  const paychequeCounts: Record<number, number> = {};
+  for (const p of workspaceData?.paycheques ?? []) {
+    paychequeCounts[p.source_id] = (paychequeCounts[p.source_id] ?? 0) + 1;
+  }
 
   return (
     <DialogProvider userRole={user.role}>
@@ -64,7 +68,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             paycheques={workspaceData.paycheques}
             allocations={workspaceData.allocations}
           />
-          <SourceDialog sources={workspaceData.sources} />
+          <SourceDialog sources={workspaceData.sources} paychequeCounts={paychequeCounts} />
           <ImportDialog sources={workspaceData.sources} />
         </>
       ) : null}
