@@ -10,6 +10,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | `plans/` | Active multi-step plans, audits & refactors *(created on first use)* | `YYYY-MM-<initiative>/` (`active`) |
 | [`solutions/`](./solutions/) | Solved dev bugs & prevention notes (`ce-compound`) | `<category>/<slug>.md` |
 | [`decisions/`](./decisions/) | Short ADRs for non-obvious trade-offs | `YYYY-MM-DD-<slug>.md` |
+| [`deployment/`](./deployment/) | Production deployment runbooks & architecture plans | `<target>-plan.md` |
 | [`archive/`](./archive/) | Completed initiatives moved from `plans/` via `git mv` | `YYYY-MM-<initiative>/` (`shipped` \| `superseded`) |
 
 ## Feature Specs (`specs/`)
@@ -34,6 +35,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [2026-12 PostgreSQL Migration Plan](./plans/2026-12-postgresql-migration/plan.md) (`active`, 2026-12-01)
 - [2026-12 Vision Parse Latency Plan](./plans/2026-12-vision-latency/plan.md) (`active`, 2026-12-01)
 - [2026-12 Whole-Repo Quality & Security Review Plan](./plans/2026-12-whole-repo-review/plan.md) (`shipped`, 2026-12-09)
+- [2026-12 Product & UX Roadmap — Execution Plan](./plans/2026-12-product-ux-roadmap/plan.md) (`active`, 2026-12-10)
 
 ## Archived Initiatives (`archive/`)
 
@@ -57,3 +59,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Per-year income goals (`goal_cents:<YYYY>`)](./decisions/2026-12-03-per-year-income-goals.md) (`2026-12-03`)
 - [Sign in with Google (backend OIDC, zero new dependencies)](./decisions/2026-12-03-google-oauth-signin.md) (`2026-12-03`)
 - [Role-Based Access Control, Dual-Actor Impersonation & Runtime App Controls](./decisions/2026-12-03-rbac-system-and-admin-console.md) (`2026-12-03`)
+
+## Deployment (`deployment/`)
+
+- [OCI Always Free + Cloudflare Zero-Cost Deployment Plan](./deployment/oci-cloudflare-zero-cost-plan.md) (`chequemate.online`, OCI ARM VM + Cloudflare Tunnel + Workers AI + R2 backups)
