@@ -2343,11 +2343,13 @@ async def test_migrate_sqlite_to_postgres_and_sequence_sync(
             paid_on TEXT NOT NULL,
             amount_cents INTEGER NOT NULL,
             gross_cents INTEGER,
+            reimbursement_cents INTEGER,
             tax_cents INTEGER,
             deductions_cents INTEGER,
             hours REAL,
             note TEXT NOT NULL,
-            import_hash TEXT
+            import_hash TEXT,
+            import_log_id INTEGER
         );
         CREATE TABLE settings (
             user_id INTEGER NOT NULL,
@@ -2360,10 +2362,34 @@ async def test_migrate_sqlite_to_postgres_and_sequence_sync(
             user_id INTEGER NOT NULL,
             name TEXT NOT NULL,
             category TEXT NOT NULL,
-            weight_bps INTEGER NOT NULL,
+            weight_bps INTEGER,
+            fixed_cents INTEGER,
+            source_id INTEGER,
             color TEXT NOT NULL,
             sort_order INTEGER NOT NULL,
             active INTEGER NOT NULL
+        );
+        CREATE TABLE paycheque_splits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            paycheque_id INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            rule_id INTEGER,
+            label TEXT NOT NULL,
+            category TEXT,
+            color TEXT NOT NULL,
+            weight_bps INTEGER,
+            amount_cents INTEGER NOT NULL,
+            sort_order INTEGER NOT NULL,
+            completed_at TEXT
+        );
+        CREATE TABLE password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            token_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            created_at TEXT NOT NULL
         );
         CREATE TABLE import_pipeline_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2400,11 +2426,24 @@ async def test_migrate_sqlite_to_postgres_and_sequence_sync(
     conn.execute("INSERT INTO source_aliases VALUES (3, 10, 'EMPLOYER X INC', 5)")
     conn.execute(
         "INSERT INTO paycheques VALUES "
-        "(20, 10, 5, '2026-11-15', 150000, 200000, 35000, 15000, 80.0, 'Stub', 'hash123')"
+        "(20, 10, 5, '2026-11-15', 165000, 200000, 15000, 35000, 15000, 80.0, 'Stub', 'hash123', 1)"
     )
     conn.execute("INSERT INTO settings VALUES (10, 'goal_cents', '8000000')")
     conn.execute(
-        "INSERT INTO allocation_rules VALUES (7, 10, 'Core', 'essentials', 5000, '#2563eb', 1, 1)"
+        "INSERT INTO allocation_rules VALUES "
+        "(7, 10, 'Core', 'essentials', 5000, NULL, NULL, '#2563eb', 1, 1)"
+    )
+    conn.execute(
+        "INSERT INTO allocation_rules VALUES "
+        "(8, 10, 'Rent', 'essentials', NULL, 50000, 5, '#0d9488', 2, 1)"
+    )
+    conn.execute(
+        "INSERT INTO paycheque_splits VALUES "
+        "(11, 10, 20, 'bucket', 7, 'Core', 'essentials', '#2563eb', 5000, 82500, 1, NULL)"
+    )
+    conn.execute(
+        "INSERT INTO password_reset_tokens VALUES "
+        "(4, 10, 'tokhash', '2026-12-11T00:00:00+00:00', NULL, '2026-12-10T23:30:00+00:00')"
     )
     # Out-of-order self-FK: row id=1 references parse_log_id=2
     conn.execute(
@@ -2422,7 +2461,10 @@ async def test_migrate_sqlite_to_postgres_and_sequence_sync(
 
     snap = _read_sqlite_snapshot(sqlite_file)
     assert snap["counts"]["paycheques"] == 1
-    assert snap["paycheques_agg"] == (150000, 200000, 35000, 15000, 1)
+    assert snap["paycheques_agg"] == (165000, 200000, 35000, 15000, 1)
+    assert snap["reimbursement_sum"] == 15000
+    assert snap["allocation_fixed_sum"] == 50000
+    assert snap["splits_amount_sum"] == 82500
     assert snap["parse_log_id_count"] == 1
 
     with pytest.raises(ValueError):
@@ -2436,15 +2478,24 @@ async def test_migrate_sqlite_to_postgres_and_sequence_sync(
     )
     assert summary["counts"] == {
         "users": 1,
+        "user_identities": 0,
         "sources": 1,
         "source_aliases": 1,
+        "benchmark_runs": 0,
+        "import_pipeline_logs": 2,
         "paycheques": 1,
         "settings": 1,
-        "allocation_rules": 1,
-        "import_pipeline_logs": 2,
+        "allocation_rules": 2,
+        "paycheque_splits": 1,
+        "app_settings": 0,
+        "audit_logs": 0,
+        "password_reset_tokens": 1,
     }
-    assert summary["paycheques_agg"] == (150000, 200000, 35000, 15000, 1)
+    assert summary["paycheques_agg"] == (165000, 200000, 35000, 15000, 1)
+    assert summary["reimbursement_sum"] == 15000
     assert summary["allocation_weight_sum"] == 5000
+    assert summary["allocation_fixed_sum"] == 50000
+    assert summary["splits_amount_sum"] == 82500
     assert summary["parse_log_id_count"] == 1
 
     # Re-running without --truncate-target must refuse to overwrite
@@ -5823,6 +5874,165 @@ async def test_demo_oauth_guard_maintenance_oauth_and_impersonation_audit_actor(
             await session.execute(select(User).where(User.email == "maint-new@example.com"))
         ).scalar_one_or_none()
         assert created is None
+
+
+@pytest.mark.asyncio
+async def test_init_db_upgrades_legacy_sqlite_without_tx_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    from src.database import init_db
+
+    legacy_db = tmp_path / "legacy_pre0009.db"
+    conn = sqlite3.connect(legacy_db)
+    conn.executescript(
+        """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'USER',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            token_version INTEGER NOT NULL DEFAULT 1,
+            last_login_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE sources (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'job',
+            color TEXT NOT NULL DEFAULT '#0d7480',
+            archived INTEGER NOT NULL DEFAULT 0,
+            is_tax_withheld INTEGER NOT NULL DEFAULT 1,
+            tax_reserve_bps INTEGER NOT NULL DEFAULT 0,
+            pay_schedule TEXT NOT NULL DEFAULT 'auto'
+        );
+        CREATE TABLE allocation_rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            weight_bps INTEGER NOT NULL,
+            color TEXT NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE UNIQUE INDEX uq_allocation_rules_user_id_lower_name
+            ON allocation_rules (user_id, lower(name));
+        CREATE TABLE paycheques (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+            source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+            paid_on TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            gross_cents INTEGER NULL CHECK (gross_cents IS NULL OR gross_cents >= amount_cents),
+            tax_cents INTEGER NULL,
+            deductions_cents INTEGER NULL,
+            hours REAL NULL,
+            note TEXT NOT NULL DEFAULT '',
+            import_hash TEXT NULL
+        );
+        INSERT INTO users (id, email, name, password_hash, created_at)
+            VALUES (1, 'demo@payday.local', 'Demo', 'scrypt$x', '2026-01-01T00:00:00');
+        INSERT INTO sources (id, user_id, name) VALUES (1, 1, 'Acme');
+        INSERT INTO allocation_rules (id, user_id, name, category, weight_bps, color)
+            VALUES (1, 1, 'Savings', 'savings', 5000, '#2563eb');
+        INSERT INTO paycheques (id, user_id, source_id, paid_on, amount_cents)
+            VALUES (1, 1, 1, '2026-05-01', 100000);
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setattr(settings, "DB_PATH", str(legacy_db))
+    monkeypatch.setattr(settings, "ENABLE_DEMO_SEED", False)
+    eng = build_async_engine(f"sqlite+aiosqlite:///{legacy_db}")
+    sf = async_sessionmaker(eng, expire_on_commit=False)
+    try:
+        await init_db(target_engine=eng, session_factory=sf)
+        async with sf() as session:
+            session.add(
+                AllocationRule(
+                    user_id=1,
+                    name="Savings",
+                    category="savings",
+                    weight_bps=10000,
+                    source_id=1,
+                    color="#16a34a",
+                )
+            )
+            await session.commit()
+    finally:
+        await eng.dispose()
+
+
+@pytest.mark.asyncio
+async def test_per_scope_allocation_names_and_reimbursement_db_check(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    assert (
+        await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    ).status_code == 200
+    src = (
+        await client.post(
+            "/api/sources", json={"name": "Freelance", "kind": "job", "color": "#16a34a"}
+        )
+    ).json()
+
+    same_name = await client.post(
+        "/api/allocations",
+        json={
+            "name": "Long-Term Investments",
+            "category": "investments",
+            "percentage": 100,
+            "source_id": src["id"],
+            "color": "#E85D3F",
+        },
+    )
+    assert same_name.status_code == 201
+
+    restored = await client.post(
+        "/api/allocations/restore",
+        json={
+            "rules": [
+                {
+                    "name": "Savings",
+                    "category": "savings",
+                    "weight_bps": 5000,
+                    "color": "#2563eb",
+                    "sort_order": 1,
+                    "active": 1,
+                },
+                {
+                    "name": "Savings",
+                    "category": "savings",
+                    "weight_bps": 10000,
+                    "source_id": src["id"],
+                    "color": "#16a34a",
+                    "sort_order": 2,
+                    "active": 1,
+                },
+            ]
+        },
+    )
+    assert restored.status_code == 200
+
+    async with db_session_factory() as session:
+        session.add(
+            Paycheque(
+                user_id=1,
+                source_id=src["id"],
+                paid_on="2026-09-01",
+                amount_cents=50000,
+                reimbursement_cents=50000,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()
 
 
 if __name__ == "__main__":

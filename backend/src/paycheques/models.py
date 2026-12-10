@@ -19,7 +19,9 @@ class Paycheque(Base):
             name="gross_cents",
         ),
         CheckConstraint(
-            "reimbursement_cents IS NULL OR reimbursement_cents > 0", name="reimbursement_cents"
+            "reimbursement_cents IS NULL OR "
+            "(reimbursement_cents > 0 AND reimbursement_cents < amount_cents)",
+            name="reimbursement_cents",
         ),
         CheckConstraint("tax_cents IS NULL OR tax_cents >= 0", name="tax_cents"),
         CheckConstraint(
@@ -164,5 +166,7 @@ class PaychequeSplit(Base):
     color: Mapped[str] = mapped_column(Text, nullable=False)
     weight_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
     completed_at: Mapped[str | None] = mapped_column(Text, nullable=True)

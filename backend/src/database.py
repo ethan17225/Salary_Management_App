@@ -233,6 +233,14 @@ def _exec_sql(conn: Any, sql: str, params: tuple[Any, ...] | None = None) -> Any
 
 
 def _is_in_transaction(conn: Any) -> bool:
+    # SQLAlchemy's conn.in_transaction() is True inside engine.begin() even before SQLite
+    # opens a real DBAPI transaction, so check the underlying driver connection when present.
+    sa_inner = getattr(conn, "connection", None)
+    driver_conn = getattr(sa_inner, "driver_connection", None)
+    if driver_conn is not None and hasattr(driver_conn, "in_transaction"):
+        return bool(driver_conn.in_transaction)
+    if hasattr(conn, "exec_driver_sql"):
+        return False
     if hasattr(conn, "in_transaction"):
         attr = conn.in_transaction
         return bool(attr() if callable(attr) else attr)
@@ -689,6 +697,19 @@ def ensure_schema_migrations(conn: Any) -> None:
             AllocationRule,
             ("id", "user_id", "name", "category", "weight_bps", "color", "sort_order", "active"),
         )
+    elif alloc_cols:
+        old_idx = _exec_sql(
+            conn,
+            "SELECT 1 FROM sqlite_master WHERE type = 'index' "
+            "AND name = 'uq_allocation_rules_user_id_lower_name'",
+        ).fetchone()
+        if old_idx is not None:
+            _exec_sql(conn, "DROP INDEX uq_allocation_rules_user_id_lower_name")
+        _exec_sql(
+            conn,
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_allocation_rules_user_scope_lower_name "
+            "ON allocation_rules (user_id, coalesce(source_id, 0), lower(name))",
+        )
 
     if paycheque_cols and "user_id" not in paycheque_cols:
         _exec_sql(
@@ -892,14 +913,23 @@ def ensure_schema_migrations(conn: Any) -> None:
     )
 
     pay_cols_now = _table_columns(conn, "paycheques")
-    if pay_cols_now and "reimbursement_cents" not in pay_cols_now:
-        from src.paycheques.models import Paycheque
-
-        _rebuild_table_from_orm(
+    if pay_cols_now:
+        pay_ddl_row = _exec_sql(
             conn,
-            Paycheque,
-            [c.name for c in Paycheque.__table__.columns if c.name in pay_cols_now],
-        )
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'paycheques'",
+        ).fetchone()
+        pay_ddl = str(pay_ddl_row[0] or "") if pay_ddl_row else ""
+        if (
+            "reimbursement_cents" not in pay_cols_now
+            or "reimbursement_cents < amount_cents" not in pay_ddl
+        ):
+            from src.paycheques.models import Paycheque
+
+            _rebuild_table_from_orm(
+                conn,
+                Paycheque,
+                [c.name for c in Paycheque.__table__.columns if c.name in pay_cols_now],
+            )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):
         conn.commit()

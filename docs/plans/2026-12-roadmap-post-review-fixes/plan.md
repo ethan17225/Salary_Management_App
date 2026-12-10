@@ -27,10 +27,10 @@ Tracks all 34 findings from the post-roadmap code and security review (Waves A�
 - [x] #29c Merge `OAUTH_ERROR_MESSAGES` into `LINK_ERRORS`, reset `sessionExpired` on unlink, preserve `/admin` return path for pure ADMINs
 
 ### Wave B — Database Schema (`0011`), SQLite `init_db()` Fix & Migration Parity
-- [ ] #6 Fix `_is_in_transaction` in `database.py` so `init_db()` doesn't crash upgrading SQLite
-- [ ] #17 `0011` Per-scope unique index `(user_id, COALESCE(source_id, 0), lower(name))` + `restore_allocations` scope check
-- [ ] #25 `0011` DB `CHECK` `reimbursement_cents < amount_cents` + `PaychequeSplit.sort_order` `server_default="0"` + sign-safe CSV `money()`
-- [ ] #16 & #34b Update `migrate_sqlite_to_postgres.py` checksums & `test_migrate_sqlite_to_postgres_and_sequence_sync`, plus `init_db()` SQLite upgrade test
+- [x] #6 Fix `_is_in_transaction` in `database.py` so `init_db()` doesn't crash upgrading SQLite
+- [x] #17 `0011` Per-scope unique index `(user_id, COALESCE(source_id, 0), lower(name))` + `restore_allocations` scope check
+- [x] #25 `0011` DB `CHECK` `reimbursement_cents < amount_cents` + `PaychequeSplit.sort_order` `server_default="0"` + sign-safe CSV `money()`
+- [x] #16 & #34b Update `migrate_sqlite_to_postgres.py` checksums & `test_migrate_sqlite_to_postgres_and_sequence_sync`, plus `init_db()` SQLite upgrade test
 
 ### Wave C — Backend Concurrency, Source Merge, Reassign, Search & Parser Hardening
 - [ ] #12 `merge_source` preserves fitting fixed/percentage rules under 10000 bps cap and fixes `alias_count`

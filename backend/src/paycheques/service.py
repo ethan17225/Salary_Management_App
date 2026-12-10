@@ -804,7 +804,7 @@ async def build_tax_summary_csv(db: AsyncSession, user_id: int, year: int) -> by
             acc[i] += v
 
     def money(cents: int) -> str:
-        return f"{cents // 100}.{cents % 100:02d}"
+        return f"{cents / 100:.2f}"
 
     buf = io.StringIO()
     writer = csv.writer(buf)

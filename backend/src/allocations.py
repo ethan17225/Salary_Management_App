@@ -189,7 +189,13 @@ class AllocationRule(Base):
             name="color_pg",
         ).ddl_if(dialect="postgresql"),
         CheckConstraint("active IN (0, 1)", name="active"),
-        Index("uq_allocation_rules_user_id_lower_name", user_id, func.lower(name), unique=True),
+        Index(
+            "uq_allocation_rules_user_scope_lower_name",
+            user_id,
+            func.coalesce(source_id, 0),
+            func.lower(name),
+            unique=True,
+        ),
         Index("idx_allocation_rules_user_id", "user_id"),
         Index("idx_allocation_rules_source_id", "source_id"),
     )
@@ -559,9 +565,9 @@ async def restore_allocations(
     current_user: CurrentUserDep,
 ) -> AllocationsListResponse:
     await _lock_user_allocations(db, current_user.id)
-    seen_names: set[str] = set()
+    seen_names: set[tuple[int | None, str]] = set()
     for item in payload.rules:
-        key = item.name.strip().lower()
+        key = (item.source_id, item.name.strip().lower())
         if key in seen_names:
             raise BadRequestError("Duplicate allocation bucket name.")
         seen_names.add(key)

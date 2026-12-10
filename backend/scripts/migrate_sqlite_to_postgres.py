@@ -265,9 +265,18 @@ def _read_sqlite_snapshot(sqlite_path: Path) -> dict[str, Any]:
             "COUNT(import_hash) "
             "FROM paycheques"
         ).fetchone()
+        reimbursement_sum = sum(
+            int(r.get("reimbursement_cents") or 0) for r in rows_by_table["paycheques"]
+        )
         alloc_sum = conn.execute(
             "SELECT COALESCE(SUM(weight_bps), 0) FROM allocation_rules"
         ).fetchone()[0]
+        fixed_cents_sum = sum(
+            int(r.get("fixed_cents") or 0) for r in rows_by_table["allocation_rules"]
+        )
+        splits_amount_sum = sum(
+            int(r.get("amount_cents") or 0) for r in rows_by_table["paycheque_splits"]
+        )
         parse_log_id_count = conn.execute(
             "SELECT COUNT(parse_log_id) FROM import_pipeline_logs"
         ).fetchone()[0]
@@ -276,7 +285,10 @@ def _read_sqlite_snapshot(sqlite_path: Path) -> dict[str, Any]:
             "rows": rows_by_table,
             "counts": counts,
             "paycheques_agg": tuple(int(v) for v in pay_agg),
+            "reimbursement_sum": reimbursement_sum,
             "allocation_weight_sum": int(alloc_sum),
+            "allocation_fixed_sum": fixed_cents_sum,
+            "splits_amount_sum": splits_amount_sum,
             "parse_log_id_count": int(parse_log_id_count),
         }
     finally:
@@ -420,6 +432,19 @@ async def migrate_sqlite_to_postgres(
                     f"postgres={pg_pay_agg}"
                 )
 
+            pg_reimb_sum = int(
+                (
+                    await conn.execute(
+                        select(func.coalesce(func.sum(Paycheque.reimbursement_cents), 0))
+                    )
+                ).scalar_one()
+            )
+            if pg_reimb_sum != snapshot["reimbursement_sum"]:
+                raise RuntimeError(
+                    f"reimbursement_cents sum mismatch: "
+                    f"sqlite={snapshot['reimbursement_sum']} postgres={pg_reimb_sum}"
+                )
+
             pg_alloc_sum = int(
                 (
                     await conn.execute(
@@ -431,6 +456,32 @@ async def migrate_sqlite_to_postgres(
                 raise RuntimeError(
                     f"Allocation weight_bps sum mismatch: "
                     f"sqlite={snapshot['allocation_weight_sum']} postgres={pg_alloc_sum}"
+                )
+
+            pg_fixed_sum = int(
+                (
+                    await conn.execute(
+                        select(func.coalesce(func.sum(AllocationRule.fixed_cents), 0))
+                    )
+                ).scalar_one()
+            )
+            if pg_fixed_sum != snapshot["allocation_fixed_sum"]:
+                raise RuntimeError(
+                    f"Allocation fixed_cents sum mismatch: "
+                    f"sqlite={snapshot['allocation_fixed_sum']} postgres={pg_fixed_sum}"
+                )
+
+            pg_splits_sum = int(
+                (
+                    await conn.execute(
+                        select(func.coalesce(func.sum(PaychequeSplit.amount_cents), 0))
+                    )
+                ).scalar_one()
+            )
+            if pg_splits_sum != snapshot["splits_amount_sum"]:
+                raise RuntimeError(
+                    f"PaychequeSplit amount_cents sum mismatch: "
+                    f"sqlite={snapshot['splits_amount_sum']} postgres={pg_splits_sum}"
                 )
 
             pg_parse_log_count = int(
@@ -447,7 +498,10 @@ async def migrate_sqlite_to_postgres(
         return {
             "counts": pg_counts,
             "paycheques_agg": pg_pay_agg,
+            "reimbursement_sum": pg_reimb_sum,
             "allocation_weight_sum": pg_alloc_sum,
+            "allocation_fixed_sum": pg_fixed_sum,
+            "splits_amount_sum": pg_splits_sum,
             "parse_log_id_count": pg_parse_log_count,
         }
     finally:
