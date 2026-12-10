@@ -154,41 +154,41 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 1 — Trust & Correctness Hotfix (zero schema)
 | ✓ | ID | Defect | Solution doc path |
 |---|---|---|---|
-| [ ] | L01 | Overview "All years" goal compares all-year earnings vs goal-years only | `logic-errors/<date>-l01-overview-all-years-goal-scope.md` |
-| [ ] | L02 | Goal % capped at 100%; December "Needed / mo" spike | `logic-errors/<date>-l02-goal-pct-cap-and-december-runway.md` |
-| [ ] | L03 | "Latest paycheques" ignores selected year | `logic-errors/<date>-l03-latest-paycheques-ignore-active-year.md` |
-| [ ] | L04 | "across N income sources" counts archived sources | `logic-errors/<date>-l04-active-sources-count-archived-fallback.md` |
-| [ ] | L05 | Taxes retention bar hides contractor reserve on partial coverage | `logic-errors/<date>-l05-retention-bar-partial-coverage-reserve.md` |
-| [ ] | L06 | "100.0% retained" for untaxed contractors | `logic-errors/<date>-l06-retention-rate-ignores-contractor-reserve.md` |
-| [ ] | L07 | Taxes KPI #2 omits unclassified withholding | `logic-errors/<date>-l07-taxes-kpi-unclassified-withholding.md` |
-| [ ] | L08 | `nextSemimonthly` early payday → "every 1d" + source dropped | `logic-errors/<date>-l08-semimonthly-early-payday-prediction.md` |
-| [ ] | L09 | Server-UTC vs browser-local "today" drift | `logic-errors/<date>-l09-server-utc-today-drift.md` |
-| [ ] | L10 | New bucket `sort_order = rules.length + 1` collisions | `logic-errors/<date>-l10-allocation-sort-order-collision.md` |
-| [ ] | L11 | "Try a split" ignores contractor reserve; asks for net hourly | `logic-errors/<date>-l11-split-simulator-reserve-and-gross-wage.md` |
-| [ ] | L12 | "Same as last time" leaks stale fields, breaks net auto-sync | `logic-errors/<date>-l12-same-as-last-time-stale-fields.md` |
-| [ ] | L13 | Upcoming "Add" drops breakdown, rewrites future date to today | `logic-errors/<date>-l13-upcoming-payday-prefill.md` |
-| [ ] | L14 | Import review: any edit clears all warnings; error banner in empty tab | `logic-errors/<date>-l14-import-row-edit-clears-warnings.md` |
-| [ ] | L15 | PDF pages silently truncated (5 OCR / 15 text) | `logic-errors/<date>-l15-pdf-page-cap-silent-truncation.md` |
-| [ ] | L16 | CSV export → import round trip: `tax_reserve` notice, `'` prefix kept | `logic-errors/<date>-l16-csv-round-trip-reserve-and-quote-prefix.md` |
-| [ ] | L17 | Source detail shows "—" cadence despite `pay_schedule` | `logic-errors/<date>-l17-source-detail-ignores-pay-schedule.md` |
-| [ ] | L18 | Ledger search misses `$1,500` and breakdown fields | `logic-errors/<date>-l18-ledger-search-formatted-money.md` |
-| [ ] | U01 | `.env` setup copy on public login/register | `ui-bugs/<date>-u01-auth-card-env-oauth-copy.md` |
-| [ ] | U02 | "Inspect log #" shown to `USER` → silent redirect | `ui-bugs/<date>-u02-import-dialog-inspect-log-role-gate.md` |
-| [ ] | U03 | `N` shortcut hint unreachable; `Shift+N` triggers | `ui-bugs/<date>-u03-new-paycheque-shortcut-discoverability.md` |
-| [ ] | U04 | Picker accepts binary `.xls`, backend rejects with 415 | `ui-bugs/<date>-u04-xls-picker-accept-mismatch.md` |
-| [ ] | U05 | `?year=` dropped on `/sources`, brand logo, source cards | `ui-bugs/<date>-u05-year-param-dropped-on-sources-nav.md` |
-| [ ] | U06 | Duplicate Settings triggers; mobile drawer stays open | `ui-bugs/<date>-u06-duplicate-settings-trigger-mobile-drawer.md` |
-| [ ] | U07 | Touch targets < 44px; goal dialog autofocus pops keyboard | `ui-bugs/<date>-u07-touch-targets-and-goal-autofocus.md` |
-| [ ] | U08 | "Save & add another" loses focus | `ui-bugs/<date>-u08-save-and-add-another-focus.md` |
-| [ ] | U09 | Taxes hero "True spendable" violates plain-copy ADR | `ui-bugs/<date>-u09-taxes-true-spendable-copy.md` |
-| [ ] | U10 | "Remove all" goals / "Sign out all devices" fire without confirm | `ui-bugs/<date>-u10-destructive-actions-confirmation.md` |
-| [ ] | U11 | Add bucket at 100% silently saves "Paused" | `ui-bugs/<date>-u11-add-bucket-silently-paused.md` |
-| [ ] | R01 | Backend outage boots signed-in users to `/login` | `<date>-r01-get-current-user-outage-redirect.md` |
-| [ ] | R02 | Server Action rejection freezes auth/account spinners (modal un-closable) | `ui-bugs/<date>-r02-auth-server-action-rejection-freeze.md` |
-| [ ] | R03 | 401 mid-form: raw error, no re-auth, lost `?next=` | `<date>-r03-session-expiry-next-redirect.md` |
-| [ ] | R04 | ExportButton saves 401/500 JSON as `.csv` | `ui-bugs/<date>-r04-export-button-error-download.md` |
-| [ ] | R05 | Only `global-error.tsx`: light-mode hex, wrong message, no nav | `ui-bugs/<date>-r05-dashboard-error-boundary.md` |
-| [ ] | S01 | Shared demo account: visitors can change its password and revoke sessions; demo button shown when backend disables demo | `<date>-s01-demo-account-mutation-guard.md` |
+| [x] | L01 | Overview "All years" goal compares all-year earnings vs goal-years only | `logic-errors/<date>-l01-overview-all-years-goal-scope.md` |
+| [x] | L02 | Goal % capped at 100%; December "Needed / mo" spike | `logic-errors/<date>-l02-goal-pct-cap-and-december-runway.md` |
+| [x] | L03 | "Latest paycheques" ignores selected year | `logic-errors/<date>-l03-latest-paycheques-ignore-active-year.md` |
+| [x] | L04 | "across N income sources" counts archived sources | `logic-errors/<date>-l04-active-sources-count-archived-fallback.md` |
+| [x] | L05 | Taxes retention bar hides contractor reserve on partial coverage | `logic-errors/<date>-l05-retention-bar-partial-coverage-reserve.md` |
+| [x] | L06 | "100.0% retained" for untaxed contractors | `logic-errors/<date>-l06-retention-rate-ignores-contractor-reserve.md` |
+| [x] | L07 | Taxes KPI #2 omits unclassified withholding | `logic-errors/<date>-l07-taxes-kpi-unclassified-withholding.md` |
+| [x] | L08 | `nextSemimonthly` early payday → "every 1d" + source dropped | `logic-errors/<date>-l08-semimonthly-early-payday-prediction.md` |
+| [x] | L09 | Server-UTC vs browser-local "today" drift | `logic-errors/<date>-l09-server-utc-today-drift.md` |
+| [x] | L10 | New bucket `sort_order = rules.length + 1` collisions | `logic-errors/<date>-l10-allocation-sort-order-collision.md` |
+| [x] | L11 | "Try a split" ignores contractor reserve; asks for net hourly | `logic-errors/<date>-l11-split-simulator-reserve-and-gross-wage.md` |
+| [x] | L12 | "Same as last time" leaks stale fields, breaks net auto-sync | `logic-errors/<date>-l12-same-as-last-time-stale-fields.md` |
+| [x] | L13 | Upcoming "Add" drops breakdown, rewrites future date to today | `logic-errors/<date>-l13-upcoming-payday-prefill.md` |
+| [x] | L14 | Import review: any edit clears all warnings; error banner in empty tab | `logic-errors/<date>-l14-import-row-edit-clears-warnings.md` |
+| [x] | L15 | PDF pages silently truncated (5 OCR / 15 text) | `logic-errors/<date>-l15-pdf-page-cap-silent-truncation.md` |
+| [x] | L16 | CSV export → import round trip: `tax_reserve` notice, `'` prefix kept | `logic-errors/<date>-l16-csv-round-trip-reserve-and-quote-prefix.md` |
+| [x] | L17 | Source detail shows "—" cadence despite `pay_schedule` | `logic-errors/<date>-l17-source-detail-ignores-pay-schedule.md` |
+| [x] | L18 | Ledger search misses `$1,500` and breakdown fields | `logic-errors/<date>-l18-ledger-search-formatted-money.md` |
+| [x] | U01 | `.env` setup copy on public login/register | `ui-bugs/<date>-u01-auth-card-env-oauth-copy.md` |
+| [x] | U02 | "Inspect log #" shown to `USER` → silent redirect | `ui-bugs/<date>-u02-import-dialog-inspect-log-role-gate.md` |
+| [x] | U03 | `N` shortcut hint unreachable; `Shift+N` triggers | `ui-bugs/<date>-u03-new-paycheque-shortcut-discoverability.md` |
+| [x] | U04 | Picker accepts binary `.xls`, backend rejects with 415 | `ui-bugs/<date>-u04-xls-picker-accept-mismatch.md` |
+| [x] | U05 | `?year=` dropped on `/sources`, brand logo, source cards | `ui-bugs/<date>-u05-year-param-dropped-on-sources-nav.md` |
+| [x] | U06 | Duplicate Settings triggers; mobile drawer stays open | `ui-bugs/<date>-u06-duplicate-settings-trigger-mobile-drawer.md` |
+| [x] | U07 | Touch targets < 44px; goal dialog autofocus pops keyboard | `ui-bugs/<date>-u07-touch-targets-and-goal-autofocus.md` |
+| [x] | U08 | "Save & add another" loses focus | `ui-bugs/<date>-u08-save-and-add-another-focus.md` |
+| [x] | U09 | Taxes hero "True spendable" violates plain-copy ADR | `ui-bugs/<date>-u09-taxes-true-spendable-copy.md` |
+| [x] | U10 | "Remove all" goals / "Sign out all devices" fire without confirm | `ui-bugs/<date>-u10-destructive-actions-confirmation.md` |
+| [x] | U11 | Add bucket at 100% silently saves "Paused" | `ui-bugs/<date>-u11-add-bucket-silently-paused.md` |
+| [x] | R01 | Backend outage boots signed-in users to `/login` | `<date>-r01-get-current-user-outage-redirect.md` |
+| [x] | R02 | Server Action rejection freezes auth/account spinners (modal un-closable) | `ui-bugs/<date>-r02-auth-server-action-rejection-freeze.md` |
+| [x] | R03 | 401 mid-form: raw error, no re-auth, lost `?next=` | `<date>-r03-session-expiry-next-redirect.md` |
+| [x] | R04 | ExportButton saves 401/500 JSON as `.csv` | `ui-bugs/<date>-r04-export-button-error-download.md` |
+| [x] | R05 | Only `global-error.tsx`: light-mode hex, wrong message, no nav | `ui-bugs/<date>-r05-dashboard-error-boundary.md` |
+| [x] | S01 | Shared demo account: visitors can change its password and revoke sessions; demo button shown when backend disables demo | `<date>-s01-demo-account-mutation-guard.md` |
 
 ### Wave 2 — Payday Execution Loop
 | ✓ | ID | Item | Artifact |
