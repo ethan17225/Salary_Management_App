@@ -642,3 +642,23 @@ async def export_paycheques_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@export_router.get(
+    "/export/tax-summary.csv",
+    status_code=status.HTTP_200_OK,
+    summary="Export a tax-year summary as CSV",
+    description="One row per income source with tax-year totals, plus a totals row.",
+)
+async def export_tax_summary_csv(
+    db: DBDep,
+    current_user: CurrentUserDep,
+    year: Annotated[int, Query(ge=1900, le=2100)],
+) -> Response:
+    return Response(
+        content=await service.build_tax_summary_csv(db, current_user.id, year),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="chequemate-tax-summary-{year}.csv"'
+        },
+    )

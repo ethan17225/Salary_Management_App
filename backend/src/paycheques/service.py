@@ -743,6 +743,78 @@ async def build_export_csv(
     return buf.getvalue().encode("utf-8")
 
 
+async def build_tax_summary_csv(db: AsyncSession, user_id: int, year: int) -> bytes:
+    """Per-source tax-year totals; mirrors frontend `computePaychequeBreakdown`."""
+    from src.settings.service import get_user_currency  # lazy: settings.service imports us
+
+    currency = await get_user_currency(db, user_id)
+    rows = (
+        await db.execute(
+            select(Paycheque, Source)
+            .join(Source, Source.id == Paycheque.source_id)
+            .where(
+                Paycheque.user_id == user_id,
+                Source.user_id == user_id,
+                Paycheque.paid_on.like(f"{year:04d}-%"),
+            )
+            .order_by(func.lower(Source.name).asc(), Paycheque.paid_on.asc())
+        )
+    ).all()
+    splits_map = await load_splits_by_paycheque_ids(db, user_id, [p.id for p, _ in rows])
+
+    # [count, covered, gross, tax, deductions, other, net, reserve_planned, reserve_set_aside]
+    by_source: dict[int, list[int]] = {}
+    meta: dict[int, Source] = {}
+    for p, src in rows:
+        has_gross = p.gross_cents is not None and p.gross_cents >= p.amount_cents
+        gross = p.gross_cents if has_gross else p.amount_cents
+        tax = (p.tax_cents or 0) if has_gross else 0
+        ded = (p.deductions_cents or 0) if has_gross else 0
+        other = max(0, gross - p.amount_cents - tax - ded) if has_gross else 0
+        reserve_splits = [s for s in splits_map.get(p.id, []) if s.kind == "tax_reserve"]
+        if splits_map.get(p.id):
+            planned = sum(s.amount_cents for s in reserve_splits)
+        else:
+            planned = compute_contractor_tax_reserve_cents(p.amount_cents, src, p.tax_cents)
+        set_aside = sum(s.amount_cents for s in reserve_splits if s.completed_at is not None)
+        acc = by_source.setdefault(src.id, [0] * 9)
+        meta[src.id] = src
+        for i, v in enumerate(
+            (1, int(has_gross), gross, tax, ded, other, p.amount_cents, planned, set_aside)
+        ):
+            acc[i] += v
+
+    def money(cents: int) -> str:
+        return f"{cents // 100}.{cents % 100:02d}"
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    money_cols = [
+        "Gross",
+        "Tax",
+        "Deductions",
+        "Other withheld",
+        "Take-home",
+        "Reserve planned",
+        "Reserve set aside",
+    ]
+    writer.writerow(
+        ["Source", "Kind", "Tax treatment", "Paycheques", "With paystub breakdown"]
+        + [f"{c} ({currency})" for c in money_cols]
+    )
+    totals = [0] * 9
+    for sid, acc in by_source.items():
+        src = meta[sid]
+        treatment = "Withheld at source" if src.is_tax_withheld else "Untaxed (set aside yourself)"
+        writer.writerow(
+            [_safe_csv_cell(src.name), src.kind, treatment, acc[0], acc[1]]
+            + [money(v) for v in acc[2:]]
+        )
+        totals = [t + v for t, v in zip(totals, acc, strict=True)]
+    writer.writerow(["Total", "", "", totals[0], totals[1]] + [money(v) for v in totals[2:]])
+    return buf.getvalue().encode("utf-8")
+
+
 async def import_paycheques_batch(
     db: AsyncSession,
     payload: PaychequeImportPayload,

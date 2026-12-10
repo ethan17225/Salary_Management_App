@@ -5050,5 +5050,60 @@ async def test_currency_setting_export_column_and_foreign_currency_warning(
     assert not any("convert currencies" in w for w in rows[1]["warnings"])
 
 
+@pytest.mark.asyncio
+async def test_tax_summary_csv_per_source_totals_and_reserves(client: AsyncClient) -> None:
+    import csv as _csv
+
+    t4 = await client.post("/api/sources", json={"name": "=T4 Employer", "kind": "job"})
+    gig = await client.post(
+        "/api/sources",
+        json={"name": "Gig Co", "kind": "other", "is_tax_withheld": 0, "tax_reserve_bps": 2000},
+    )
+    t4_id, gig_id = t4.json()["id"], gig.json()["id"]
+    for body in (
+        {"source_id": t4_id, "paid_on": "2025-03-01", "amount": "1000.00", "gross": "1500.00",
+         "tax": "300.00", "deductions": "150.00"},
+        {"source_id": t4_id, "paid_on": "2025-03-15", "amount": "1000.00"},
+        {"source_id": gig_id, "paid_on": "2025-04-01", "amount": "500.00"},
+        {"source_id": gig_id, "paid_on": "2025-04-15", "amount": "250.00"},
+        {"source_id": gig_id, "paid_on": "2024-12-31", "amount": "999.00"},
+    ):
+        assert (await client.post("/api/paycheques", json=body)).status_code == 201
+
+    gig_ps = [
+        p
+        for p in (await client.get("/api/paycheques")).json()
+        if p["source_id"] == gig_id and p["paid_on"] == "2025-04-01"
+    ]
+    reserve = next(s for s in gig_ps[0]["splits"] if s["kind"] == "tax_reserve")
+    assert (
+        await client.patch(
+            f"/api/paycheques/{gig_ps[0]['id']}/splits/{reserve['id']}",
+            json={"completed": True},
+        )
+    ).status_code == 200
+
+    assert (await client.get("/api/export/tax-summary.csv")).status_code in (400, 422)
+    resp = await client.get("/api/export/tax-summary.csv", params={"year": 2025})
+    assert resp.status_code == 200
+    assert "chequemate-tax-summary-2025.csv" in resp.headers["content-disposition"]
+    table = list(_csv.reader(io.StringIO(resp.text)))
+    assert table[0][5] == "Gross (CAD)" and table[0][-1] == "Reserve set aside (CAD)"
+    by_name = {r[0]: r for r in table[1:]}
+    t4_row = by_name["'=T4 Employer"]
+    assert t4_row[2] == "Withheld at source"
+    assert t4_row[3:] == ["2", "1", "2500.00", "300.00", "150.00", "50.00", "2000.00", "0.00",
+                          "0.00"]
+    gig_row = by_name["Gig Co"]
+    assert gig_row[2] == "Untaxed (set aside yourself)"
+    assert gig_row[3:] == ["2", "0", "750.00", "0.00", "0.00", "0.00", "750.00", "150.00",
+                           "100.00"]
+    total = table[-1]
+    assert total[0] == "Total"
+    numeric = table[1:-1]
+    for col in range(5, 12):
+        assert total[col] == f"{sum(int(round(float(r[col]) * 100)) for r in numeric) / 100:.2f}"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

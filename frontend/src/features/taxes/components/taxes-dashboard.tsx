@@ -10,6 +10,7 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { PageHeader } from '@/components/layout/page-header';
+import { ExportButton } from '@/components/ui/export-button';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { YearDropdown } from '@/components/ui/year-dropdown';
 import {
@@ -102,6 +103,12 @@ export function TaxesDashboard({
         actions={
           <>
             <YearDropdown activeYear={activeYear} options={yearOptions} />
+            {activeYear !== 'all' ? (
+              <ExportButton
+                href={`/api/export/tax-summary.csv?year=${activeYear}`}
+                label="Export tax summary"
+              />
+            ) : null}
             <Button
               variant="primary"
               icon={<PlusIcon className="size-4" aria-hidden="true" />}
