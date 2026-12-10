@@ -44,11 +44,22 @@ app_status_router = APIRouter(
 )
 
 
-def set_session_cookie(response: Response, token: str, *, max_age: int | None = None) -> None:
+def set_session_cookie(
+    response: Response,
+    token: str,
+    *,
+    max_age: int | None = None,
+    remember_me: bool = False,
+) -> None:
+    effective_max_age = (
+        max_age
+        if max_age is not None
+        else (settings.AUTH_REMEMBER_TTL_SECONDS if remember_me else None)
+    )
     response.set_cookie(
         key=settings.AUTH_COOKIE_NAME,
         value=token,
-        max_age=settings.AUTH_TOKEN_TTL_SECONDS if max_age is None else max_age,
+        max_age=effective_max_age,
         httponly=True,
         samesite="lax",
         secure=settings.AUTH_COOKIE_SECURE,
@@ -60,6 +71,8 @@ async def _issue_session_response(
     response: Response,
     db: DBDep,
     user: User,
+    *,
+    remember_me: bool = False,
 ) -> AuthResponse:
     token = create_access_token(
         user.id,
@@ -67,9 +80,14 @@ async def _issue_session_response(
         user.password_hash,
         token_version=user.token_version,
         role=user.role,
+        remember_me=remember_me,
     )
-    set_session_cookie(response, token)
-    return AuthResponse(user=await service.build_user_response(db, user), token=token)
+    set_session_cookie(response, token, remember_me=remember_me)
+    return AuthResponse(
+        user=await service.build_user_response(db, user),
+        token=token,
+        remember_me=remember_me,
+    )
 
 
 def _oauth_error_redirect(reason: str, *, clear_cookie: bool = False) -> RedirectResponse:
@@ -152,7 +170,7 @@ async def login(
     user = await service.authenticate_user(db, payload)
     if cfg.maintenance_mode and user.role != UserRole.ADMIN.value:
         raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
-    return await _issue_session_response(response, db, user)
+    return await _issue_session_response(response, db, user, remember_me=payload.remember_me)
 
 
 @router.post(
@@ -181,6 +199,34 @@ async def login_demo(
     description="Clears the authenticated session cookie.",
 )
 async def logout(response: Response) -> OkResponse:
+    response.delete_cookie(key=settings.AUTH_COOKIE_NAME, path="/")
+    return OkResponse()
+
+
+@router.post(
+    "/logout-all",
+    status_code=status.HTTP_200_OK,
+    summary="Sign out all devices",
+    description="Increments token_version to revoke all active sessions and clears the cookie.",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "model": ErrorResponse,
+            "description": "Authentication required",
+        },
+        status.HTTP_403_FORBIDDEN: {
+            "model": ErrorResponse,
+            "description": "Cannot revoke all sessions while impersonating",
+        },
+    },
+)
+async def logout_all(
+    ctx: AuthContextDep,
+    db: DBDep,
+    response: Response,
+) -> OkResponse:
+    if ctx.is_impersonating:
+        raise ForbiddenError("Cannot sign out other sessions while impersonating.")
+    await service.revoke_all_user_sessions(db, ctx.user)
     response.delete_cookie(key=settings.AUTH_COOKIE_NAME, path="/")
     return OkResponse()
 
@@ -227,7 +273,7 @@ async def update_profile(
     if ctx.is_impersonating:
         raise ForbiddenError("Cannot modify account credentials while impersonating.")
     updated = await service.update_user_profile(db, ctx.user, payload)
-    return await _issue_session_response(response, db, updated)
+    return await _issue_session_response(response, db, updated, remember_me=ctx.remember_me)
 
 
 @router.post(
@@ -279,7 +325,10 @@ async def get_auth_providers(db: DBDep) -> AuthProvidersResponse:
     summary="Start OAuth sign-in",
     description="Redirects the browser to Google to authorize sign-in.",
 )
-async def oauth_start(provider: oauth.OAuthProvider) -> RedirectResponse:
+async def oauth_start(
+    provider: oauth.OAuthProvider,
+    remember_me: bool = False,
+) -> RedirectResponse:
     origin = settings.public_app_origin
     if not settings.google_oauth_enabled:
         return RedirectResponse(
@@ -287,7 +336,8 @@ async def oauth_start(provider: oauth.OAuthProvider) -> RedirectResponse:
             status_code=status.HTTP_302_FOUND,
         )
     url, cookie_value = oauth.build_google_authorize_url(
-        f"{origin}/api/auth/oauth/{provider}/callback"
+        f"{origin}/api/auth/oauth/{provider}/callback",
+        remember_me=remember_me,
     )
     resp = RedirectResponse(url, status_code=status.HTTP_302_FOUND)
     resp.set_cookie(
@@ -360,18 +410,20 @@ async def google_oauth_callback(
         logger.warning("Google OAuth callback failed: %s", exc)
         return _oauth_error_redirect("failed", clear_cookie=True)
 
+    remember_me = bool(cookie_data.get("remember_me", False))
     token = create_access_token(
         user.id,
         user.email,
         user.password_hash,
         token_version=user.token_version,
         role=user.role,
+        remember_me=remember_me,
     )
     dest = "/admin" if user.role == UserRole.ADMIN.value else "/"
     resp = RedirectResponse(
         f"{settings.public_app_origin}{dest}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
-    set_session_cookie(resp, token)
+    set_session_cookie(resp, token, remember_me=remember_me)
     resp.delete_cookie(key=oauth.OAUTH_STATE_COOKIE_NAME, path="/api/auth/oauth")
     return resp

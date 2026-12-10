@@ -52,7 +52,9 @@ class AppConfig(BaseSettings):
 
     # Multi-user authentication & session configuration.
     AUTH_SECRET_KEY: str = DEFAULT_AUTH_SECRET_KEY
-    AUTH_TOKEN_TTL_SECONDS: int = 60 * 60 * 24 * 30  # 30 days
+    AUTH_SESSION_TTL_SECONDS: int = 60 * 60 * 12  # 12 hours
+    AUTH_REMEMBER_TTL_SECONDS: int = 60 * 60 * 24 * 30  # 30 days
+    AUTH_TOKEN_TTL_SECONDS: int = 60 * 60 * 24 * 30  # 30 days (legacy alias)
     AUTH_COOKIE_NAME: str = "payday_session"
     AUTH_COOKIE_SECURE: bool = False
     ENABLE_DEMO_LOGIN: bool = False

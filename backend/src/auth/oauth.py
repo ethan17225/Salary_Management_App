@@ -100,7 +100,7 @@ def verify_oauth_state_token(token: str, expected_provider: OAuthProvider) -> di
     return payload
 
 
-def encode_oauth_cookie(payload: dict[str, str]) -> str:
+def encode_oauth_cookie(payload: dict[str, Any]) -> str:
     return _sign_blob(
         {
             **payload,
@@ -110,12 +110,13 @@ def encode_oauth_cookie(payload: dict[str, str]) -> str:
     )
 
 
-def decode_oauth_cookie(raw: str) -> dict[str, str]:
+def decode_oauth_cookie(raw: str) -> dict[str, Any]:
     payload = _verify_blob(raw, purpose="oauth-cookie")
     return {
         "csrf": str(payload.get("csrf") or ""),
         "code_verifier": str(payload.get("code_verifier") or ""),
         "nonce": str(payload.get("nonce") or ""),
+        "remember_me": bool(payload.get("rem", False)),
     }
 
 
@@ -232,7 +233,9 @@ def _is_email_verified(value: Any) -> bool:
     return value is True or (isinstance(value, str) and value.strip().lower() == "true")
 
 
-def build_google_authorize_url(redirect_uri: str) -> tuple[str, str]:
+def build_google_authorize_url(
+    redirect_uri: str, *, remember_me: bool = False
+) -> tuple[str, str]:
     client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
     if not client_id:
         raise OAuthError("Google OAuth is not configured.")
@@ -242,7 +245,12 @@ def build_google_authorize_url(redirect_uri: str) -> tuple[str, str]:
     code_verifier, code_challenge = generate_pkce_pair()
     state = create_oauth_state_token("google", nonce=nonce, csrf=csrf)
     cookie_value = encode_oauth_cookie(
-        {"csrf": csrf, "code_verifier": code_verifier, "nonce": nonce}
+        {
+            "csrf": csrf,
+            "code_verifier": code_verifier,
+            "nonce": nonce,
+            "rem": bool(remember_me),
+        }
     )
 
     params = urlencode(

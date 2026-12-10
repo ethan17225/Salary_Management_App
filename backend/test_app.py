@@ -3748,5 +3748,316 @@ async def test_oidc_negative_cases_and_score_row_non_numeric(
             )
 
 
+@pytest.mark.asyncio
+async def test_remember_me_session_persistence_and_logout_all(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+    import json
+    import time as time_mod
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs, urlparse
+
+    import httpx as real_httpx
+
+    from src.auth import oauth
+    from src.auth.constants import UserRole
+    from src.auth.utils import decode_access_token, hash_password
+
+    def _session_set_cookie(resp: object) -> str:
+        headers = resp.headers.get_list("set-cookie")  # type: ignore[attr-defined]
+        for header in headers:
+            if header.startswith(f"{settings.AUTH_COOKIE_NAME}="):
+                return header
+        raise AssertionError("Missing payday_session Set-Cookie header")
+
+    def _jwt_iat(token: str) -> int:
+        payload_b64 = token.split(".")[1]
+        padding = "=" * (-len(payload_b64) % 4)
+        return int(json.loads(base64.urlsafe_b64decode(payload_b64 + padding))["iat"])
+
+    async with db_session_factory() as db:
+        user = User(
+            email="remember@example.com",
+            name="Remember User",
+            password_hash=hash_password("securepass123"),
+            role=UserRole.USER.value,
+            is_active=1,
+            token_version=1,
+            created_at="2026-12-09T00:00:00",
+        )
+        admin = User(
+            email="admin-rem@example.com",
+            name="Admin Rem",
+            password_hash=hash_password("adminpass123"),
+            role=UserRole.ADMIN.value,
+            is_active=1,
+            token_version=1,
+            created_at="2026-12-09T00:00:00",
+        )
+        db.add_all([user, admin])
+        await db.commit()
+        await db.refresh(user)
+        await db.refresh(admin)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        # 1. Registration never issues a 30-day remembered session
+        reg = await ac.post(
+            "/api/auth/register",
+            json={
+                "name": "Fresh User",
+                "email": "fresh-rem@example.com",
+                "password": "securepass123",
+            },
+        )
+        assert reg.status_code == 201
+        assert reg.json()["remember_me"] is False
+        reg_cookie = _session_set_cookie(reg).lower()
+        assert "httponly" in reg_cookie
+        assert "samesite=lax" in reg_cookie
+        assert "max-age=" not in reg_cookie
+        assert "expires=" not in reg_cookie
+        reg_claims = decode_access_token(reg.json()["token"])
+        assert reg_claims["rem"] is False
+        reg_ttl = reg_claims["exp"] - _jwt_iat(reg.json()["token"])
+        assert reg_ttl == settings.AUTH_SESSION_TTL_SECONDS
+
+        # 2. Local demo login never issues a 30-day remembered session
+        monkeypatch.setattr(settings, "ENVIRONMENT", "local")
+        monkeypatch.setattr(settings, "ENABLE_DEMO_LOGIN", True)
+        demo_res = await ac.post("/api/auth/demo")
+        assert demo_res.status_code == 200
+        assert demo_res.json()["remember_me"] is False
+        demo_cookie = _session_set_cookie(demo_res).lower()
+        assert "max-age=" not in demo_cookie
+        assert decode_access_token(demo_res.json()["token"])["rem"] is False
+
+        # 3. Standard login (remember_me omitted / False): browser session cookie + 12h JWT
+        std_login = await ac.post(
+            "/api/auth/login",
+            json={"email": "remember@example.com", "password": "securepass123"},
+        )
+        assert std_login.status_code == 200
+        std_body = std_login.json()
+        assert std_body["remember_me"] is False
+        std_token = std_body["token"]
+        std_cookie = _session_set_cookie(std_login).lower()
+        assert "httponly" in std_cookie
+        assert "samesite=lax" in std_cookie
+        assert "max-age=" not in std_cookie
+        assert "expires=" not in std_cookie
+        std_claims = decode_access_token(std_token)
+        assert std_claims["rem"] is False
+        assert std_claims["exp"] - _jwt_iat(std_token) == settings.AUTH_SESSION_TTL_SECONDS
+
+        # Profile update on standard session preserves rem=False and session cookie
+        std_upd = await ac.put(
+            "/api/auth/profile",
+            headers={"Authorization": f"Bearer {std_token}"},
+            json={"name": "Remember User Std"},
+        )
+        assert std_upd.status_code == 200
+        assert std_upd.json()["remember_me"] is False
+        assert "max-age=" not in _session_set_cookie(std_upd).lower()
+        assert decode_access_token(std_upd.json()["token"])["rem"] is False
+
+        # 4. Remembered login (remember_me=True): 30-day Max-Age cookie + 30d JWT
+        rem_login = await ac.post(
+            "/api/auth/login",
+            json={
+                "email": "remember@example.com",
+                "password": "securepass123",
+                "remember_me": True,
+            },
+        )
+        assert rem_login.status_code == 200
+        rem_body = rem_login.json()
+        assert rem_body["remember_me"] is True
+        rem_token = rem_body["token"]
+        rem_cookie = _session_set_cookie(rem_login).lower()
+        assert f"max-age={settings.AUTH_REMEMBER_TTL_SECONDS}" in rem_cookie
+        rem_claims = decode_access_token(rem_token)
+        assert rem_claims["rem"] is True
+        assert rem_claims["exp"] - _jwt_iat(rem_token) == settings.AUTH_REMEMBER_TTL_SECONDS
+
+        # Profile update on remembered session preserves rem=True and Max-Age
+        rem_upd = await ac.put(
+            "/api/auth/profile",
+            headers={"Authorization": f"Bearer {rem_token}"},
+            json={"name": "Remember User Updated"},
+        )
+        assert rem_upd.status_code == 200
+        assert rem_upd.json()["remember_me"] is True
+        rem_upd_cookie = _session_set_cookie(rem_upd).lower()
+        assert f"max-age={settings.AUTH_REMEMBER_TTL_SECONDS}" in rem_upd_cookie
+        rem_token_2 = rem_upd.json()["token"]
+        assert decode_access_token(rem_token_2)["rem"] is True
+
+    # 5. Google OAuth start/callback carries remember_me inside signed state cookie
+    oauth._jwks_cache.clear()
+    jwk, sign_id_token = _make_rsa_jwk_and_signer("test-rsa-rem")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "google-client-rem")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "google-secret-rem")
+    monkeypatch.setattr(settings, "PUBLIC_APP_URL", "http://localhost:8080")
+    next_claims: dict[str, object] = {}
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict[str, object]) -> None:
+            self.status_code = status_code
+            self._body = body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise real_httpx.HTTPError("fake http error")
+
+        def json(self) -> dict[str, object]:
+            return self._body
+
+    class _FakeAsyncClient:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> "_FakeAsyncClient":
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def get(self, _url: str) -> _FakeResp:
+            return _FakeResp(200, {"keys": [jwk]})
+
+        async def post(self, _url: str, data: dict[str, str] | None = None) -> _FakeResp:
+            assert data is not None
+            return _FakeResp(200, {"id_token": sign_id_token(dict(next_claims))})
+
+    monkeypatch.setattr(
+        oauth,
+        "httpx",
+        SimpleNamespace(AsyncClient=_FakeAsyncClient, HTTPError=real_httpx.HTTPError),
+    )
+
+    async with AsyncClient(transport=transport, base_url="http://test") as oauth_ac:
+        start_rem = await oauth_ac.get(
+            "/api/auth/oauth/google/start",
+            params={"remember_me": "true"},
+            follow_redirects=False,
+        )
+        assert start_rem.status_code == 302
+        qs_rem = parse_qs(urlparse(start_rem.headers["location"]).query)
+        next_claims.update(
+            {
+                "iss": "https://accounts.google.com",
+                "aud": "google-client-rem",
+                "sub": "google-sub-rem-1",
+                "email": "oauth-rem@example.com",
+                "email_verified": True,
+                "name": "OAuth Rem",
+                "nonce": qs_rem["nonce"][0],
+                "exp": int(time_mod.time()) + 300,
+            }
+        )
+        # Tampered oauth state cookie fails
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            cookies={oauth.OAUTH_STATE_COOKIE_NAME: "tampered.cookie"},
+        ) as bad_cookie_ac:
+            tampered_cb = await bad_cookie_ac.get(
+                "/api/auth/oauth/google/callback",
+                params={"code": "code-1", "state": qs_rem["state"][0]},
+                follow_redirects=False,
+            )
+            assert tampered_cb.status_code == 303
+            assert tampered_cb.headers["location"].endswith("/login?oauth_error=failed")
+
+        cb_rem = await oauth_ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "code-1", "state": qs_rem["state"][0]},
+            follow_redirects=False,
+        )
+        assert cb_rem.status_code == 303
+        cb_rem_cookie = _session_set_cookie(cb_rem).lower()
+        assert f"max-age={settings.AUTH_REMEMBER_TTL_SECONDS}" in cb_rem_cookie
+        cb_rem_token = cb_rem.cookies.get(settings.AUTH_COOKIE_NAME)
+        assert cb_rem_token
+        assert decode_access_token(cb_rem_token)["rem"] is True
+
+    async with AsyncClient(transport=transport, base_url="http://test") as oauth_std_ac:
+        start_std = await oauth_std_ac.get(
+            "/api/auth/oauth/google/start",
+            follow_redirects=False,
+        )
+        assert start_std.status_code == 302
+        qs_std = parse_qs(urlparse(start_std.headers["location"]).query)
+        next_claims.update(
+            {
+                "iss": "https://accounts.google.com",
+                "aud": "google-client-rem",
+                "sub": "google-sub-rem-1",
+                "email": "oauth-rem@example.com",
+                "email_verified": True,
+                "name": "OAuth Rem",
+                "nonce": qs_std["nonce"][0],
+                "exp": int(time_mod.time()) + 300,
+            }
+        )
+        cb_std = await oauth_std_ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "code-2", "state": qs_std["state"][0]},
+            follow_redirects=False,
+        )
+        assert cb_std.status_code == 303
+        cb_std_cookie = _session_set_cookie(cb_std).lower()
+        assert "max-age=" not in cb_std_cookie
+        cb_std_token = cb_std.cookies.get(settings.AUTH_COOKIE_NAME)
+        assert cb_std_token
+        cb_std_claims = decode_access_token(cb_std_token)
+        assert cb_std_claims["rem"] is False
+        assert cb_std_claims["exp"] - _jwt_iat(cb_std_token) == settings.AUTH_SESSION_TTL_SECONDS
+
+    # 6. Impersonation blocks /api/auth/logout-all with 403 and preserves user's tokens
+    async with AsyncClient(transport=transport, base_url="http://test") as imp_ac:
+        admin_login = await imp_ac.post(
+            "/api/auth/login",
+            json={"email": "admin-rem@example.com", "password": "adminpass123"},
+        )
+        assert admin_login.status_code == 200
+        imp_res = await imp_ac.post(f"/api/system/users/{user.id}/impersonate")
+        assert imp_res.status_code == 200
+        assert (await imp_ac.post("/api/auth/logout-all")).status_code == 403
+
+    # User's remembered token still works before logout-all
+    async with AsyncClient(transport=transport, base_url="http://test") as user_ac:
+        assert (
+            await user_ac.get("/api/auth/me", headers={"Authorization": f"Bearer {rem_token_2}"})
+        ).status_code == 200
+        assert (
+            await user_ac.get("/api/auth/me", headers={"Authorization": f"Bearer {std_token}"})
+        ).status_code == 200
+
+        # 7. logout-all bumps token_version, clears cookie, and revokes all prior tokens
+        out_all = await user_ac.post(
+            "/api/auth/logout-all",
+            headers={"Authorization": f"Bearer {rem_token_2}"},
+        )
+        assert out_all.status_code == 200
+        assert out_all.json() == {"ok": True}
+        assert "max-age=0" in _session_set_cookie(out_all).lower()
+
+        assert (
+            await user_ac.get("/api/auth/me", headers={"Authorization": f"Bearer {rem_token_2}"})
+        ).status_code == 401
+        assert (
+            await user_ac.get("/api/auth/me", headers={"Authorization": f"Bearer {std_token}"})
+        ).status_code == 401
+
+    async with db_session_factory() as db:
+        refreshed = await db.get(User, user.id)
+        assert refreshed is not None
+        assert refreshed.token_version == 2
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

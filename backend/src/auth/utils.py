@@ -70,13 +70,17 @@ def create_access_token(
     *,
     token_version: int = 1,
     role: str = "USER",
+    remember_me: bool = False,
     impersonated_by: int | None = None,
     actor_token_version: int | None = None,
     actor_password_hash: str | None = None,
     ttl_seconds: int | None = None,
 ) -> str:
     now = int(time.time())
-    ttl = settings.AUTH_TOKEN_TTL_SECONDS if ttl_seconds is None else ttl_seconds
+    default_ttl = (
+        settings.AUTH_REMEMBER_TTL_SECONDS if remember_me else settings.AUTH_SESSION_TTL_SECONDS
+    )
+    ttl = default_ttl if ttl_seconds is None else ttl_seconds
     header = _b64url_encode(
         json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8")
     )
@@ -86,6 +90,7 @@ def create_access_token(
         "pwd": password_fingerprint(password_hash),
         "tv": token_version,
         "role": role,
+        "rem": bool(remember_me),
         "iat": now,
         "exp": now + ttl,
     }
@@ -168,6 +173,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
         "pwd": str(payload.get("pwd") or ""),
         "tv": tv,
         "role": str(payload.get("role") or "USER"),
+        "rem": bool(payload.get("rem", False)),
         "imp_by": imp_by,
         "imp_tv": imp_tv,
         "imp_pwd": str(payload.get("imp_pwd") or ""),

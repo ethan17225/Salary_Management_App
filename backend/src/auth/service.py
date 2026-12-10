@@ -252,3 +252,10 @@ async def update_user_profile(db: AsyncSession, user: User, payload: UserUpdate)
     await db.commit()
     await db.refresh(user)
     return user
+
+
+async def revoke_all_user_sessions(db: AsyncSession, user: User) -> User:
+    user.token_version += 1
+    await db.commit()
+    await db.refresh(user)
+    return user

@@ -16,6 +16,7 @@ from src.exceptions import ForbiddenError, ServiceUnavailableError, Unauthorized
 _MAINTENANCE_SAFE_PATHS = {
     "/api/auth/me",
     "/api/auth/logout",
+    "/api/auth/logout-all",
     "/api/auth/impersonation/stop",
 }
 
@@ -24,6 +25,7 @@ _MAINTENANCE_SAFE_PATHS = {
 class AuthContext:
     user: User
     impersonator: User | None = None
+    remember_me: bool = False
 
     @property
     def is_impersonating(self) -> bool:
@@ -101,7 +103,11 @@ async def get_auth_context(request: Request, db: DBDep) -> AuthContext:
         if not is_admin_session and request.url.path not in _MAINTENANCE_SAFE_PATHS:
             raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
 
-    return AuthContext(user=user, impersonator=impersonator)
+    return AuthContext(
+        user=user,
+        impersonator=impersonator,
+        remember_me=bool(claims.get("rem", False)) and impersonator is None,
+    )
 
 
 AuthContextDep = Annotated[AuthContext, Depends(get_auth_context)]

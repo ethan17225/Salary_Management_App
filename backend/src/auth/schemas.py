@@ -69,6 +69,7 @@ class UserRegister(CustomModel):
 class UserLogin(CustomModel):
     email: str
     password: str
+    remember_me: bool = False
 
     @field_validator("email", mode="before")
     @classmethod
@@ -147,3 +148,4 @@ class PublicAppStatus(CustomModel):
 class AuthResponse(CustomModel):
     user: UserResponse
     token: str
+    remember_me: bool = False
