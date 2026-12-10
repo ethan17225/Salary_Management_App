@@ -1127,6 +1127,19 @@ export function AllocationsDashboard({
               hasAutoFocus
             />
 
+            <SegmentedControl
+              label="Amount type"
+              value={formState.amountType}
+              onChange={(val) =>
+                setFormState((f) => ({ ...f, amountType: val as 'percent' | 'fixed' }))
+              }
+              layout="fill"
+              size="sm"
+            >
+              <SegmentedControlItem value="percent" label="Percent of pay" />
+              <SegmentedControlItem value="fixed" label="Fixed amount" />
+            </SegmentedControl>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <Selector
                 label="Category"
@@ -1163,19 +1176,6 @@ export function AllocationsDashboard({
                 />
               )}
             </div>
-
-            <SegmentedControl
-              label="Amount type"
-              value={formState.amountType}
-              onChange={(val) =>
-                setFormState((f) => ({ ...f, amountType: val as 'percent' | 'fixed' }))
-              }
-              layout="fill"
-              size="sm"
-            >
-              <SegmentedControlItem value="percent" label="Percent of pay" />
-              <SegmentedControlItem value="fixed" label="Fixed amount" />
-            </SegmentedControl>
 
             <Selector
               label="Applies to"
