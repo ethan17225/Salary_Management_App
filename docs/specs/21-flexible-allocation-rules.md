@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F21]
@@ -56,11 +56,11 @@ Resolved:
 2. Per-source rules replace global rules for that source (approved).
 
 ## Tasks
-- [ ] Task: Alembic 0009 + SQLite rebuild + migration script; backend engine + per-scope caps; parity vectors + tests.
+- [x] Task: Alembic 0009 + SQLite rebuild + migration script; backend engine + per-scope caps; parity vectors + tests.
   - Acceptance: Parity vectors pass in both languages; constraint tests pass.
   - Verify: `cd backend && .venv/bin/python -m pytest && ruff check .`
   - Files: `backend/alembic/versions/0009_*.py`, `backend/src/{allocations.py,database.py,paycheques/service.py,sources/service.py}`, `backend/scripts/migrate_sqlite_to_postgres.py`, `backend/test_app.py`
-- [ ] Task: Frontend engine mirror, bucket dialog Amount/Percent + Applies to, simulator.
+- [x] Task: Frontend engine mirror, bucket dialog Amount/Percent + Applies to, simulator.
   - Acceptance: Tests/typecheck/build pass; browser QA of a $1,500 fixed bucket.
   - Verify: `cd frontend && npm test && npm run typecheck && npm run build`
   - Files: `frontend/src/lib/allocation-engine.ts`, `frontend/src/features/allocations/*`

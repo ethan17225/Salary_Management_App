@@ -38,6 +38,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [18 — Full JSON Account Backup + Self-Service Deletion](./specs/18-account-backup-and-deletion.md) | `shipped` | 2026-12-10 |
 | [19 — Display Currency Preference (No FX)](./specs/19-display-currency-preference.md) | `shipped` | 2026-12-10 |
 | [20 — Forgot / Reset Password (SMTP-Gated)](./specs/20-password-reset.md) | `shipped` | 2026-12-10 |
+| [21 — Fixed-Dollar Priority Buckets + Per-Source Overrides](./specs/21-flexible-allocation-rules.md) | `shipped` | 2026-12-10 |
 | [25 — Tax-Year Summary CSV Export](./specs/25-tax-year-summary-export.md) | `shipped` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
@@ -74,6 +75,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Source merge semantics (move, then delete; no schema change)](./decisions/2026-12-10-source-merge-semantics.md) (`2026-12-10`)
 - [Display currency preference without FX](./decisions/2026-12-10-display-currency-no-fx.md) (`2026-12-10`)
 - [Password reset over stdlib SMTP with hashed single-use tokens](./decisions/2026-12-10-password-reset-stdlib-smtp.md) (`2026-12-10`)
+- [Fixed-dollar priority buckets and per-source rule overrides](./decisions/2026-12-10-flexible-allocation-rules.md) (`2026-12-10`)
 
 ## Deployment (`deployment/`)
 

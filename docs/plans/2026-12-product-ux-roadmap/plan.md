@@ -224,7 +224,7 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 6 — Nice-to-Have
 | ✓ | ID | Item | Artifact |
 |---|---|---|---|
-| [~] | F21 | Fixed-dollar priority buckets + per-source overrides | `docs/specs/21-flexible-allocation-rules.md` + ADR |
+| [x] | F21 | Fixed-dollar priority buckets + per-source overrides | `docs/specs/21-flexible-allocation-rules.md` + ADR |
 | [ ] | F22 | Mobile ledger cards, sorting, drill-downs, YoY deltas | `docs/specs/22-ledger-mobile-and-drilldowns.md` |
 | [ ] | F23 | Smart year landing, one-click import, onboarding polish | `docs/specs/23-first-run-onboarding-polish.md` |
 | [~] | F24 | Google link/unlink + "Remember me" on register | `docs/specs/24-google-linking-and-register-remember-me.md` |
