@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.admin.config_service import record_audit_log
+from src.allocations import AllocationRule
 from src.auth.models import User
 from src.exceptions import BadRequestError, NotFoundError, is_fk_violation, is_unique_violation
 from src.paycheques.models import Paycheque
@@ -97,6 +98,21 @@ async def merge_source(
     target = await get_by_id(db, payload.target_source_id, user_id)
     if target is None:
         raise SourceNotFound()
+
+    # Target's own per-source rules win; otherwise the merged source's rules move over.
+    target_has_rules = (
+        await db.execute(
+            select(AllocationRule.id).where(
+                AllocationRule.user_id == user_id, AllocationRule.source_id == target.id
+            )
+        )
+    ).first() is not None
+    if not target_has_rules:
+        await db.execute(
+            update(AllocationRule)
+            .where(AllocationRule.user_id == user_id, AllocationRule.source_id == source.id)
+            .values(source_id=target.id)
+        )
 
     rows = (
         await db.execute(

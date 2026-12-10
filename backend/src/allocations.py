@@ -1,11 +1,13 @@
 import re
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from types import SimpleNamespace
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, status
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -25,6 +27,7 @@ from src.database import DBDep
 from src.exceptions import BadRequestError, ConflictError, NotFoundError, is_unique_violation
 from src.models import Base, CreatedResponse, CustomModel, OkResponse
 from src.sources.constants import HEX_COLOR_PATTERN
+from src.sources.models import Source
 
 VALID_ALLOCATION_CATEGORIES = {"essentials", "investments", "savings", "lifestyle"}
 
@@ -153,10 +156,16 @@ class AllocationRule(Base):
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(Text, nullable=False)
-    weight_bps: Mapped[int] = mapped_column(Integer, nullable=False)
+    weight_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fixed_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    source_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("sources.id", ondelete="CASCADE"), nullable=True
+    )
     color: Mapped[str] = mapped_column(Text, nullable=False)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    active: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    active: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
 
     __table_args__ = (
         CheckConstraint("length(trim(name)) BETWEEN 1 AND 50", name="name_len"),
@@ -164,7 +173,13 @@ class AllocationRule(Base):
             "category IN ('essentials', 'investments', 'savings', 'lifestyle')",
             name="category",
         ),
-        CheckConstraint("weight_bps > 0 AND weight_bps <= 10000", name="weight_bps"),
+        CheckConstraint(
+            "weight_bps IS NULL OR (weight_bps > 0 AND weight_bps <= 10000)", name="weight_bps"
+        ),
+        CheckConstraint("fixed_cents IS NULL OR fixed_cents > 0", name="fixed_cents"),
+        CheckConstraint(
+            "(weight_bps IS NULL) <> (fixed_cents IS NULL)", name="weight_or_fixed"
+        ),
         CheckConstraint(
             "color GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'",
             name="color",
@@ -176,6 +191,7 @@ class AllocationRule(Base):
         CheckConstraint("active IN (0, 1)", name="active"),
         Index("uq_allocation_rules_user_id_lower_name", user_id, func.lower(name), unique=True),
         Index("idx_allocation_rules_user_id", "user_id"),
+        Index("idx_allocation_rules_source_id", "source_id"),
     )
 
 
@@ -184,6 +200,8 @@ class AllocationRulePayload(CustomModel):
     category: str
     weight_bps: int | None = None
     percentage: float | str | int | None = None
+    fixed_cents: int | None = Field(default=None, ge=1, le=10_000_000_00)
+    source_id: int | None = Field(default=None, ge=1)
     color: str
     sort_order: int = 0
     active: int = 1
@@ -231,6 +249,9 @@ class AllocationRulePayload(CustomModel):
 
     @model_validator(mode="after")
     def resolve_weight(self) -> "AllocationRulePayload":
+        if self.fixed_cents is not None:
+            self.weight_bps = None
+            return self
         self.weight_bps = parse_weight_bps(
             {"weight_bps": self.weight_bps, "percentage": self.percentage}
         )
@@ -241,7 +262,9 @@ class AllocationRuleResponse(CustomModel):
     id: int
     name: str
     category: str
-    weight_bps: int
+    weight_bps: int | None = None
+    fixed_cents: int | None = None
+    source_id: int | None = None
     color: str
     sort_order: int
     active: int
@@ -267,9 +290,16 @@ class AllocationPresetPayload(CustomModel):
 
 class BatchAllocationItem(CustomModel):
     id: int = Field(ge=1)
-    weight_bps: int = Field(ge=1, le=10000)
+    weight_bps: int | None = Field(default=None, ge=1, le=10000)
+    fixed_cents: int | None = Field(default=None, ge=1, le=10_000_000_00)
     active: int = Field(ge=0, le=1)
     sort_order: int = 0
+
+    @model_validator(mode="after")
+    def one_amount(self) -> "BatchAllocationItem":
+        if (self.weight_bps is None) == (self.fixed_cents is None):
+            raise ValueError("Each bucket needs either a percentage or a fixed amount.")
+        return self
 
     @field_validator("active", mode="before")
     @classmethod
@@ -300,12 +330,25 @@ async def list_allocations(db: AsyncSession, user_id: int) -> list[AllocationRul
     return list(res.scalars().all())
 
 
+def rules_for_source(rules: Sequence[Any], source_id: int | None) -> list[Any]:
+    """Source-scoped rules replace the global rules for that source when any are active."""
+    if source_id is not None:
+        scoped = [
+            r
+            for r in rules
+            if getattr(r, "source_id", None) == source_id and bool(getattr(r, "active", 0))
+        ]
+        if scoped:
+            return scoped
+    return [r for r in rules if getattr(r, "source_id", None) is None]
+
+
 def allocate_cents_largest_remainder(
     distributable_cents: int,
     rules: Sequence[Any],
     tax_reserve_cents: int = 0,
 ) -> dict[str, Any]:
-    """Split distributable cents across active rules using the Largest Remainder Method.
+    """Fund fixed rules in sort order, then split the rest across percentage rules (LRM).
 
     Mirrors `allocateCentsLargestRemainder` in `frontend/src/lib/allocation-engine.ts`.
     """
@@ -314,78 +357,82 @@ def allocate_cents_largest_remainder(
         (
             r
             for r in rules
-            if bool(getattr(r, "active", 0)) and int(getattr(r, "weight_bps", 0)) > 0
+            if bool(getattr(r, "active", 0))
+            and (
+                int(getattr(r, "weight_bps", 0) or 0) > 0
+                or int(getattr(r, "fixed_cents", 0) or 0) > 0
+            )
         ),
         key=lambda r: (int(getattr(r, "sort_order", 0)), int(getattr(r, "id", 0))),
     )
 
-    if safe_distributable == 0 or not active_rules:
-        return {
-            "gross_or_net_cents": safe_distributable + tax_reserve_cents,
-            "tax_reserve_cents": tax_reserve_cents,
-            "distributable_cents": safe_distributable,
-            "allocated_total_cents": 0,
-            "unallocated_cents": safe_distributable,
-            "buckets": [
-                {
-                    "rule_id": r.id,
-                    "name": r.name,
-                    "category": r.category,
-                    "color": r.color,
-                    "weight_bps": int(r.weight_bps),
-                    "allocated_cents": 0,
-                }
-                for r in active_rules
-            ],
-        }
-
-    total_bps = min(10000, sum(int(r.weight_bps) for r in active_rules))
-    pool_cents = (safe_distributable * total_bps) // 10000
-    unallocated_cents = safe_distributable - pool_cents
-
-    quotients: list[int] = []
-    remainders: list[tuple[int, int]] = []
+    allocated: dict[int, int] = {}
+    remaining = safe_distributable
     for idx, rule in enumerate(active_rules):
-        prod = safe_distributable * int(rule.weight_bps)
-        quotients.append(prod // 10000)
-        remainders.append((prod % 10000, idx))
+        fixed = int(getattr(rule, "fixed_cents", 0) or 0)
+        if fixed > 0:
+            allocated[idx] = min(fixed, remaining)
+            remaining -= allocated[idx]
 
-    shortfall = pool_cents - sum(quotients)
+    pct = [(idx, int(r.weight_bps)) for idx, r in enumerate(active_rules) if idx not in allocated]
+    total_bps = min(10000, sum(bps for _, bps in pct))
+    pool_cents = (remaining * total_bps) // 10000
+    remainders: list[tuple[int, int]] = []
+    for idx, bps in pct:
+        prod = remaining * bps
+        allocated[idx] = prod // 10000
+        remainders.append((prod % 10000, idx))
+    shortfall = pool_cents - sum(allocated[idx] for idx, _ in pct)
     remainders.sort(key=lambda item: (-item[0], item[1]))
     for i in range(shortfall):
-        quotients[remainders[i][1]] += 1
+        allocated[remainders[i][1]] += 1
 
+    allocated_total = sum(allocated.values())
     return {
         "gross_or_net_cents": safe_distributable + tax_reserve_cents,
         "tax_reserve_cents": tax_reserve_cents,
         "distributable_cents": safe_distributable,
-        "allocated_total_cents": pool_cents,
-        "unallocated_cents": unallocated_cents,
+        "allocated_total_cents": allocated_total,
+        "unallocated_cents": safe_distributable - allocated_total,
         "buckets": [
             {
                 "rule_id": rule.id,
                 "name": rule.name,
                 "category": rule.category,
                 "color": rule.color,
-                "weight_bps": int(rule.weight_bps),
-                "allocated_cents": quotients[idx],
+                "weight_bps": int(rule.weight_bps) if getattr(rule, "weight_bps", None) else None,
+                "fixed_cents": getattr(rule, "fixed_cents", None),
+                "allocated_cents": allocated.get(idx, 0),
             }
             for idx, rule in enumerate(active_rules)
         ],
     }
 
 
-async def get_active_bps_sum(
-    db: AsyncSession, user_id: int, exclude_id: int | None = None
-) -> int:
-    stmt = select(func.coalesce(func.sum(AllocationRule.weight_bps), 0)).where(
-        AllocationRule.user_id == user_id,
-        AllocationRule.active == 1,
-    )
-    if exclude_id is not None:
-        stmt = stmt.where(AllocationRule.id != exclude_id)
-    res = await db.execute(stmt)
-    return int(res.scalar_one() or 0)
+_CAP_MESSAGE = "Total active allocations cannot exceed 100% (10000 bps)."
+
+
+def _assert_scope_caps(rules: Sequence[Any]) -> None:
+    """Active percentages may total at most 100% per scope (all sources, or one source)."""
+    totals: dict[int | None, int] = {}
+    for r in rules:
+        if int(getattr(r, "active", 0)) == 1 and getattr(r, "weight_bps", None):
+            key = getattr(r, "source_id", None)
+            totals[key] = totals.get(key, 0) + int(r.weight_bps)
+    if any(total > 10000 for total in totals.values()):
+        raise BadRequestError(_CAP_MESSAGE)
+
+
+async def _assert_owned_sources(db: AsyncSession, user_id: int, source_ids: set[int]) -> None:
+    if not source_ids:
+        return
+    found = (
+        await db.execute(
+            select(Source.id).where(Source.user_id == user_id, Source.id.in_(source_ids))
+        )
+    ).scalars().all()
+    if set(found) != source_ids:
+        raise NotFoundError("Source not found.")
 
 
 async def valid_allocation_rule(
@@ -411,7 +458,9 @@ router = APIRouter(prefix="/api/allocations", tags=["allocations"])
 
 
 def _build_allocations_response(rules: Sequence[AllocationRule]) -> AllocationsListResponse:
-    total_active = sum(r.weight_bps for r in rules if r.active == 1)
+    total_active = sum(
+        r.weight_bps or 0 for r in rules if r.active == 1 and r.source_id is None
+    )
     return AllocationsListResponse(
         allocations=[AllocationRuleResponse.model_validate(r) for r in rules],
         total_active_bps=total_active,
@@ -435,22 +484,20 @@ async def _lock_user_allocations(db: AsyncSession, user_id: int) -> None:
 async def create_allocation(
     payload: AllocationRulePayload, db: DBDep, current_user: CurrentUserDep
 ) -> CreatedResponse:
-    weight_bps = payload.weight_bps or 0
-    if payload.active == 1:
-        await _lock_user_allocations(db, current_user.id)
-        current_active = await get_active_bps_sum(db, current_user.id)
-        if current_active + weight_bps > 10000:
-            raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
-
+    await _lock_user_allocations(db, current_user.id)
+    await _assert_owned_sources(db, current_user.id, {payload.source_id} - {None})
     rule = AllocationRule(
         user_id=current_user.id,
         name=payload.name,
         category=payload.category,
-        weight_bps=weight_bps,
+        weight_bps=payload.weight_bps,
+        fixed_cents=payload.fixed_cents,
+        source_id=payload.source_id,
         color=payload.color,
         sort_order=payload.sort_order,
         active=payload.active,
     )
+    _assert_scope_caps([*await list_allocations(db, current_user.id), rule])
     db.add(rule)
     try:
         await db.commit()
@@ -481,21 +528,23 @@ async def batch_update_allocations(
     if any(rule_id not in existing_by_id for rule_id in payload_by_id):
         raise NotFoundError("Allocation rule not found.")
 
-    projected_active = 0
-    for rule in existing:
-        upd = payload_by_id.get(rule.id)
-        if upd is not None:
-            if upd.active == 1:
-                projected_active += upd.weight_bps
-        elif rule.active == 1:
-            projected_active += rule.weight_bps
-
-    if projected_active > 10000:
-        raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
+    _assert_scope_caps(
+        [
+            SimpleNamespace(
+                active=payload_by_id[r.id].active,
+                weight_bps=payload_by_id[r.id].weight_bps,
+                source_id=r.source_id,
+            )
+            if r.id in payload_by_id
+            else r
+            for r in existing
+        ]
+    )
 
     for rule_id, upd in payload_by_id.items():
         rule = existing_by_id[rule_id]
         rule.weight_bps = upd.weight_bps
+        rule.fixed_cents = upd.fixed_cents
         rule.active = upd.active
         rule.sort_order = upd.sort_order
 
@@ -511,17 +560,15 @@ async def restore_allocations(
 ) -> AllocationsListResponse:
     await _lock_user_allocations(db, current_user.id)
     seen_names: set[str] = set()
-    active_total = 0
     for item in payload.rules:
         key = item.name.strip().lower()
         if key in seen_names:
             raise BadRequestError("Duplicate allocation bucket name.")
         seen_names.add(key)
-        if item.active == 1:
-            active_total += item.weight_bps or 0
-
-    if active_total > 10000:
-        raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
+    _assert_scope_caps(payload.rules)
+    await _assert_owned_sources(
+        db, current_user.id, {i.source_id for i in payload.rules if i.source_id is not None}
+    )
 
     await db.execute(delete(AllocationRule).where(AllocationRule.user_id == current_user.id))
     for item in payload.rules:
@@ -530,7 +577,9 @@ async def restore_allocations(
                 user_id=current_user.id,
                 name=item.name,
                 category=item.category,
-                weight_bps=item.weight_bps or 0,
+                weight_bps=item.weight_bps,
+                fixed_cents=item.fixed_cents,
+                source_id=item.source_id,
                 color=item.color,
                 sort_order=item.sort_order,
                 active=item.active,
@@ -547,16 +596,16 @@ async def update_allocation(
     rule: ValidAllocationRuleDep,
     current_user: CurrentUserDep,
 ) -> OkResponse:
-    weight_bps = payload.weight_bps or 0
-    if payload.active == 1:
-        await _lock_user_allocations(db, current_user.id)
-        other_active = await get_active_bps_sum(db, current_user.id, exclude_id=rule.id)
-        if other_active + weight_bps > 10000:
-            raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
+    await _lock_user_allocations(db, current_user.id)
+    await _assert_owned_sources(db, current_user.id, {payload.source_id} - {None})
+    others = [r for r in await list_allocations(db, current_user.id) if r.id != rule.id]
+    _assert_scope_caps([*others, payload])
 
     rule.name = payload.name
     rule.category = payload.category
-    rule.weight_bps = weight_bps
+    rule.weight_bps = payload.weight_bps
+    rule.fixed_cents = payload.fixed_cents
+    rule.source_id = payload.source_id
     rule.color = payload.color
     rule.sort_order = payload.sort_order
     rule.active = payload.active

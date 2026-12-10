@@ -254,6 +254,50 @@ def _table_columns(conn: Any, table_name: str) -> set[str]:
     return {row[1] for row in _exec_sql(conn, f"PRAGMA table_info({table_name})").fetchall()}
 
 
+def _rebuild_allocation_rules(conn: Any) -> None:
+    """Rebuild allocation_rules from the ORM table (F21: nullable weight_bps, new CHECKs).
+
+    SQLite can't relax NOT NULL or replace CHECKs in place. Foreign keys stay off so
+    paycheque_splits.rule_id (ON DELETE SET NULL) isn't cleared by the DROP.
+    """
+    from sqlalchemy.dialects import sqlite
+    from sqlalchemy.schema import CreateIndex, CreateTable
+
+    from src.allocations import AllocationRule
+
+    table = AllocationRule.__table__
+    dialect = sqlite.dialect()
+    ddl = str(CreateTable(table).compile(dialect=dialect)).replace(
+        "CREATE TABLE allocation_rules (", "CREATE TABLE allocation_rules_new (", 1
+    )
+    was_in_tx = _is_in_transaction(conn)
+    if was_in_tx:
+        _exec_sql(conn, "COMMIT")
+    _exec_sql(conn, "PRAGMA foreign_keys = OFF")
+    _exec_sql(conn, "BEGIN")
+    try:
+        _exec_sql(conn, ddl)
+        _exec_sql(
+            conn,
+            "INSERT INTO allocation_rules_new "
+            "(id, user_id, name, category, weight_bps, color, sort_order, active) "
+            "SELECT id, user_id, name, category, weight_bps, color, sort_order, active "
+            "FROM allocation_rules",
+        )
+        _exec_sql(conn, "DROP TABLE allocation_rules")
+        _exec_sql(conn, "ALTER TABLE allocation_rules_new RENAME TO allocation_rules")
+        for index in table.indexes:
+            _exec_sql(conn, str(CreateIndex(index, if_not_exists=True).compile(dialect=dialect)))
+        _exec_sql(conn, "COMMIT")
+    except Exception:
+        _exec_sql(conn, "ROLLBACK")
+        _exec_sql(conn, "PRAGMA foreign_keys = ON")
+        raise
+    _exec_sql(conn, "PRAGMA foreign_keys = ON")
+    if was_in_tx:
+        _exec_sql(conn, "BEGIN")
+
+
 def ensure_schema_migrations(conn: Any) -> None:
     """Idempotently upgrades single-user or older schemas to multi-user Payday schema."""
     _exec_sql(
@@ -641,6 +685,10 @@ def ensure_schema_migrations(conn: Any) -> None:
         _exec_sql(conn, "PRAGMA foreign_keys = ON")
         if was_in_tx:
             _exec_sql(conn, "BEGIN")
+
+    alloc_cols = _table_columns(conn, "allocation_rules")
+    if alloc_cols and "fixed_cents" not in alloc_cols:
+        _rebuild_allocation_rules(conn)
 
     if paycheque_cols and "user_id" not in paycheque_cols:
         _exec_sql(

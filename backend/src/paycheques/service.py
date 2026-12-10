@@ -15,7 +15,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.admin.config_service import get_active_parse_config, record_audit_log
-from src.allocations import AllocationRule, allocate_cents_largest_remainder, list_allocations
+from src.allocations import (
+    AllocationRule,
+    allocate_cents_largest_remainder,
+    list_allocations,
+    rules_for_source,
+)
 from src.auth.models import User
 from src.config import settings
 from src.exceptions import BadRequestError, NotFoundError, is_fk_violation
@@ -362,7 +367,9 @@ def build_paycheque_splits(
             )
         )
     distributable = max(0, paycheque.amount_cents - reserve_cents)
-    alloc_res = allocate_cents_largest_remainder(distributable, rules, reserve_cents)
+    alloc_res = allocate_cents_largest_remainder(
+        distributable, rules_for_source(rules, source.id), reserve_cents
+    )
     for idx, bucket in enumerate(alloc_res["buckets"], start=1):
         splits.append(
             PaychequeSplit(

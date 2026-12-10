@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import src.allocations  # noqa: F401
 from scripts.migrate_sqlite_to_postgres import _read_sqlite_snapshot, migrate_sqlite_to_postgres
 from src.admin.models import AuditLog
-from src.allocations import AllocationRule, allocate_cents_largest_remainder
+from src.allocations import AllocationRule, allocate_cents_largest_remainder, rules_for_source
 from src.auth.constants import UserRole
 from src.auth.models import User
 from src.auth.utils import create_access_token
@@ -4232,7 +4232,9 @@ async def test_lrm_parity_vectors() -> None:
             is_tax_withheld=vec["is_tax_withheld"],
             tax_reserve_bps=vec["tax_reserve_bps"],
         )
-        rules = [SimpleNamespace(**r) for r in vec["rules"]]
+        rules = rules_for_source(
+            [SimpleNamespace(**r) for r in vec["rules"]], vec.get("source_id")
+        )
         reserve_cents = compute_contractor_tax_reserve_cents(
             vec["amount_cents"], src, vec["tax_cents"]
         )
@@ -5292,6 +5294,86 @@ async def test_forgot_and_reset_password_flow_rate_limit_and_revocation(
     ]
     assert codes[:10] == [200] * 10 and codes[10] == 429
     password_reset._attempts.clear()
+
+
+@pytest.mark.asyncio
+async def test_allocation_rules_fixed_and_source_scope_constraints(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    assert (
+        await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    ).status_code == 200
+    rent = await client.post(
+        "/api/allocations",
+        json={"name": "Rent", "category": "essentials", "fixed_cents": 150000,
+              "color": "#2563eb", "sort_order": 0},
+    )
+    assert rent.status_code == 201
+    listed = (await client.get("/api/allocations")).json()
+    rent_row = next(r for r in listed["allocations"] if r["name"] == "Rent")
+    assert rent_row["fixed_cents"] == 150000 and rent_row["weight_bps"] is None
+    assert listed["total_active_bps"] == 10000
+
+    gig = (await client.post("/api/sources", json={"name": "Scoped Gig"})).json()["id"]
+    spare = (await client.post("/api/sources", json={"name": "Spare Gig"})).json()["id"]
+    scoped = await client.post(
+        "/api/allocations",
+        json={"name": "Gig invest", "category": "investments", "percentage": 100,
+              "source_id": gig, "color": "#0d7480"},
+    )
+    assert scoped.status_code == 201
+    over = await client.post(
+        "/api/allocations",
+        json={"name": "Gig extra", "category": "savings", "weight_bps": 1,
+              "source_id": gig, "color": "#0d7480"},
+    )
+    assert over.status_code == 400
+
+    _, other_headers = await _other_user_headers(db_session_factory, "alloc-other@example.com")
+    foreign = (
+        await client.post("/api/sources", json={"name": "Not yours"}, headers=other_headers)
+    ).json()["id"]
+    assert (
+        await client.post(
+            "/api/allocations",
+            json={"name": "Sneaky", "category": "savings", "weight_bps": 100,
+                  "source_id": foreign, "color": "#0d7480"},
+        )
+    ).status_code == 404
+
+    gig_pay = await client.post(
+        "/api/paycheques", json={"source_id": gig, "paid_on": "2026-06-01", "amount": "1000.00"}
+    )
+    main_pay = await client.post(
+        "/api/paycheques", json={"source_id": 1, "paid_on": "2026-06-02", "amount": "3000.00"}
+    )
+    by_id = {p["id"]: p for p in (await client.get("/api/paycheques")).json()}
+    gig_splits = by_id[gig_pay.json()["id"]]["splits"]
+    assert [(s["label"], s["amount_cents"]) for s in gig_splits] == [("Gig invest", 100000)]
+    main_splits = {s["label"]: s["amount_cents"] for s in by_id[main_pay.json()["id"]]["splits"]}
+    assert main_splits["Rent"] == 150000
+    assert sum(main_splits.values()) == 300000
+
+    spare_rule = await client.post(
+        "/api/allocations",
+        json={"name": "Spare rule", "category": "savings", "weight_bps": 500,
+              "source_id": spare, "color": "#0d7480"},
+    )
+    assert spare_rule.status_code == 201
+    assert (await client.delete(f"/api/sources/{spare}")).status_code == 200
+    names = {r["name"] for r in (await client.get("/api/allocations")).json()["allocations"]}
+    assert "Spare rule" not in names
+
+    async with db_session_factory() as session:
+        uid = (await session.execute(select(Source.user_id).where(Source.id == gig))).scalar_one()
+        session.add(
+            AllocationRule(
+                user_id=uid, name="Both", category="savings", weight_bps=100,
+                fixed_cents=100, color="#0d7480", sort_order=9, active=1,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
 
 
 if __name__ == "__main__":

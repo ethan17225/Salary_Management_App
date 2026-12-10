@@ -68,7 +68,18 @@ COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
     (
         "allocation_rules",
         AllocationRule,
-        ("id", "user_id", "name", "category", "weight_bps", "color", "sort_order", "active"),
+        (
+            "id",
+            "user_id",
+            "name",
+            "category",
+            "weight_bps",
+            "fixed_cents",
+            "source_id",
+            "color",
+            "sort_order",
+            "active",
+        ),
     ),
     (
         "benchmark_runs",
