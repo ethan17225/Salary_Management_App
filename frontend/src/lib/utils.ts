@@ -146,6 +146,30 @@ export function roleBadge(role: UserRole): {
   return { variant: 'neutral', label: 'User' };
 }
 
+const MONEY_QUERY_RE = /^\d+(?:\.\d{0,2})?$/;
+
+export function matchesPaychequeSearch(
+  p: Pick<
+    Paycheque,
+    'paid_on' | 'amount_cents' | 'gross_cents' | 'tax_cents' | 'deductions_cents' | 'note'
+  >,
+  sourceName: string,
+  query: string
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const moneyStrings = [p.amount_cents, p.gross_cents, p.tax_cents, p.deductions_cents]
+    .filter((c): c is number => typeof c === 'number')
+    .map((c) => (c / 100).toFixed(2));
+  const haystack = `${sourceName} ${p.note ?? ''} ${p.paid_on} ${moneyStrings.join(' ')}`.toLowerCase();
+  if (haystack.includes(q)) return true;
+  const numQ = q.replace(/[$,\s]/g, '');
+  if (MONEY_QUERY_RE.test(numQ)) {
+    return moneyStrings.some((m) => m.includes(numQ));
+  }
+  return false;
+}
+
 function addMonthsClamped(s: string, months: number): string {
   const d = parseDate(s);
   const day = d.getDate();

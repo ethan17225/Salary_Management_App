@@ -69,6 +69,15 @@ export function SourceDetailView({
   };
 
   const taxSum = computeAggregateTaxSummary(srcPs, new Map([[source.id, source]]));
+  const SCHEDULE_LABELS: Record<string, string> = {
+    weekly: 'Weekly (set)',
+    biweekly: 'Biweekly (set)',
+    semimonthly: 'Semi-monthly (set)',
+    monthly: 'Monthly (set)',
+  };
+  const explicitScheduleLabel = source.pay_schedule
+    ? SCHEDULE_LABELS[source.pay_schedule] ?? null
+    : null;
 
   return (
     <section style={{ '--c': source.color } as CSSProperties}>
@@ -139,11 +148,13 @@ export function SourceDetailView({
                     month: 'short',
                     day: 'numeric',
                   })} · ≈ ${fmt(upcomingForSource.amount)}`
-                : srcCadence.weekday
-                  ? `Usually paid on ${srcCadence.weekday}s${
-                      srcCadence.gap ? ` · ~${srcCadence.gap}d cycle` : ''
-                    }`
-                  : plural(srcYears.length, 'active year')}
+                : explicitScheduleLabel
+                  ? explicitScheduleLabel
+                  : srcCadence.weekday
+                    ? `Usually paid on ${srcCadence.weekday}s${
+                        srcCadence.gap ? ` · ~${srcCadence.gap}d cycle` : ''
+                      }`
+                    : plural(srcYears.length, 'active year')}
             </Text>
           </div>
         </div>
@@ -217,7 +228,8 @@ export function SourceDetailView({
                   Pay cadence
                 </Text>
                 <p className="font-semibold text-[24px] leading-[1.25] tracking-[-0.02em] mt-1.5 mb-0.5 truncate">
-                  {srcCadence.gap ? `Every ~${srcCadence.gap} days` : srcCadence.weekday || '—'}
+                  {explicitScheduleLabel ??
+                    (srcCadence.gap ? `Every ~${srcCadence.gap} days` : srcCadence.weekday || '—')}
                 </p>
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
                   {srcPs.length ? `Median deposit ${fmt(srcMedian)}` : 'No pay yet'}

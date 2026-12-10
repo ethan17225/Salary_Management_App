@@ -13,7 +13,16 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { ExportButton } from '@/components/ui/export-button';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { copyTextToClipboard, dateLabel, fmt, monthLabel, pad, plural, sumCents } from '@/lib/utils';
+import {
+  copyTextToClipboard,
+  dateLabel,
+  fmt,
+  matchesPaychequeSearch,
+  monthLabel,
+  pad,
+  plural,
+  sumCents,
+} from '@/lib/utils';
 import { ImportDialog } from './import-dialog';
 import type { Paycheque, Source } from '@/types/payday';
 import type { PaychequeFilterParams } from '../types/paycheque-types';
@@ -109,17 +118,12 @@ export function PaychequeLedger({
   }, [sources]);
 
   const filteredRows = useMemo(() => {
-    const q = fSearch.trim().toLowerCase();
     return paycheques.filter(
       (p) =>
         (!fYear || fYear === 'all' || p.paid_on.startsWith(`${fYear}-`)) &&
         (!fMonth || p.paid_on.slice(5, 7) === fMonth) &&
         (!fSource || p.source_id === +fSource) &&
-        (!q ||
-          `${srcById(p.source_id).name} ${p.note} ${(p.amount_cents / 100).toFixed(2)} ${p.paid_on
-            }`
-            .toLowerCase()
-            .includes(q))
+        matchesPaychequeSearch(p, srcById(p.source_id).name, fSearch)
     );
   }, [paycheques, fYear, fMonth, fSource, fSearch, srcById]);
 

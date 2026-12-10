@@ -93,5 +93,6 @@ export interface ParseResponse {
   rows: ParsedRow[];
   unmapped_columns: string[];
   sheets?: ParsedSheetPreview[];
+  warnings?: string[];
   parse_log_id?: number | null;
 }

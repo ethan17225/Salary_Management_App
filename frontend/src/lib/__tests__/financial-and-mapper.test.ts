@@ -6,7 +6,15 @@ import {
   type AllocationRule,
 } from '@/lib/allocation-engine';
 import { computeAggregateTaxSummary, computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { iso, resolveYearFilter, roleBadge, todayIso, withYearQuery, computeUpcomingPaydays } from '@/lib/utils';
+import {
+  iso,
+  matchesPaychequeSearch,
+  resolveYearFilter,
+  roleBadge,
+  todayIso,
+  withYearQuery,
+  computeUpcomingPaydays,
+} from '@/lib/utils';
 import {
   buildRowsFromSheetOverride,
   initialSheetOverride,
@@ -370,6 +378,24 @@ test('sanitizeNextPath permits only safe same-origin relative paths', () => {
   assert.equal(sanitizeNextPath('/register'), '/');
   assert.equal(sanitizeNextPath(undefined), '/');
 });
+
+test('matchesPaychequeSearch matches formatted money, breakdown fields, and ignores missing notes', () => {
+  const row: Paycheque = {
+    id: 1,
+    source_id: 1,
+    paid_on: '2026-11-15',
+    amount_cents: 150_000,
+    gross_cents: 200_000,
+    tax_cents: 45_000,
+    deductions_cents: 5_000,
+  };
+  assert.equal(matchesPaychequeSearch(row, 'Acme', '$1,500'), true);
+  assert.equal(matchesPaychequeSearch(row, 'Acme', '$2,000'), true);
+  assert.equal(matchesPaychequeSearch(row, 'Acme', '450'), true);
+  assert.equal(matchesPaychequeSearch(row, 'Acme', '50.00'), true);
+  assert.equal(matchesPaychequeSearch(row, 'Acme', 'undefined'), false);
+});
+
 
 
 

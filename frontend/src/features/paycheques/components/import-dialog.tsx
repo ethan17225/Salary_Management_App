@@ -544,6 +544,11 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                       Ignored columns: {meta.unmapped_columns.join(', ')}
                     </span>
                   ) : null}
+                  {meta.warnings?.length ? (
+                    <span className="block mt-0.5 text-[var(--warn)] font-medium">
+                      {meta.warnings.join(' · ')}
+                    </span>
+                  ) : null}
                 </div>
                 <HStack gap={2} vAlign="end" wrap="wrap">
                   {sheets.length > 0 ? (
