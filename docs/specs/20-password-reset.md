@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F20]
@@ -51,5 +51,16 @@ As a user who forgot my password, I can reset it from the login page without ask
 Email verification on register; magic-link login; shared-store rate limiting for multi-instance deploys.
 
 ## Open Questions
-1. Are the rate limits (3 per email per hour, 10 per IP per hour) right?
-2. Should OAuth-only users (no password) be able to set a first password through this flow (proposed: no, silently skipped)?
+Resolved:
+1. Rate limits 3/email/hour and 10/IP/hour (approved 2026-12-10).
+2. OAuth-only users without a password are silently skipped (approved).
+
+## Tasks
+- [ ] Task: Alembic 0008 + SQLite + migration script; SMTP config; forgot/reset endpoints; providers flag; tests.
+  - Acceptance: Three new backend tests pass on SQLite; `alembic upgrade head` on Postgres.
+  - Verify: `cd backend && .venv/bin/python -m pytest && ruff check .`
+  - Files: `backend/alembic/versions/0008_password_reset_tokens.py`, `backend/src/{config.py,database.py,auth/*.py}`, `backend/scripts/migrate_sqlite_to_postgres.py`, `backend/test_app.py`
+- [ ] Task: `/forgot-password` and `/reset-password` pages, login link, middleware public paths, env docs.
+  - Acceptance: typecheck/build pass; pages render; link hidden when SMTP off.
+  - Verify: `cd frontend && npm test && npm run typecheck && npm run build`
+  - Files: `frontend/src/app/(auth)/{forgot-password,reset-password}/page.tsx`, `frontend/src/features/auth/*`, `frontend/src/middleware.ts`, `.env.example`, `README.md`, `docker-compose.yml`

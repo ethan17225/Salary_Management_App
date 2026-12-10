@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F24]
@@ -53,4 +53,15 @@ As a password user, I can connect Google so I can sign in either way, disconnect
 Other OAuth providers; linking with a mismatched email after re-auth.
 
 ## Open Questions
-1. Linking when the Google email differs from the account email: refuse (proposed), or allow after the user confirms on a ChequeMate page?
+Resolved:
+1. Mismatched Google email: refuse the link (approved 2026-12-10).
+
+## Tasks
+- [ ] Task: Link intent in OAuth start/callback, unlink endpoint, start-time flag checks, register remember_me + tests.
+  - Acceptance: Four new backend tests pass; existing OIDC tests unchanged.
+  - Verify: `cd backend && .venv/bin/python -m pytest && ruff check .`
+  - Files: `backend/src/auth/{router,service,oauth,schemas}.py`, `backend/test_app.py`
+- [ ] Task: Connect/Disconnect Google in Account & settings; register Remember me checkbox.
+  - Acceptance: typecheck/build pass.
+  - Verify: `cd frontend && npm test && npm run typecheck && npm run build`
+  - Files: `frontend/src/features/auth/{components/user-menu.tsx,components/auth-card.tsx,actions/auth-actions.ts,schemas/auth-schema.ts}`

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F18]
@@ -57,5 +57,16 @@ Existing stack. `cd backend && .venv/bin/python -m pytest && ruff check .`; `cd 
 JSON backup restore/import; scheduled backups.
 
 ## Open Questions
-1. Hard delete immediately (proposed), or a 7-day soft-delete grace period?
-2. Should OAuth-only accounts also re-authenticate with Google before deleting, rather than just typing `DELETE` (proposed: typed confirm only)?
+Resolved:
+1. Hard delete immediately (approved 2026-12-10).
+2. OAuth-only accounts confirm by typing `DELETE`; no Google re-auth (approved).
+
+## Tasks
+- [ ] Task: Extract `delete_user_data`, add `GET /api/export/account.json` and `DELETE /api/auth/me` with guards + tests.
+  - Acceptance: Both new backend tests pass; admin delete test unchanged.
+  - Verify: `cd backend && .venv/bin/python -m pytest && ruff check .`
+  - Files: `backend/src/{auth/router.py,auth/schemas.py,system/service.py,paycheques/router.py,paycheques/service.py}`, `backend/test_app.py`
+- [ ] Task: "Your data" backup button + Delete account dialog in Account & settings.
+  - Acceptance: Tests, typecheck, build pass; browser QA deletes a throwaway account.
+  - Verify: `cd frontend && npm test && npm run typecheck && npm run build`
+  - Files: `frontend/src/features/auth/{actions/auth-actions.ts,schemas/auth-schema.ts,components/user-menu.tsx}`

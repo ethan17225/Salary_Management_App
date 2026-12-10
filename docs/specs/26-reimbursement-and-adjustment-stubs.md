@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F26]
@@ -49,5 +49,16 @@ Net > gross is rejected everywhere: `backend/src/paycheques/models.py:16-17` (`a
 Part B clawbacks and adjustments (V2, needs its own approval).
 
 ## Open Questions
-1. Approve deferring Part B (clawbacks) to V2?
-2. Allocations: split the full deposit including reimbursement (proposed default), or only `net − reimbursement`?
+Resolved:
+1. Part B (clawbacks/adjustments) deferred to its own V2 spec (approved 2026-12-10).
+2. Allocations split the full deposit including reimbursement (approved).
+
+## Tasks
+- [ ] Task: Alembic 0010 + SQLite rebuild + migration script; reimbursement in validators, parser, export, tax summary; tests.
+  - Acceptance: New backend tests pass; L16 round trip passes.
+  - Verify: `cd backend && .venv/bin/python -m pytest && ruff check .`
+  - Files: `backend/alembic/versions/0010_*.py`, `backend/src/{database.py,paycheques/*.py}`, `backend/scripts/migrate_sqlite_to_postgres.py`, `backend/test_app.py`
+- [ ] Task: Reimbursements field (dialog + import review), Zod, tax math.
+  - Acceptance: Tests/typecheck/build pass.
+  - Verify: `cd frontend && npm test && npm run typecheck && npm run build`
+  - Files: `frontend/src/features/paycheques/*`, `frontend/src/lib/tax-intelligence.ts`, `frontend/src/types/payday.ts`
