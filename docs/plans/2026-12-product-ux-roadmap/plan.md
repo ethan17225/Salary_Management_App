@@ -217,19 +217,19 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 5 — Account Ownership & Launch Readiness
 | ✓ | ID | Item | Artifact |
 |---|---|---|---|
-| [ ] | F18 | Full JSON account backup + self-service deletion | `docs/specs/18-account-backup-and-deletion.md` |
+| [~] | F18 | Full JSON account backup + self-service deletion | `docs/specs/18-account-backup-and-deletion.md` |
 | [x] | F19 | Display currency preference (no FX) | `docs/specs/19-display-currency-preference.md` + ADR |
-| [ ] | F20 | Forgot / reset password (SMTP-gated) | `docs/specs/20-password-reset.md` + ADR |
+| [~] | F20 | Forgot / reset password (SMTP-gated) | `docs/specs/20-password-reset.md` + ADR |
 
 ### Wave 6 — Nice-to-Have
 | ✓ | ID | Item | Artifact |
 |---|---|---|---|
-| [ ] | F21 | Fixed-dollar priority buckets + per-source overrides | `docs/specs/21-flexible-allocation-rules.md` + ADR |
+| [~] | F21 | Fixed-dollar priority buckets + per-source overrides | `docs/specs/21-flexible-allocation-rules.md` + ADR |
 | [ ] | F22 | Mobile ledger cards, sorting, drill-downs, YoY deltas | `docs/specs/22-ledger-mobile-and-drilldowns.md` |
 | [ ] | F23 | Smart year landing, one-click import, onboarding polish | `docs/specs/23-first-run-onboarding-polish.md` |
-| [ ] | F24 | Google link/unlink + "Remember me" on register | `docs/specs/24-google-linking-and-register-remember-me.md` |
+| [~] | F24 | Google link/unlink + "Remember me" on register | `docs/specs/24-google-linking-and-register-remember-me.md` |
 | [x] | F25 | Tax-year summary CSV export | `docs/specs/25-tax-year-summary-export.md` |
-| [ ] | F26 | Reimbursement (net > gross) and clawback stubs | `docs/specs/26-reimbursement-and-adjustment-stubs.md` + ADR |
+| [~] | F26 | Reimbursement (net > gross) and clawback stubs | `docs/specs/26-reimbursement-and-adjustment-stubs.md` + ADR |
 
 ### Wave 7 — Close-out
 | ✓ | Item |
