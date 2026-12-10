@@ -226,6 +226,8 @@ async def logout_all(
 ) -> OkResponse:
     if ctx.is_impersonating:
         raise ForbiddenError("Cannot sign out other sessions while impersonating.")
+    if service.is_demo_account(ctx.user):
+        raise ForbiddenError("The demo account can't be changed.")
     await service.revoke_all_user_sessions(db, ctx.user)
     response.delete_cookie(key=settings.AUTH_COOKIE_NAME, path="/")
     return OkResponse()

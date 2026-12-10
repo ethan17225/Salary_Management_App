@@ -41,6 +41,10 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def is_demo_account(user: User) -> bool:
+    return user.email.strip().lower() in {DEMO_USER_EMAIL, SHOWCASE_DEMO_EMAIL}
+
+
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
     return await db.get(User, user_id)
 
@@ -88,6 +92,7 @@ async def build_user_response(
         last_login_at=user.last_login_at,
         created_at=user.created_at,
         has_password=user.has_password,
+        is_demo=is_demo_account(user),
         auth_providers=providers,
         impersonated_by=imp_info,
     )
@@ -237,6 +242,8 @@ async def login_demo_user(db: AsyncSession) -> User:
 
 
 async def update_user_profile(db: AsyncSession, user: User, payload: UserUpdate) -> User:
+    if is_demo_account(user):
+        raise ForbiddenError("The demo account can't be changed.")
     if payload.new_password is not None:
         if user.password_hash:
             if not payload.current_password:

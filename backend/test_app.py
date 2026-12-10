@@ -1917,6 +1917,21 @@ async def test_auth_security_guards(
         demo_ok = await client.post("/api/auth/demo")
         assert demo_ok.status_code == 200
         assert demo_ok.json()["user"]["email"] == user.email
+        assert demo_ok.json()["user"]["is_demo"] is True
+
+        demo_token = demo_ok.json()["token"]
+        demo_headers = {"Authorization": f"Bearer {demo_token}"}
+        demo_upd = await client.put(
+            "/api/auth/profile",
+            json={"name": "Hijacked"},
+            headers=demo_headers,
+        )
+        assert demo_upd.status_code == 403
+        assert demo_upd.json()["error"] == "The demo account can't be changed."
+
+        demo_logout_all = await client.post("/api/auth/logout-all", headers=demo_headers)
+        assert demo_logout_all.status_code == 403
+        assert demo_logout_all.json()["error"] == "The demo account can't be changed."
 
         monkeypatch.setattr(settings, "ENVIRONMENT", "production")
         assert (await client.post("/api/auth/demo")).status_code == 404

@@ -123,6 +123,7 @@ class UserResponse(CustomModel):
     last_login_at: str | None = None
     created_at: str
     has_password: bool = True
+    is_demo: bool = False
     auth_providers: list[str] = Field(default_factory=list)
     impersonated_by: ImpersonatorInfo | None = None
 
