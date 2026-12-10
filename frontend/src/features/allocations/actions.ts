@@ -4,7 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
-import { allocationPresetSchema, allocationRuleFormSchema } from './schemas';
+import {
+  allocationPresetSchema,
+  allocationRuleFormSchema,
+  batchAllocationRulesSchema,
+  restoreAllocationRulesSchema,
+} from './schemas';
 import type { ActionState } from '@/types/payday';
 
 const idSchema = z.coerce.number().int().positive();
@@ -78,6 +83,62 @@ export async function applyAllocationPresetAction(
     return { success: true, data: { count: res.count } };
   } catch (err) {
     return actionError(err, 'Failed to apply preset');
+  }
+}
+
+export async function batchUpdateAllocationsAction(
+  rawInput: unknown
+): Promise<ActionState<{ count: number }>> {
+  const parsed = batchAllocationRulesSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || 'Invalid allocation split',
+    };
+  }
+
+  try {
+    const res = await db.request<{ allocations: unknown[] }>('PUT', 'allocations/batch', {
+      rules: parsed.data.rules.map((r) => ({
+        id: r.id,
+        weight_bps: Math.round(r.percentage * 100),
+        active: r.active ? 1 : 0,
+        sort_order: r.sort_order,
+      })),
+    });
+    revalidatePath('/', 'layout');
+    return { success: true, data: { count: res.allocations?.length ?? parsed.data.rules.length } };
+  } catch (err) {
+    return actionError(err, 'Failed to save split changes');
+  }
+}
+
+export async function restoreAllocationRulesAction(
+  rawInput: unknown
+): Promise<ActionState<{ count: number }>> {
+  const parsed = restoreAllocationRulesSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || 'Invalid allocation restore data',
+    };
+  }
+
+  try {
+    const res = await db.request<{ allocations: unknown[] }>('POST', 'allocations/restore', {
+      rules: parsed.data.rules.map((r) => ({
+        name: r.name,
+        category: r.category,
+        weight_bps: Math.round(r.percentage * 100),
+        color: r.color,
+        sort_order: r.sort_order,
+        active: r.active ? 1 : 0,
+      })),
+    });
+    revalidatePath('/', 'layout');
+    return { success: true, data: { count: res.allocations?.length ?? parsed.data.rules.length } };
+  } catch (err) {
+    return actionError(err, 'Failed to restore previous buckets');
   }
 }
 

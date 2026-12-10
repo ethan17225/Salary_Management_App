@@ -23,6 +23,7 @@ import {
 import { reconcileEditedImportRow } from '@/features/paycheques/lib/import-row-reconcile';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import { sanitizeNextPath } from '@/lib/auth-redirect';
+import { batchAllocationRulesSchema } from '@/features/allocations/schemas';
 import type { Paycheque, Source } from '@/types/payday';
 
 const SAMPLE_RULES: AllocationRule[] = [
@@ -529,6 +530,26 @@ test('computeAggregateAllocations reads immutable split snapshots and preserves 
   assert.equal(report.totalUnallocatedCents, 6_000);
   assert.equal(report.buckets.find((b) => b.rule_id === 1)?.total_allocated_cents, 91_500);
   assert.equal(report.buckets.find((b) => b.name === 'Retired Fund')?.total_allocated_cents, 37_500);
+});
+
+test('batchAllocationRulesSchema allows 100% rebalance, rejects >100% active, and ignores paused', () => {
+  const validRebalance = batchAllocationRulesSchema.safeParse({
+    rules: [
+      { id: 1, percentage: 55, active: true, sort_order: 1 },
+      { id: 2, percentage: 25, active: true, sort_order: 2 },
+      { id: 3, percentage: 20, active: true, sort_order: 3 },
+      { id: 4, percentage: 50, active: false, sort_order: 4 },
+    ],
+  });
+  assert.equal(validRebalance.success, true);
+
+  const overLimit = batchAllocationRulesSchema.safeParse({
+    rules: [
+      { id: 1, percentage: 60, active: true, sort_order: 1 },
+      { id: 2, percentage: 41, active: true, sort_order: 2 },
+    ],
+  });
+  assert.equal(overLimit.success, false);
 });
 
 

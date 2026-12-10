@@ -21,3 +21,49 @@ export const allocationPresetSchema = z.object({
   preset: z.enum(['50-30-20', 'student-coop', 'aggressive-saver']),
 });
 
+export const batchAllocationRuleItemSchema = z.object({
+  id: z.number().int().positive('Invalid allocation bucket ID'),
+  percentage: z.coerce
+    .number()
+    .min(0.01, 'Minimum allocation is 0.01%')
+    .max(100, 'Maximum allocation is 100%'),
+  active: z.boolean(),
+  sort_order: z.coerce.number().int(),
+});
+
+export const batchAllocationRulesSchema = z
+  .object({
+    rules: z.array(batchAllocationRuleItemSchema).min(1, 'Select at least one bucket').max(100),
+  })
+  .superRefine((data, ctx) => {
+    const activeBps = data.rules.reduce(
+      (sum, r) => sum + (r.active ? Math.round(r.percentage * 100) : 0),
+      0
+    );
+    if (activeBps > 10000) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Total active allocations cannot exceed 100%.',
+        path: ['rules'],
+      });
+    }
+  });
+
+export const restoreAllocationRulesSchema = z
+  .object({
+    rules: z.array(allocationRuleFormSchema.omit({ id: true })).max(100),
+  })
+  .superRefine((data, ctx) => {
+    const activeBps = data.rules.reduce(
+      (sum, r) => sum + (r.active ? Math.round(r.percentage * 100) : 0),
+      0
+    );
+    if (activeBps > 10000) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Total active allocations cannot exceed 100%.',
+        path: ['rules'],
+      });
+    }
+  });
+

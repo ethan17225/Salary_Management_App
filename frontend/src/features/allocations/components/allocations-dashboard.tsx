@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { PlusIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
@@ -37,7 +37,9 @@ import { computeAggregateTaxSummary } from '@/lib/tax-intelligence';
 import { cn, fmt, plural, resolveYearFilter, SOURCE_COLORS } from '@/lib/utils';
 import {
   applyAllocationPresetAction,
+  batchUpdateAllocationsAction,
   deleteAllocationRuleAction,
+  restoreAllocationRulesAction,
   saveAllocationRuleAction,
 } from '../actions';
 import { backfillSplitsAction } from '@/features/paycheques/actions/split-actions';
@@ -144,8 +146,22 @@ export function AllocationsDashboard({
   });
   const [formErr, setFormErr] = useState('');
   const [sessionExpired, setSessionExpired] = useState(false);
-  const [pending, setPending] = useState<'save' | 'preset' | 'backfill' | number | null>(null);
+  const [pending, setPending] = useState<
+    'save' | 'preset' | 'backfill' | 'batch' | number | null
+  >(null);
   const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
+  const [isBatchEditing, setIsBatchEditing] = useState(false);
+  const [batchDraft, setBatchDraft] = useState<
+    Array<{
+      id: number;
+      name: string;
+      category: AllocationCategory;
+      color: string;
+      percentage: string;
+      active: boolean;
+    }>
+  >([]);
+  const [batchErr, setBatchErr] = useState('');
 
   const defaultSimSourceId = (inY[0] ?? paycheques[0])?.source_id ?? sources[0]?.id ?? null;
   const latestAmount = (inY[0] ?? paycheques[0])?.amount_cents
@@ -382,6 +398,14 @@ export function AllocationsDashboard({
 
   async function applyPresetConfirmed(presetId: string) {
     if (pending !== null) return;
+    const previousRules = rules.map((r) => ({
+      name: r.name,
+      category: r.category,
+      percentage: r.weight_bps / 100,
+      color: r.color,
+      sort_order: r.sort_order,
+      active: Boolean(r.active),
+    }));
     setPending('preset');
     try {
       const res = await applyAllocationPresetAction(presetId);
@@ -390,9 +414,103 @@ export function AllocationsDashboard({
         return;
       }
       setConfirmPresetId(null);
-      toast('Applied allocation preset');
+      setIsBatchEditing(false);
+      router.refresh();
+      if (previousRules.length > 0) {
+        toast('Applied allocation preset', async () => {
+          const restored = await restoreAllocationRulesAction({ rules: previousRules });
+          if (!restored.success) throw new Error(restored.error);
+          router.refresh();
+          toast('Previous buckets restored');
+        });
+      } else {
+        toast('Applied allocation preset');
+      }
     } catch (err) {
       errorToast(err instanceof Error ? err.message : 'Failed to apply preset');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function startBatchEdit() {
+    const ordered = [...rules].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    setBatchDraft(
+      ordered.map((r) => ({
+        id: r.id,
+        name: r.name,
+        category: r.category,
+        color: r.color,
+        percentage: (r.weight_bps / 100).toFixed(2).replace(/\.?0+$/, ''),
+        active: Boolean(r.active),
+      }))
+    );
+    setBatchErr('');
+    setIsBatchEditing(true);
+  }
+
+  const { draftActiveBps, draftHasInvalid } = useMemo(() => {
+    let bps = 0;
+    let invalid = false;
+    for (const row of batchDraft) {
+      const n = Number(row.percentage);
+      if (!Number.isFinite(n) || n < 0.01 || n > 100) {
+        invalid = true;
+        continue;
+      }
+      if (row.active) bps += Math.round(n * 100);
+    }
+    return { draftActiveBps: bps, draftHasInvalid: invalid };
+  }, [batchDraft]);
+
+  const draftRemainingBps = 10000 - draftActiveBps;
+
+  function moveBatchRow(index: number, delta: -1 | 1) {
+    setBatchDraft((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  }
+
+  function fillBatchRemaining(id: number) {
+    if (draftRemainingBps <= 0) return;
+    setBatchDraft((prev) =>
+      prev.map((row) => {
+        if (row.id !== id || !row.active) return row;
+        const cur = Number(row.percentage);
+        const curBps = Number.isFinite(cur) && cur >= 0 ? Math.round(cur * 100) : 0;
+        const nextPct = Math.min(100, (curBps + draftRemainingBps) / 100);
+        return { ...row, percentage: nextPct.toFixed(2).replace(/\.?0+$/, '') };
+      })
+    );
+  }
+
+  async function saveBatchEdit() {
+    if (pending !== null || batchDraft.length === 0) return;
+    setBatchErr('');
+    setPending('batch');
+    try {
+      const res = await batchUpdateAllocationsAction({
+        rules: batchDraft.map((row, idx) => ({
+          id: row.id,
+          percentage: row.percentage,
+          active: row.active,
+          sort_order: idx + 1,
+        })),
+      });
+      if (!res.success) {
+        setBatchErr(res.error);
+        return;
+      }
+      setIsBatchEditing(false);
+      toast('Allocation split updated');
+      router.refresh();
+    } catch (err) {
+      setBatchErr(err instanceof Error ? err.message : 'Failed to save split changes');
     } finally {
       setPending(null);
     }
@@ -488,6 +606,16 @@ export function AllocationsDashboard({
                   onClick={() => void handleBackfillLegacy()}
                 />
               ) : null}
+              {rules.length > 0 && !isBatchEditing ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  label="Edit split"
+                  isDisabled={pending !== null}
+                  onClick={startBatchEdit}
+                />
+              ) : null}
               <div className="min-w-[230px]">
                 <Selector
                   label="Replace buckets with a preset"
@@ -495,7 +623,7 @@ export function AllocationsDashboard({
                   placeholder={pending === 'preset' ? 'Applying…' : 'Replace with a preset…'}
                   options={PRESET_OPTIONS}
                   value={undefined}
-                  isDisabled={pending !== null}
+                  isDisabled={pending !== null || isBatchEditing}
                   onChange={(val) => {
                     if (val) void handleApplyPreset(val);
                   }}
@@ -548,6 +676,147 @@ export function AllocationsDashboard({
                     <strong className="text-[15px] font-semibold">{p.title}</strong>
                     <span className="text-[13px] text-[var(--color-text-secondary)]">{p.desc}</span>
                   </button>
+                ))}
+              </div>
+            </div>
+          ) : isBatchEditing ? (
+            <div className="mt-4 grid gap-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] px-3.5 py-2.5">
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <Badge
+                    variant={
+                      draftActiveBps > 10000
+                        ? 'error'
+                        : draftActiveBps === 10000
+                          ? 'success'
+                          : 'warning'
+                    }
+                    label={`${(draftActiveBps / 100).toFixed(1)}% of 100%`}
+                  />
+                  <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+                    {draftActiveBps > 10000
+                      ? `${((draftActiveBps - 10000) / 100).toFixed(1)}% over limit — lower another bucket first`
+                      : draftRemainingBps > 0
+                        ? `${(draftRemainingBps / 100).toFixed(1)}% unallocated buffer`
+                        : '100% allocated · arrow buttons set transfer priority'}
+                  </Text>
+                </HStack>
+                <HStack gap={2} wrap="wrap">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    label="Cancel"
+                    isDisabled={pending !== null}
+                    onClick={() => {
+                      setIsBatchEditing(false);
+                      setBatchErr('');
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    label={pending === 'batch' ? 'Saving…' : 'Save split'}
+                    isLoading={pending === 'batch'}
+                    isDisabled={
+                      pending !== null || draftHasInvalid || draftActiveBps > 10000
+                    }
+                    onClick={() => void saveBatchEdit()}
+                  />
+                </HStack>
+              </div>
+
+              {batchErr ? (
+                <p
+                  role="alert"
+                  className="text-[13px] text-[var(--color-status-error-text,#b91c1c)]"
+                >
+                  {batchErr}
+                </p>
+              ) : null}
+
+              <div className="grid gap-2.5">
+                {batchDraft.map((row, idx) => (
+                  <div
+                    key={row.id}
+                    className={cn(
+                      'p-3.5 rounded-[var(--radius-container,12px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] flex items-center justify-between gap-3 flex-wrap',
+                      !row.active && 'opacity-70'
+                    )}
+                  >
+                    <HStack gap={2} vAlign="center" wrap="wrap" className="min-w-0">
+                      <HStack gap={1}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          isIconOnly
+                          icon={<ArrowUpIcon className="size-4" aria-hidden="true" />}
+                          label={`Move ${row.name} up`}
+                          isDisabled={idx === 0 || pending !== null}
+                          onClick={() => moveBatchRow(idx, -1)}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          isIconOnly
+                          icon={<ArrowDownIcon className="size-4" aria-hidden="true" />}
+                          label={`Move ${row.name} down`}
+                          isDisabled={idx === batchDraft.length - 1 || pending !== null}
+                          onClick={() => moveBatchRow(idx, 1)}
+                        />
+                      </HStack>
+                      <span
+                        className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
+                        style={{ '--c': row.color } as CSSProperties}
+                      />
+                      <strong className="text-[14px] font-semibold">{row.name}</strong>
+                      <Badge label={CATEGORY_LABELS[row.category]} />
+                    </HStack>
+                    <HStack gap={2} vAlign="center" wrap="wrap">
+                      <CheckboxInput
+                        label="Active"
+                        htmlName={`batch-active-${row.id}`}
+                        value={row.active}
+                        onChange={(checked) =>
+                          setBatchDraft((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id ? { ...item, active: checked } : item
+                            )
+                          )
+                        }
+                      />
+                      <div className="w-[110px]">
+                        <TextInput
+                          label={`${row.name} percentage`}
+                          isLabelHidden
+                          htmlName={`batch-pct-${row.id}`}
+                          inputMode="decimal"
+                          value={row.percentage}
+                          onChange={(val) =>
+                            setBatchDraft((prev) =>
+                              prev.map((item) =>
+                                item.id === row.id ? { ...item, percentage: val } : item
+                              )
+                            )
+                          }
+                        />
+                      </div>
+                      <span className="text-[13px] text-[var(--color-text-secondary)]">%</span>
+                      {row.active && draftRemainingBps > 0 ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          label={`Fill remaining ${(draftRemainingBps / 100).toFixed(1).replace(/\.0$/, '')}%`}
+                          isDisabled={pending !== null}
+                          onClick={() => fillBatchRemaining(row.id)}
+                        />
+                      ) : null}
+                    </HStack>
+                  </div>
                 ))}
               </div>
             </div>
@@ -880,6 +1149,7 @@ export function AllocationsDashboard({
                   className="payday-link text-[13px] font-medium shrink-0"
                   onClick={() => {
                     setIsRuleModalOpen(false);
+                    startBatchEdit();
                     const el = document.getElementById('allocation-buckets');
                     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     el?.focus();
