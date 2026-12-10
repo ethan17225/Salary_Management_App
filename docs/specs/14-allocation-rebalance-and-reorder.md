@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F14, L20]
@@ -80,11 +80,11 @@ async def batch_update_allocations(
 None.
 
 ## Tasks
-- [ ] Task: Add `PUT /api/allocations/batch` and `POST /api/allocations/restore` in `backend/src/allocations.py` plus backend tests.
+- [x] Task: Add `PUT /api/allocations/batch` and `POST /api/allocations/restore` in `backend/src/allocations.py` plus backend tests.
   - Acceptance: Batch rebalance, reorder, validation rollback, and restore pass tests.
   - Verify: `cd backend && pytest && ruff check .`
   - Files: `backend/src/allocations.py`, `backend/test_app.py`
-- [ ] Task: Add Zod schemas, Server Actions, "Edit split" rebalance/reorder UI, U11 Rebalance wiring, and Preset Undo in frontend.
+- [x] Task: Add Zod schemas, Server Actions, "Edit split" rebalance/reorder UI, U11 Rebalance wiring, and Preset Undo in frontend.
   - Acceptance: Schema unit tests pass, typecheck passes, and Edit split / Reorder / Undo work in UI.
   - Verify: `cd frontend && npm test && npm run typecheck`
   - Files: `frontend/src/features/allocations/{schemas.ts,actions.ts,components/allocations-dashboard.tsx}`, `frontend/src/lib/__tests__/financial-and-mapper.test.ts`

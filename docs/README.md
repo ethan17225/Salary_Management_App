@@ -29,6 +29,9 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [09 — Sign in with Google](./specs/09-google-oauth-signin.md) | `shipped` | 2026-12-03 |
 | [10 — Roles, System Dropdown & Admin Console](./specs/10-roles-system-and-admin-console.md) | `active` | 2026-12-03 |
 | [11 — Remember Me & Session Persistence](./specs/11-remember-me-login.md) | `shipped` | 2026-12-09 |
+| [12 — Immutable Paycheque Split Snapshots](./specs/12-paycheque-split-snapshots.md) | `shipped` | 2026-12-10 |
+| [13 — "Money to Move" Checklist](./specs/13-money-to-move-checklist.md) | `shipped` | 2026-12-10 |
+| [14 — Allocation Batch Rebalance & Reorder](./specs/14-allocation-rebalance-and-reorder.md) | `shipped` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
 

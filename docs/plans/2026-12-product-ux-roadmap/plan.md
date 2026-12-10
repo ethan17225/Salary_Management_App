@@ -193,11 +193,11 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 2 — Payday Execution Loop
 | ✓ | ID | Item | Artifact |
 |---|---|---|---|
-| [ ] | F12 | Immutable paycheque split snapshots | `docs/specs/12-paycheque-split-snapshots.md` + ADR |
-| [ ] | F13 | "Money to move" checklist (buckets + tax reserve) | `docs/specs/13-money-to-move-checklist.md` |
-| [ ] | F14 | Allocation batch rebalance & reorder | `docs/specs/14-allocation-rebalance-and-reorder.md` |
-| [ ] | L19 | Rule/reserve edits rewrite past years (fixed by F12) | `logic-errors/<date>-l19-retroactive-split-and-reserve-mutation.md` |
-| [ ] | L20 | Raising a bucket at 100% fails with 400 unless another is lowered first (fixed by F14) | `logic-errors/<date>-l20-rebalance-at-full-allocation.md` |
+| [x] | F12 | Immutable paycheque split snapshots | `docs/specs/12-paycheque-split-snapshots.md` + ADR |
+| [x] | F13 | "Money to move" checklist (buckets + tax reserve) | `docs/specs/13-money-to-move-checklist.md` |
+| [x] | F14 | Allocation batch rebalance & reorder | `docs/specs/14-allocation-rebalance-and-reorder.md` |
+| [x] | L19 | Rule/reserve edits rewrite past years (fixed by F12) | `logic-errors/<date>-l19-retroactive-split-and-reserve-mutation.md` |
+| [x] | L20 | Raising a bucket at 100% fails with 400 unless another is lowered first (fixed by F14) | `logic-errors/<date>-l20-rebalance-at-full-allocation.md` |
 
 ### Wave 3 — Import Confidence & Batch Recovery
 | ✓ | ID | Item | Artifact |

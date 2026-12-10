@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F13]
@@ -77,11 +77,11 @@ Close the payday execution loop by giving users an actionable checklist for movi
 None.
 
 ## Tasks
-- [ ] Task: Enable `PATCH` across backend CORS & Next.js proxy and implement `PATCH /splits/{id}` + `POST /splits/complete` endpoints + backend tests.
+- [x] Task: Enable `PATCH` across backend CORS & Next.js proxy and implement `PATCH /splits/{id}` + `POST /splits/complete` endpoints + backend tests.
   - Acceptance: Endpoints update `completed_at` atomically, scoped to `current_user`.
   - Verify: `cd backend && pytest && ruff check .`
   - Files: `backend/src/main.py`, `backend/src/paycheques/{schemas,service,router}.py`, `frontend/src/lib/db.ts`, `frontend/src/app/api/[...path]/route.ts`
-- [ ] Task: Build `MoneyToMoveCard`, `TaxReserveChecklistCard`, Overview header badge, and `/sources/[id]` expandable split + Copy UI.
+- [x] Task: Build `MoneyToMoveCard`, `TaxReserveChecklistCard`, Overview header badge, and `/sources/[id]` expandable split + Copy UI.
   - Acceptance: Checklists, Undo toasts, 60-day window + Show older, and source detail split Copy work end to end.
   - Verify: `cd frontend && npm test && npm run typecheck`
   - Files: `frontend/src/features/paycheques/actions/split-actions.ts`, `frontend/src/features/allocations/...`, `frontend/src/features/taxes/...`, `frontend/src/features/overview/...`, `frontend/src/features/sources/...`

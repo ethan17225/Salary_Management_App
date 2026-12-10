@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F12, L19]
@@ -104,15 +104,15 @@ def allocate_cents_largest_remainder(
 None (defaults accepted via roadmap plan for autonomous execution).
 
 ## Tasks
-- [ ] Task: Add `shared/lrm-parity-vectors.json`, `PaychequeSplit` model, Alembic `0006`, SQLite migration, and `migrate_sqlite_to_postgres.py` updates.
+- [x] Task: Add `shared/lrm-parity-vectors.json`, `PaychequeSplit` model, Alembic `0006`, SQLite migration, and `migrate_sqlite_to_postgres.py` updates.
   - Acceptance: Dual-dialect schema creates `paycheque_splits` with all checks/indexes and migrates cleanly.
   - Verify: `cd backend && pytest -k migrate_sqlite_to_postgres`
   - Files: `backend/src/paycheques/models.py`, `backend/alembic/versions/0006_paycheque_splits.py`, `backend/src/database.py`, `backend/scripts/migrate_sqlite_to_postgres.py`, `shared/lrm-parity-vectors.json`
-- [ ] Task: Implement backend LRM engine, snapshot write/update/recalculate/backfill/read paths, and CSV export snapshot lookup.
+- [x] Task: Implement backend LRM engine, snapshot write/update/recalculate/backfill/read paths, and CSV export snapshot lookup.
   - Acceptance: Create/import/edit/recalculate/backfill/CSV all enforce F12 semantics and parity vectors pass.
   - Verify: `cd backend && pytest && ruff check .`
   - Files: `backend/src/allocations.py`, `backend/src/paycheques/{schemas,service,router}.py`, `backend/src/system/service.py`, `backend/scripts/seed_demo_user.py`
-- [ ] Task: Wire frontend types, snapshot-aware `allocation-engine` / `tax-intelligence`, ledger label, `Recalculate split` prompt, and `Freeze past splits` button.
+- [x] Task: Wire frontend types, snapshot-aware `allocation-engine` / `tax-intelligence`, ledger label, `Recalculate split` prompt, and `Freeze past splits` button.
   - Acceptance: Frontend parity vectors and snapshot/legacy aggregation tests pass; UI compiles cleanly.
   - Verify: `cd frontend && npm test && npm run typecheck`
   - Files: `frontend/src/types/payday.ts`, `frontend/src/lib/{allocation-engine,tax-intelligence}.ts`, `frontend/src/features/paycheques/...`, `frontend/src/features/allocations/components/allocations-dashboard.tsx`
