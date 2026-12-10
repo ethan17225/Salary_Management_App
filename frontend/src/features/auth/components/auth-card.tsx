@@ -55,6 +55,7 @@ export function AuthCard({
   demoEnabled = false,
   providers = {
     google: false,
+    password_reset: false,
     demo_login: false,
     allow_registration: true,
     maintenance_mode: false,

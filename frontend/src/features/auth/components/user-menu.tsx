@@ -21,6 +21,7 @@ import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { roleBadge, type Currency } from '@/lib/utils';
 import type { UserProfile } from '@/types/payday';
 import { ExportButton } from '@/components/ui/export-button';
+import { OAUTH_ERROR_MESSAGES } from '../oauth-errors';
 import {
   deleteAccountAction,
   logoutAction,
@@ -40,10 +41,12 @@ const CURRENCY_OPTIONS: Array<{ value: Currency; label: string }> = [
 ];
 
 const LINK_ERRORS: Record<string, string> = {
+  ...OAUTH_ERROR_MESSAGES,
   email_mismatch:
     "Your Google email doesn't match this account. Sign in with Google from the login page instead.",
   linked_elsewhere: 'That Google account is already linked to another ChequeMate account.',
   link_impersonating: "You can't connect Google while impersonating.",
+  demo_locked: "The demo account can't be changed.",
 };
 
 export function UserMenu({
@@ -123,9 +126,9 @@ export function UserMenu({
     const params = new URLSearchParams(window.location.search);
     const linked = params.get('oauth_linked');
     const linkError = params.get('oauth_error');
-    if (!linked && !(linkError && LINK_ERRORS[linkError])) return;
+    if (!linked && !linkError) return;
     if (linked) toast('Google connected');
-    else errorToast(LINK_ERRORS[linkError!]);
+    else errorToast(LINK_ERRORS[linkError!] ?? LINK_ERRORS.failed);
     params.delete('oauth_linked');
     params.delete('oauth_error');
     const qs = params.toString();
@@ -136,6 +139,7 @@ export function UserMenu({
     if (unlinkPending) return;
     setUnlinkPending(true);
     setError('');
+    setSessionExpired(false);
     try {
       const res = await unlinkGoogleAction();
       if (!res.success) {
@@ -283,12 +287,14 @@ export function UserMenu({
     }
   }
 
+  const isAnyBusy = pending !== null || deletePending || unlinkPending || currencyPending;
+
   return (
     <>
       <Dialog
       isOpen={accountDialogOpen}
       onOpenChange={(open) => {
-        if (!open && pending === null) closeAccountDialog();
+        if (!open && !isAnyBusy) closeAccountDialog();
       }}
       width={480}
       maxHeight="88dvh"
@@ -300,7 +306,7 @@ export function UserMenu({
           title="Account & settings"
           subtitle={user.email}
           onOpenChange={(open) => {
-            if (!open && pending === null) closeAccountDialog();
+            if (!open && !isAnyBusy) closeAccountDialog();
           }}
         />
 
@@ -601,7 +607,7 @@ export function UserMenu({
             type="button"
             variant="secondary"
             label="Close"
-            isDisabled={pending !== null}
+            isDisabled={isAnyBusy}
             onClick={closeAccountDialog}
           />
           {canEditAccount ? (

@@ -11,7 +11,7 @@ from src.admin.config_service import (
     record_audit_log,
     use_parse_runtime_config,
 )
-from src.auth.dependencies import CurrentUserDep, DeveloperContextDep
+from src.auth.dependencies import AuthContextDep, CurrentUserDep, DeveloperContextDep
 from src.database import DBDep
 from src.exceptions import BadRequestError, NotFoundError
 from src.models import CreatedResponse, ErrorResponse, OkResponse
@@ -211,11 +211,13 @@ async def bulk_complete_paycheque_splits(
 async def undo_import_batch(
     log_id: int,
     db: DBDep,
-    current_user: CurrentUserDep,
+    ctx: AuthContextDep,
     force: Annotated[bool, Query()] = False,
 ) -> ImportBatchUndoResponse | JSONResponse:
     try:
-        deleted_count = await service.undo_import_batch(db, current_user, log_id, force=force)
+        deleted_count = await service.undo_import_batch(
+            db, ctx.user, log_id, force=force, actor=ctx.effective_actor
+        )
     except BatchHasCompletedSplitsError as exc:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,

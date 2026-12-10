@@ -1129,6 +1129,7 @@ async def undo_import_batch(
     log_id: int,
     *,
     force: bool = False,
+    actor: User | None = None,
 ) -> int:
     batch_rows = (
         await db.execute(
@@ -1165,14 +1166,19 @@ async def undo_import_batch(
             Paycheque.id.in_(paycheque_ids),
         )
     )
+    audit_actor = actor or current_user
+    details: dict[str, object] = {"deleted_count": len(paycheque_ids), "forced": force}
+    if audit_actor.id != current_user.id:
+        details["impersonated_user_id"] = current_user.id
+        details["impersonated_email"] = current_user.email
     await record_audit_log(
         db,
-        actor=current_user,
+        actor=audit_actor,
         action="paycheques.import_batch_undo",
         target_type="import_log",
         target_id=log_id,
         summary=f"Undid import batch #{log_id} ({len(paycheque_ids)} paycheques)",
-        details={"deleted_count": len(paycheque_ids), "forced": force},
+        details=details,
     )
     await db.commit()
     return len(paycheque_ids)

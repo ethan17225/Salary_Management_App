@@ -11,6 +11,7 @@ from src.auth.constants import ErrorCode, UserRole
 from src.auth.dependencies import AuthContext, can_impersonate
 from src.auth.exceptions import DuplicateEmailError
 from src.auth.models import PasswordResetToken, User, UserIdentity
+from src.auth.service import revoke_unused_reset_tokens
 from src.auth.utils import hash_password
 from src.benchmarks.models import BenchmarkRun
 from src.exceptions import BadRequestError, ForbiddenError, NotFoundError, is_unique_violation
@@ -251,6 +252,7 @@ async def update_system_user(
     if payload.email is not None and payload.email != target.email:
         changed["email"] = {"from": target.email, "to": payload.email}
         target.email = payload.email
+        await revoke_unused_reset_tokens(db, target.id)
     if payload.role is not None and payload.role.value != target.role:
         changed["role"] = {"from": target.role, "to": payload.role.value}
         target.role = payload.role.value
@@ -263,6 +265,7 @@ async def update_system_user(
     if payload.new_password is not None:
         changed["password_reset"] = True
         target.password_hash = await asyncio.to_thread(hash_password, payload.new_password)
+        await revoke_unused_reset_tokens(db, target.id)
         bump_token_version = True
 
     if bump_token_version:

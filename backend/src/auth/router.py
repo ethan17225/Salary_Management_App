@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import logging
 from typing import Literal
@@ -175,9 +176,12 @@ async def login(
     response: Response,
 ) -> AuthResponse:
     cfg = await get_effective_app_config(db)
-    user = await service.authenticate_user(db, payload)
-    if cfg.maintenance_mode and user.role != UserRole.ADMIN.value:
-        raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
+    user = await service.authenticate_user(
+        db,
+        payload,
+        maintenance_mode=cfg.maintenance_mode,
+        maintenance_message=cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE,
+    )
     return await _issue_session_response(response, db, user, remember_me=payload.remember_me)
 
 
@@ -265,14 +269,12 @@ async def get_me(ctx: AuthContextDep, db: DBDep) -> UserResponse:
 )
 async def forgot_password(
     payload: ForgotPasswordPayload,
-    request: Request,
     background: BackgroundTasks,
     db: DBDep,
 ) -> OkResponse:
     if not password_reset.password_reset_enabled():
         raise NotFoundError()
-    ip = request.client.host if request.client else "unknown"
-    outgoing = await password_reset.request_password_reset(db, payload.email, ip)
+    outgoing = await password_reset.request_password_reset(db, payload.email)
     if outgoing is not None:
         background.add_task(password_reset.send_reset_email, *outgoing)
     return OkResponse()
@@ -307,14 +309,16 @@ async def delete_me(payload: AccountDeletePayload, ctx: AuthContextDep, db: DBDe
         raise ForbiddenError("You can't delete an account while impersonating.")
     if service.is_demo_account(user):
         raise ForbiddenError("The demo account can't be deleted.")
-    if user.role == UserRole.ADMIN.value and user.is_active == 1:
-        if await count_active_admins(db) <= 1:
-            raise ForbiddenError("At least one active administrator account must remain.")
     if user.has_password:
-        if not payload.password or not verify_password(payload.password, user.password_hash):
+        if not payload.password or not await asyncio.to_thread(
+            verify_password, payload.password, user.password_hash
+        ):
             raise BadRequestError("That password isn't right.")
     elif (payload.confirm or "").strip() != "DELETE":
         raise BadRequestError("Type DELETE to confirm.")
+    if user.role == UserRole.ADMIN.value and user.is_active == 1:
+        if await count_active_admins(db) <= 1:
+            raise ForbiddenError("At least one active administrator account must remain.")
 
     user_id, email = user.id, user.email
     await record_audit_log(
@@ -343,6 +347,8 @@ async def delete_me(payload: AccountDeletePayload, ctx: AuthContextDep, db: DBDe
 async def unlink_google(ctx: AuthContextDep, db: DBDep) -> OkResponse:
     if ctx.is_impersonating:
         raise ForbiddenError("You can't change sign-in methods while impersonating.")
+    if service.is_demo_account(ctx.user):
+        raise ForbiddenError("The demo account can't be changed.")
     if not ctx.user.has_password:
         raise BadRequestError("Add a password before disconnecting Google.")
     await service.unlink_oauth_identity(db, ctx.user, "google")
@@ -445,10 +451,16 @@ async def oauth_start(
     if intent == "link":
         try:
             ctx = await get_auth_context(request, db)
+        except ServiceUnavailableError:
+            return _oauth_error_redirect("maintenance", page=page)
         except UnauthorizedError:
             return _oauth_error_redirect("failed")
+        if ctx.user.role == UserRole.ADMIN.value:
+            page = "/admin"
         if ctx.is_impersonating:
             return _oauth_error_redirect("link_impersonating", page=page)
+        if service.is_demo_account(ctx.user):
+            return _oauth_error_redirect("demo_locked", page=page)
         link_user_id = ctx.user.id
     elif intent == "signup":
         cfg = await get_effective_app_config(db)
@@ -524,18 +536,23 @@ async def google_oauth_callback(
             ctx = await get_auth_context(request, db)
             if ctx.is_impersonating or ctx.user.id != cookie_data["link_user_id"]:
                 raise oauth.OAuthError("Link session changed.")
+            if service.is_demo_account(ctx.user):
+                return _oauth_error_redirect("demo_locked", clear_cookie=True, page=page)
             await service.link_oauth_identity(db, ctx.user, identity)
+            dest = "/admin" if ctx.user.role == UserRole.ADMIN.value else "/"
             resp = RedirectResponse(
-                f"{settings.public_app_origin}/?oauth_linked=google",
+                f"{settings.public_app_origin}{dest}?oauth_linked=google",
                 status_code=status.HTTP_303_SEE_OTHER,
             )
             resp.delete_cookie(key=oauth.OAUTH_STATE_COOKIE_NAME, path="/api/auth/oauth")
             return resp
         user = await service.authenticate_oauth_user(
-            db, identity, allow_registration=cfg.allow_registration
+            db,
+            identity,
+            allow_registration=cfg.allow_registration,
+            maintenance_mode=cfg.maintenance_mode,
+            maintenance_message=cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE,
         )
-        if cfg.maintenance_mode and user.role != UserRole.ADMIN.value:
-            raise ServiceUnavailableError(cfg.maintenance_message or ErrorCode.MAINTENANCE_MODE)
     except ForbiddenError as exc:
         reason = (
             "suspended"
@@ -544,7 +561,7 @@ async def google_oauth_callback(
         )
         return _oauth_error_redirect(reason, clear_cookie=True, page=page)
     except service.OAuthLinkError as exc:
-        return _oauth_error_redirect(exc.reason, clear_cookie=True, page="/")
+        return _oauth_error_redirect(exc.reason, clear_cookie=True, page=page)
     except ConflictError:
         return _oauth_error_redirect("account_exists", clear_cookie=True, page=page)
     except ServiceUnavailableError:

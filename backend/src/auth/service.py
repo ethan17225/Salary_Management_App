@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +15,7 @@ from src.auth.constants import (
     UserRole,
 )
 from src.auth.exceptions import DuplicateEmailError, InvalidCredentialsError
-from src.auth.models import User, UserIdentity
+from src.auth.models import PasswordResetToken, User, UserIdentity
 from src.auth.oauth import OAuthIdentity
 from src.auth.schemas import (
     _EMAIL_PATTERN,
@@ -31,6 +31,7 @@ from src.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    ServiceUnavailableError,
     is_unique_violation,
 )
 
@@ -44,6 +45,18 @@ def _now_iso() -> str:
 
 def is_demo_account(user: User) -> bool:
     return user.email.strip().lower() in {DEMO_USER_EMAIL, SHOWCASE_DEMO_EMAIL}
+
+
+async def revoke_unused_reset_tokens(
+    db: AsyncSession, user_id: int, now_iso: str | None = None
+) -> None:
+    """Marks every pending reset token for `user_id` used."""
+    stamp = now_iso or datetime.now(UTC).isoformat()
+    await db.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=stamp)
+    )
 
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
@@ -124,7 +137,13 @@ async def register_user(db: AsyncSession, payload: UserRegister) -> User:
     return user
 
 
-async def authenticate_user(db: AsyncSession, payload: UserLogin) -> User:
+async def authenticate_user(
+    db: AsyncSession,
+    payload: UserLogin,
+    *,
+    maintenance_mode: bool = False,
+    maintenance_message: str = "",
+) -> User:
     user = await get_user_by_email(db, payload.email)
     hash_to_check = (
         user.password_hash if (user is not None and user.password_hash) else _DUMMY_PASSWORD_HASH
@@ -134,6 +153,8 @@ async def authenticate_user(db: AsyncSession, payload: UserLogin) -> User:
         raise InvalidCredentialsError()
     if user.is_active != 1:
         raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
+    if maintenance_mode and user.role != UserRole.ADMIN.value:
+        raise ServiceUnavailableError(maintenance_message or ErrorCode.MAINTENANCE_MODE)
     user.last_login_at = _now_iso()
     await db.commit()
     await db.refresh(user)
@@ -150,6 +171,8 @@ class OAuthLinkError(Exception):
 
 async def link_oauth_identity(db: AsyncSession, user: User, identity: OAuthIdentity) -> None:
     """Attach a provider identity to a signed-in user. Never merges two accounts."""
+    if is_demo_account(user):
+        raise ForbiddenError("The demo account can't be changed.")
     existing = (
         await db.execute(
             select(UserIdentity).where(
@@ -182,23 +205,28 @@ async def link_oauth_identity(db: AsyncSession, user: User, identity: OAuthIdent
         target_id=user.id,
         summary=f"Connected {identity.provider} sign-in",
     )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise OAuthLinkError("linked_elsewhere") from exc
 
 
 async def unlink_oauth_identity(db: AsyncSession, user: User, provider: str) -> None:
-    await db.execute(
+    res = await db.execute(
         delete(UserIdentity).where(
             UserIdentity.user_id == user.id, UserIdentity.provider == provider
         )
     )
-    await record_audit_log(
-        db,
-        actor=user,
-        action="auth.oauth_unlink",
-        target_type="user",
-        target_id=user.id,
-        summary=f"Disconnected {provider} sign-in",
-    )
+    if (res.rowcount or 0) > 0:
+        await record_audit_log(
+            db,
+            actor=user,
+            action="auth.oauth_unlink",
+            target_type="user",
+            target_id=user.id,
+            summary=f"Disconnected {provider} sign-in",
+        )
     await db.commit()
 
 
@@ -207,6 +235,8 @@ async def authenticate_oauth_user(
     identity: OAuthIdentity,
     *,
     allow_registration: bool = True,
+    maintenance_mode: bool = False,
+    maintenance_message: str = "",
 ) -> User:
     now = _now_iso()
     stmt = select(UserIdentity).where(
@@ -219,6 +249,8 @@ async def authenticate_oauth_user(
         if user is not None:
             if user.is_active != 1:
                 raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
+            if maintenance_mode and user.role != UserRole.ADMIN.value:
+                raise ServiceUnavailableError(maintenance_message or ErrorCode.MAINTENANCE_MODE)
             user.last_login_at = now
             await db.commit()
             await db.refresh(user)
@@ -234,6 +266,8 @@ async def authenticate_oauth_user(
     if user is not None:
         if user.is_active != 1:
             raise ForbiddenError(ErrorCode.ACCOUNT_SUSPENDED)
+        if maintenance_mode and user.role != UserRole.ADMIN.value:
+            raise ServiceUnavailableError(maintenance_message or ErrorCode.MAINTENANCE_MODE)
         if user.has_password:
             raise ConflictError(
                 "An account with this email already exists. Sign in with your password."
@@ -256,6 +290,8 @@ async def authenticate_oauth_user(
         await db.refresh(user)
         return user
 
+    if maintenance_mode:
+        raise ServiceUnavailableError(maintenance_message or ErrorCode.MAINTENANCE_MODE)
     if not allow_registration:
         raise ForbiddenError(ErrorCode.REGISTRATION_DISABLED)
 
@@ -317,6 +353,7 @@ async def update_user_profile(db: AsyncSession, user: User, payload: UserUpdate)
                 raise BadRequestError(ErrorCode.CURRENT_PASSWORD_INCORRECT)
         user.password_hash = await asyncio.to_thread(hash_password, payload.new_password)
         user.token_version += 1
+        await revoke_unused_reset_tokens(db, user.id)
 
     user.name = payload.name
     await db.commit()
@@ -326,6 +363,7 @@ async def update_user_profile(db: AsyncSession, user: User, payload: UserUpdate)
 
 async def revoke_all_user_sessions(db: AsyncSession, user: User) -> User:
     user.token_version += 1
+    await revoke_unused_reset_tokens(db, user.id)
     await db.commit()
     await db.refresh(user)
     return user

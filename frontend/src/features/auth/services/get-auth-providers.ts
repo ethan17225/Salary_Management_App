@@ -28,6 +28,7 @@ export const getAuthProviders = cache(async (): Promise<AuthProviders> => {
   const data = (await res.json()) as Partial<AuthProviders>;
   return {
     google: Boolean(data.google),
+    password_reset: Boolean(data.password_reset),
     demo_login: Boolean(data.demo_login),
     allow_registration: data.allow_registration !== false,
     maintenance_mode: Boolean(data.maintenance_mode),

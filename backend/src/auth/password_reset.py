@@ -1,43 +1,58 @@
+import asyncio
 import hashlib
 import logging
 import secrets
 import smtplib
+import ssl
 import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.admin.config_service import record_audit_log
 from src.auth.models import PasswordResetToken, User
-from src.auth.service import _DUMMY_PASSWORD_HASH, get_user_by_email, is_demo_account
+from src.auth.service import (
+    _DUMMY_PASSWORD_HASH,
+    get_user_by_email,
+    is_demo_account,
+    revoke_unused_reset_tokens,
+)
 from src.auth.utils import hash_password, verify_password
 from src.config import settings
-from src.exceptions import AppError, BadRequestError
+from src.exceptions import BadRequestError
 
 logger = logging.getLogger(__name__)
 
 RESET_TTL = timedelta(minutes=30)
 EMAIL_LIMIT_PER_HOUR = 3
-IP_LIMIT_PER_HOUR = 10
+_MAX_ATTEMPT_KEYS = 1000
 EXPIRED_MESSAGE = "This reset link has expired or was already used. Request a new one."
 
-# shortcut: in-process rate limit; move to a shared store if the backend runs >1 instance.
+# shortcut: in-process per-email rate limit; enforce per-IP limits at the reverse proxy/edge
+# while Next.js server actions forward requests from one backend client IP.
 _attempts: dict[str, deque[float]] = defaultdict(deque)
 
 
-class TooManyResetRequests(AppError):
-    status_code = 429
-    detail = "Too many reset requests. Try again in an hour."
-
-
 def password_reset_enabled() -> bool:
-    return bool(settings.SMTP_HOST)
+    return bool((settings.SMTP_HOST or "").strip())
+
+
+def _prune_attempts(now: float) -> None:
+    stale = [
+        k
+        for k, q in _attempts.items()
+        if not q or now - q[-1] > 3600
+    ]
+    for k in stale:
+        _attempts.pop(k, None)
 
 
 def _over_limit(key: str, limit: int, now: float) -> bool:
+    if len(_attempts) > _MAX_ATTEMPT_KEYS:
+        _prune_attempts(now)
     hits = _attempts[key]
     while hits and now - hits[0] > 3600:
         hits.popleft()
@@ -64,7 +79,7 @@ def send_reset_email(to_email: str, link: str) -> None:
     try:
         with smtplib.SMTP(settings.SMTP_HOST or "", settings.SMTP_PORT, timeout=15) as smtp:
             if settings.SMTP_STARTTLS:
-                smtp.starttls()
+                smtp.starttls(context=ssl.create_default_context())
             if settings.SMTP_USERNAME:
                 smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD or "")
             smtp.send_message(msg)
@@ -72,13 +87,11 @@ def send_reset_email(to_email: str, link: str) -> None:
         logger.exception("Password reset email failed to send")
 
 
-async def request_password_reset(db: AsyncSession, email: str, ip: str) -> tuple[str, str] | None:
+async def request_password_reset(db: AsyncSession, email: str) -> tuple[str, str] | None:
     """Returns (to_email, link) to send, or None. Callers must respond identically either way."""
     now = time.monotonic()
-    if _over_limit(f"ip:{ip}", IP_LIMIT_PER_HOUR, now):
-        raise TooManyResetRequests()
     # Constant work on every path so response time doesn't reveal whether the email exists.
-    verify_password("timing-pad", _DUMMY_PASSWORD_HASH)
+    await asyncio.to_thread(verify_password, "timing-pad", _DUMMY_PASSWORD_HASH)
     key = email.strip().lower()
     if _over_limit(f"email:{key}", EMAIL_LIMIT_PER_HOUR, now):
         return None
@@ -97,31 +110,37 @@ async def request_password_reset(db: AsyncSession, email: str, ip: str) -> tuple
         )
     )
     await db.commit()
-    return user.email, f"{settings.PUBLIC_APP_URL.rstrip('/')}/reset-password?token={raw}"
+    return user.email, f"{settings.public_app_origin}/reset-password?token={raw}"
 
 
 async def reset_password(db: AsyncSession, raw_token: str, new_password: str) -> None:
-    row = (
-        await db.execute(
-            select(PasswordResetToken).where(
-                PasswordResetToken.token_hash == hash_reset_token(raw_token)
-            )
-        )
-    ).scalar_one_or_none()
     now = datetime.now(UTC)
-    if row is None or row.used_at is not None or datetime.fromisoformat(row.expires_at) < now:
+    now_iso = now.isoformat()
+    claimed = (
+        await db.execute(
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.token_hash == hash_reset_token(raw_token),
+                PasswordResetToken.used_at.is_(None),
+            )
+            .values(used_at=now_iso)
+            .returning(PasswordResetToken.user_id, PasswordResetToken.expires_at)
+        )
+    ).first()
+    if claimed is None:
         raise BadRequestError(EXPIRED_MESSAGE)
-    user = await db.get(User, row.user_id)
+    user_id, expires_at = claimed
+    if datetime.fromisoformat(expires_at) < now:
+        await db.rollback()
+        raise BadRequestError(EXPIRED_MESSAGE)
+    user = await db.get(User, user_id)
     if user is None or not user.is_active:
+        await db.rollback()
         raise BadRequestError(EXPIRED_MESSAGE)
 
-    user.password_hash = hash_password(new_password)
+    user.password_hash = await asyncio.to_thread(hash_password, new_password)
     user.token_version += 1
-    await db.execute(
-        update(PasswordResetToken)
-        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
-        .values(used_at=now.isoformat())
-    )
+    await revoke_unused_reset_tokens(db, user.id, now_iso)
     await record_audit_log(
         db,
         actor=user,

@@ -119,7 +119,9 @@ def decode_oauth_cookie(raw: str) -> dict[str, Any]:
         "remember_me": bool(payload.get("rem", False)),
         "link_user_id": payload.get("link") if isinstance(payload.get("link"), int) else None,
         "return_to": (
-            payload["ret"] if payload.get("ret") in ("/login", "/register", "/") else "/login"
+            payload["ret"]
+            if payload.get("ret") in ("/login", "/register", "/", "/admin")
+            else "/login"
         ),
     }
 

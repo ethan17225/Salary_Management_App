@@ -72,7 +72,9 @@ async def update_goal(db: AsyncSession, payload: GoalUpdate, user_id: int) -> No
     await db.commit()
 
 
-async def build_account_backup(db: AsyncSession, user: User) -> dict:
+async def build_account_backup(
+    db: AsyncSession, user: User, *, actor: User | None = None
+) -> dict:
     """Versioned JSON backup of everything the user owns. Never includes secrets."""
     sources = await sources_service.list_sources(db, user.id)
     paycheques = await paycheques_service.list_paycheques(db, user.id)
@@ -98,13 +100,19 @@ async def build_account_backup(db: AsyncSession, user: User) -> dict:
             for p in await paycheques_service.serialize_paycheques(db, user.id, paycheques)
         ],
     }
+    audit_actor = actor or user
+    details: dict[str, object] = {}
+    if audit_actor.id != user.id:
+        details["impersonated_user_id"] = user.id
+        details["impersonated_email"] = user.email
     await record_audit_log(
         db,
-        actor=user,
+        actor=audit_actor,
         action="account.export",
         target_type="user",
         target_id=user.id,
         summary=f"Downloaded full backup ({len(paycheques)} paycheques)",
+        details=details or None,
         commit=True,
     )
     return backup

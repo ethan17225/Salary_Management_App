@@ -397,9 +397,14 @@ test('sanitizeNextPath permits only safe same-origin relative paths', () => {
   assert.equal(sanitizeNextPath('/sources/12?year=all'), '/sources/12?year=all');
   assert.equal(sanitizeNextPath('//evil.example/phish'), '/');
   assert.equal(sanitizeNextPath('/\\evil.example'), '/');
+  assert.equal(sanitizeNextPath('/\t/evil.example'), '/');
+  assert.equal(sanitizeNextPath('/\t\\evil.example'), '/');
+  assert.equal(sanitizeNextPath('/\r\n/evil.example'), '/');
   assert.equal(sanitizeNextPath('https://evil.example/'), '/');
   assert.equal(sanitizeNextPath('/login?next=/'), '/');
   assert.equal(sanitizeNextPath('/register'), '/');
+  assert.equal(sanitizeNextPath('/forgot-password'), '/');
+  assert.equal(sanitizeNextPath('/reset-password?token=abc'), '/');
   assert.equal(sanitizeNextPath(undefined), '/');
 });
 

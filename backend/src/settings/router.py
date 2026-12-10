@@ -53,8 +53,8 @@ async def update_settings(
     summary="Download a full account backup",
     description="Versioned JSON with profile, settings, sources, aliases, rules, and paycheques.",
 )
-async def export_account_backup(db: DBDep, current_user: CurrentUserDep) -> JSONResponse:
-    backup = await service.build_account_backup(db, current_user)
+async def export_account_backup(db: DBDep, ctx: AuthContextDep) -> JSONResponse:
+    backup = await service.build_account_backup(db, ctx.user, actor=ctx.effective_actor)
     filename = f"chequemate-backup-{date.today().isoformat()}.json"
     return JSONResponse(
         content=backup, headers={"Content-Disposition": f'attachment; filename="{filename}"'}

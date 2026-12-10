@@ -88,6 +88,8 @@ async def merge_source(
     current_user: User,
     source: Source,
     payload: SourceMergePayload,
+    *,
+    actor: User | None = None,
 ) -> SourceMergeResponse:
     user_id = current_user.id
     if payload.target_source_id == source.id:
@@ -155,19 +157,24 @@ async def merge_source(
     merged_name = source.name
     merged_id = source.id
     await db.delete(source)
+    audit_actor = actor or current_user
+    details: dict[str, object] = {
+        "target_source_id": target.id,
+        "moved_count": len(rows),
+        "alias_count": alias_count,
+        "splits_stale_count": stale_count,
+    }
+    if audit_actor.id != current_user.id:
+        details["impersonated_user_id"] = current_user.id
+        details["impersonated_email"] = current_user.email
     await record_audit_log(
         db,
-        actor=current_user,
+        actor=audit_actor,
         action="sources.merge",
         target_type="source",
         target_id=merged_id,
         summary=f"Merged source '{merged_name}' into '{target.name}' ({len(rows)} paycheques)",
-        details={
-            "target_source_id": target.id,
-            "moved_count": len(rows),
-            "alias_count": alias_count,
-            "splits_stale_count": stale_count,
-        },
+        details=details,
     )
     await db.commit()
     return SourceMergeResponse(

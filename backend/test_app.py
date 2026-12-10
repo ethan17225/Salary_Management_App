@@ -5289,12 +5289,63 @@ async def test_forgot_and_reset_password_flow_rate_limit_and_revocation(
     assert expired.status_code == 400
 
     password_reset._attempts.clear()
+    # Different accounts from the same Next.js proxy IP must not lock each other out.
     codes = [
         (await client.post("/api/auth/forgot-password", json={"email": f"x{i}@example.com"}))
         .status_code
         for i in range(11)
     ]
-    assert codes[:10] == [200] * 10 and codes[10] == 429
+    assert codes == [200] * 11
+
+    # Same email stops sending after EMAIL_LIMIT_PER_HOUR while returning identical 200 responses.
+    sent.clear()
+    _, u_headers = await _make_user(db_session_factory, "cap@example.com")
+    for _ in range(4):
+        res = await client.post("/api/auth/forgot-password", json={"email": "cap@example.com"})
+        assert res.status_code == 200
+    assert len(sent) == password_reset.EMAIL_LIMIT_PER_HOUR
+
+    # Password change via profile and logout-all invalidate any unused reset tokens.
+    token_before_change = sent[-1][1].split("token=", 1)[1]
+    assert (
+        await client.put(
+            "/api/auth/profile",
+            headers=u_headers,
+            json={
+                "name": "Cap User",
+                "current_password": "Delete-me-123",
+                "new_password": "Changed-Pass-123!",
+            },
+        )
+    ).status_code == 200
+    assert (
+        await client.post(
+            "/api/auth/reset-password",
+            json={"token": token_before_change, "new_password": "Attacker-Pass-123!"},
+        )
+    ).status_code == 400
+
+    password_reset._attempts.clear()
+    sent.clear()
+    res_forgot = await client.post("/api/auth/forgot-password", json={"email": "cap@example.com"})
+    assert res_forgot.status_code == 200
+    token_before_logout = sent[-1][1].split("token=", 1)[1]
+    login2 = await client.post(
+        "/api/auth/login", json={"email": "cap@example.com", "password": "Changed-Pass-123!"}
+    )
+    assert login2.status_code == 200
+    assert (
+        await client.post(
+            "/api/auth/logout-all",
+            headers={"Authorization": f"Bearer {login2.json()['token']}"},
+        )
+    ).status_code == 200
+    assert (
+        await client.post(
+            "/api/auth/reset-password",
+            json={"token": token_before_logout, "new_password": "Attacker-Pass-456!"},
+        )
+    ).status_code == 400
     password_reset._attempts.clear()
 
 
@@ -5553,6 +5604,225 @@ async def test_google_link_unlink_register_remember_and_start_flags(
             "/api/auth/oauth/google/start", params={"intent": "signup"}, follow_redirects=False
         )
         assert closed.headers["location"].endswith("/register?oauth_error=registration_closed")
+
+
+@pytest.mark.asyncio
+async def test_password_reset_tls_race_admin_revocation_and_pruning(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import smtplib
+    import ssl
+
+    from src.auth import password_reset
+
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.test")
+    monkeypatch.setattr(settings, "SMTP_STARTTLS", True)
+    seen_contexts: list[object] = []
+
+    class _FakeSmtp:
+        def __init__(self, *_a: object, **_k: object) -> None:
+            pass
+
+        def __enter__(self) -> "_FakeSmtp":
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+        def starttls(self, *, context: object = None) -> None:
+            seen_contexts.append(context)
+
+        def send_message(self, _msg: object) -> None:
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", _FakeSmtp)
+    password_reset.send_reset_email("u@example.com", "https://example.com/reset?token=abc")
+    assert len(seen_contexts) == 1
+    assert isinstance(seen_contexts[0], ssl.SSLContext)
+    assert seen_contexts[0].verify_mode == ssl.CERT_REQUIRED
+    assert seen_contexts[0].check_hostname is True
+
+    # Atomic reset claim: concurrent calls on one token allow only one to succeed.
+    password_reset._attempts.clear()
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        password_reset, "send_reset_email", lambda to, link: sent.append((to, link))
+    )
+    uid, _ = await _make_user(db_session_factory, "race@example.com")
+    await client.post("/api/auth/forgot-password", json={"email": "race@example.com"})
+    raw = sent[0][1].split("token=", 1)[1]
+    r1, r2 = await asyncio.gather(
+        client.post(
+            "/api/auth/reset-password", json={"token": raw, "new_password": "Race-Pass-111"}
+        ),
+        client.post(
+            "/api/auth/reset-password", json={"token": raw, "new_password": "Race-Pass-222"}
+        ),
+    )
+    assert sorted([r1.status_code, r2.status_code]) == [200, 400]
+
+    # Admin password reset invalidates unused reset tokens too.
+    _, admin_headers = await _make_user(
+        db_session_factory, "reset-admin@example.com", role=UserRole.ADMIN.value
+    )
+    password_reset._attempts.clear()
+    sent.clear()
+    await client.post("/api/auth/forgot-password", json={"email": "race@example.com"})
+    raw2 = sent[0][1].split("token=", 1)[1]
+    upd = await client.put(
+        f"/api/system/users/{uid}",
+        headers=admin_headers,
+        json={"new_password": "Admin-Reset-Pass1!"},
+    )
+    assert upd.status_code == 200
+    assert (
+        await client.post(
+            "/api/auth/reset-password", json={"token": raw2, "new_password": "Old-Link-1"}
+        )
+    ).status_code == 400
+
+    # Rate limit map prunes expired keys once above cap.
+    password_reset._attempts.clear()
+    for i in range(password_reset._MAX_ATTEMPT_KEYS + 5):
+        password_reset._attempts[f"stale:{i}"].append(0.0)
+    assert password_reset._over_limit("fresh@example.com", 3, 10000.0) is False
+    assert len(password_reset._attempts) == 1
+
+
+@pytest.mark.asyncio
+async def test_demo_oauth_guard_maintenance_oauth_and_impersonation_audit_actor(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    from src.admin.models import AppSetting, AuditLog
+    from src.auth import oauth
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "google-client-123")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "google-secret-123")
+
+    # `client` is authenticated as the seeded demo account (demo@payday.local).
+    demo_start = await client.get(
+        "/api/auth/oauth/google/start",
+        params={"intent": "link"},
+        follow_redirects=False,
+    )
+    assert demo_start.status_code == 303
+    assert "oauth_error=demo_locked" in demo_start.headers["location"]
+    assert (await client.delete("/api/auth/oauth/google")).status_code == 403
+
+    # Impersonated backup, source merge, and import batch undo must audit the impersonator.
+    admin_id, admin_headers = await _make_user(
+        db_session_factory, "imp-admin@example.com", role=UserRole.ADMIN.value
+    )
+    victim_id, _ = await _make_user(db_session_factory, "imp-victim@example.com")
+    imp = await client.post(
+        f"/api/system/users/{victim_id}/impersonate", headers=admin_headers
+    )
+    assert imp.status_code == 200
+    imp_headers = {"Authorization": f"Bearer {imp.json()['token']}"}
+
+    src1 = (
+        await client.post(
+            "/api/sources",
+            headers=imp_headers,
+            json={"name": "MergeA", "kind": "job", "color": "#2563eb"},
+        )
+    ).json()["id"]
+    src2 = (
+        await client.post(
+            "/api/sources",
+            headers=imp_headers,
+            json={"name": "MergeB", "kind": "job", "color": "#16a34a"},
+        )
+    ).json()["id"]
+    assert (await client.get("/api/export/account.json", headers=imp_headers)).status_code == 200
+    assert (
+        await client.post(
+            f"/api/sources/{src1}/merge", headers=imp_headers, json={"target_source_id": src2}
+        )
+    ).status_code == 200
+    imp_batch = await client.post(
+        "/api/paycheques/import",
+        headers=imp_headers,
+        json={
+            "auto_create_sources": False,
+            "rows": [
+                {
+                    "source_name": "MergeB",
+                    "paid_on": "2026-10-01",
+                    "amount": "1000.00",
+                    "gross": None,
+                    "tax": None,
+                    "deductions": None,
+                    "hours": None,
+                    "note": None,
+                }
+            ],
+        },
+    )
+    assert imp_batch.status_code == 200
+    log_id = imp_batch.json()["import_log_id"]
+    assert (
+        await client.delete(f"/api/paycheques/import-batches/{log_id}", headers=imp_headers)
+    ).status_code == 200
+
+    async with db_session_factory() as session:
+        logs = (
+            await session.execute(
+                select(AuditLog).where(
+                    AuditLog.action.in_(
+                        ["account.export", "sources.merge", "paycheques.import_batch_undo"]
+                    )
+                )
+            )
+        ).scalars().all()
+        assert len(logs) == 3
+        for entry in logs:
+            assert entry.actor_user_id == admin_id
+            assert entry.actor_email == "imp-admin@example.com"
+
+    # Maintenance mode must not create new accounts during Google OAuth intent=signin.
+    async with db_session_factory() as session:
+        session.add(
+            AppSetting(
+                key="maintenance_mode",
+                value="true",
+                updated_at=datetime.now(UTC).isoformat(),
+            )
+        )
+        await session.commit()
+
+    start = await client.get("/api/auth/oauth/google/start", follow_redirects=False)
+    qs = parse_qs(urlparse(start.headers["location"]).query)
+
+    async def _fake_exchange(*_a: object, **_k: object) -> oauth.OAuthIdentity:
+        return oauth.OAuthIdentity(
+            provider="google",
+            subject="g-maint-new-user",
+            email="maint-new@example.com",
+            email_verified=True,
+            name="Maint",
+        )
+
+    monkeypatch.setattr(oauth, "exchange_google_code", _fake_exchange)
+    cb = await client.get(
+        "/api/auth/oauth/google/callback",
+        params={"code": "c", "state": qs["state"][0]},
+        cookies={oauth.OAUTH_STATE_COOKIE_NAME: start.cookies[oauth.OAUTH_STATE_COOKIE_NAME]},
+        follow_redirects=False,
+    )
+    assert cb.status_code == 303
+    assert "oauth_error=maintenance" in cb.headers["location"]
+    async with db_session_factory() as session:
+        created = (
+            await session.execute(select(User).where(User.email == "maint-new@example.com"))
+        ).scalar_one_or_none()
+        assert created is None
 
 
 if __name__ == "__main__":

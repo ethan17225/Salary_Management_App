@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, status
 
-from src.auth.dependencies import CurrentUserDep
+from src.auth.dependencies import AuthContextDep, CurrentUserDep
 from src.database import DBDep
 from src.models import CreatedResponse, ErrorResponse, OkResponse
 from src.sources import service
@@ -122,9 +122,9 @@ async def merge_source(
     source: ValidSourceDep,
     payload: SourceMergePayload,
     db: DBDep,
-    current_user: CurrentUserDep,
+    ctx: AuthContextDep,
 ) -> SourceMergeResponse:
-    return await service.merge_source(db, current_user, source, payload)
+    return await service.merge_source(db, ctx.user, source, payload, actor=ctx.effective_actor)
 
 
 @router.get(
