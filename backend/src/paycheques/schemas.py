@@ -173,6 +173,7 @@ class ParseResponse(CustomModel):
     rows: list[ParsedPaychequeRow]
     unmapped_columns: list[str] = Field(default_factory=list)
     sheets: list[ParsedSheetPreview] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
     parse_log_id: int | None = None
 
 

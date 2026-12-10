@@ -4080,5 +4080,143 @@ async def test_remember_me_session_persistence_and_logout_all(
         assert refreshed.token_version == 2
 
 
+@pytest.mark.asyncio
+async def test_pdf_page_cap_warning_for_ocr_and_text(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        extractors,
+        "pdf_extract",
+        lambda _content: ("Acme Corp Pay Date: 2026-11-15 Net Pay: $1,250.00", []),
+    )
+    monkeypatch.setattr(extractors, "count_pdf_pages", lambda _content: 16)
+    monkeypatch.setattr(extractors, "vision_available", lambda: False)
+
+    text_res = await _upload(client, "long_text.pdf", b"%PDF-1.7 fake")
+    assert text_res.status_code == 200
+    text_body = text_res.json()
+    assert text_body["parser_used"] == "pdf_text"
+    assert text_body["warnings"] == [
+        "Only the first 15 of 16 pages were read. Split the PDF to import the rest."
+    ]
+
+    monkeypatch.setattr(extractors, "pdf_extract", lambda _content: ("", []))
+    monkeypatch.setattr(extractors, "count_pdf_pages", lambda _content: 6)
+    monkeypatch.setattr(
+        extractors,
+        "ocr_text",
+        lambda _content, _mime, images=None: (
+            "Acme Corp\nPay Date: 2026-11-15\nNet Pay: $1,250.00",
+            0.9,
+        ),
+    )
+
+    ocr_res = await _upload(client, "long_scan.pdf", b"%PDF-1.7 fake")
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["parser_used"] == "ocr"
+    assert ocr_body["warnings"] == [
+        "Only the first 5 of 6 pages were read. Split the PDF to import the rest."
+    ]
+
+
+@pytest.mark.asyncio
+async def test_csv_export_import_roundtrip_unescapes_formula_prefixes_and_ignores_tax_reserve(
+    client: AsyncClient,
+) -> None:
+    from src.paycheques.utils import unescape_csv_cell
+
+    assert unescape_csv_cell("'=Acme") == "=Acme"
+    assert unescape_csv_cell("'+100") == "+100"
+    assert unescape_csv_cell("'-100") == "-100"
+    assert unescape_csv_cell("'@mention") == "@mention"
+    assert unescape_csv_cell("'O'Brien") == "'O'Brien"
+
+    src_resp = await client.post(
+        "/api/sources",
+        json={
+            "name": "=Acme",
+            "kind": "other",
+            "color": "#c2410c",
+            "is_tax_withheld": 0,
+            "tax_reserve_bps": 2500,
+        },
+    )
+    assert src_resp.status_code == 201
+    src_id = src_resp.json()["id"]
+
+    pay_resp = await client.post(
+        "/api/paycheques",
+        json={
+            "source_id": src_id,
+            "paid_on": "2026-10-01",
+            "amount": "1500.00",
+            "gross": "2000.00",
+            "tax": "450.00",
+            "deductions": "50.00",
+            "note": "=Bonus",
+        },
+    )
+    assert pay_resp.status_code == 201
+
+    export_resp = await client.get("/api/export.csv", params={"source_id": src_id})
+    assert export_resp.status_code == 200
+    csv_bytes = export_resp.content
+    assert b"'=Acme" in csv_bytes
+    assert b"'=Bonus" in csv_bytes
+
+    parse_resp = await _upload(client, "roundtrip.csv", csv_bytes)
+    assert parse_resp.status_code == 200
+    parsed = parse_resp.json()
+    assert parsed["unmapped_columns"] == []
+    assert parsed["rows"][0]["source_name"] == "=Acme"
+    assert parsed["rows"][0]["note"] == "=Bonus"
+
+    import_resp = await client.post(
+        "/api/paycheques/import",
+        json={"csv_text": csv_bytes.decode("utf-8"), "auto_create_sources": True},
+    )
+    assert import_resp.status_code == 200
+    imp = import_resp.json()
+    assert imp["imported_count"] == 0
+    assert imp["skipped_duplicates"] == 1
+    assert imp["created_sources"] == 0
+
+
+@pytest.mark.asyncio
+async def test_export_csv_money_search_matches_formatted_amounts_and_breakdown(
+    client: AsyncClient,
+) -> None:
+    src_resp = await client.post(
+        "/api/sources",
+        json={"name": "SearchCo", "kind": "job", "color": "#2563eb"},
+    )
+    assert src_resp.status_code == 201
+    src_id = src_resp.json()["id"]
+
+    await client.post(
+        "/api/paycheques",
+        json={
+            "source_id": src_id,
+            "paid_on": "2026-09-15",
+            "amount": "1500.00",
+            "gross": "2000.00",
+            "tax": "450.00",
+            "deductions": "50.00",
+            "note": "Regular pay",
+        },
+    )
+
+    for query in ("$1,500", "$2,000", "450", "50.00"):
+        resp = await client.get("/api/export.csv", params={"q": query})
+        assert resp.status_code == 200
+        assert b"SearchCo" in resp.content
+
+    miss = await client.get("/api/export.csv", params={"q": "$9,999"})
+    assert miss.status_code == 200
+    assert b"SearchCo" not in miss.content
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

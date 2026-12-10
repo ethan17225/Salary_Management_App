@@ -29,7 +29,12 @@ from src.paycheques.schemas import (
     PaychequeImportResponse,
     PaychequeUpdate,
 )
-from src.paycheques.utils import parse_cents, parse_optional_cents, validate_paystub_breakdown
+from src.paycheques.utils import (
+    parse_cents,
+    parse_optional_cents,
+    unescape_csv_cell,
+    validate_paystub_breakdown,
+)
 from src.sources.constants import MAX_SOURCE_NAME_LENGTH, SourceKind
 from src.sources.models import Source, SourceAlias
 
@@ -46,6 +51,35 @@ _IMPORT_COLORS = (
     "#be123c",
     "#64748b",
 )
+
+
+_MONEY_QUERY_RE = re.compile(r"^\d+(?:\.\d{0,2})?$")
+
+
+def _matches_paycheque_search(
+    q_lower: str,
+    source_name: str,
+    note: str,
+    paid_on: str,
+    amount_cents: int,
+    gross_cents: int | None,
+    tax_cents: int | None,
+    deductions_cents: int | None,
+) -> bool:
+    if not q_lower:
+        return True
+    money_strings = [
+        f"{c / 100:.2f}"
+        for c in (amount_cents, gross_cents, tax_cents, deductions_cents)
+        if c is not None
+    ]
+    haystack = f"{source_name} {note} {paid_on} {' '.join(money_strings)}".lower()
+    if q_lower in haystack:
+        return True
+    num_q = re.sub(r"[$,\s]", "", q_lower)
+    if _MONEY_QUERY_RE.fullmatch(num_q):
+        return any(num_q in m for m in money_strings)
+    return False
 
 
 def _safe_csv_cell(text: str) -> str:
@@ -308,10 +342,17 @@ async def build_export_csv(
         hours,
         note,
     ) in result.all():
-        if q_lower:
-            haystack = f"{source_name} {note} {amount_cents / 100:.2f} {paid_on}".lower()
-            if q_lower not in haystack:
-                continue
+        if q_lower and not _matches_paycheque_search(
+            q_lower,
+            source_name,
+            note,
+            paid_on,
+            amount_cents,
+            gross_cents,
+            tax_cents,
+            deductions_cents,
+        ):
+            continue
         reserve_cents = (
             (amount_cents * tax_reserve_bps + 5000) // 10000
             if not is_tax_withheld and tax_reserve_bps > 0 and not tax_cents
@@ -404,9 +445,9 @@ async def import_paycheques_batch(
             continue
 
         try:
-            source_name = str(
-                _pick_alias(norm, "source_name", "source", "employer") or ""
-            ).strip()
+            source_name = unescape_csv_cell(
+                str(_pick_alias(norm, "source_name", "source", "employer") or "").strip()
+            )
             if not source_name:
                 raise ValueError("Source name is required")
             if len(source_name) > MAX_SOURCE_NAME_LENGTH:
@@ -448,7 +489,7 @@ async def import_paycheques_batch(
                 if not math.isfinite(hours) or not (0 < hours < MAX_HOURS):
                     raise ValueError(ErrorCode.HOURS_OUT_OF_RANGE)
 
-            note = str(_pick_alias(norm, "note", "notes") or "").strip()
+            note = unescape_csv_cell(str(_pick_alias(norm, "note", "notes") or "").strip())
             if len(note) > MAX_NOTE_LENGTH:
                 raise ValueError(ErrorCode.NOTE_TOO_LONG)
 
@@ -485,7 +526,7 @@ async def import_paycheques_batch(
             if raw_source_val is None and len(raw_rows) == len(parse_log_rows):
                 log_row = parse_log_rows[row_num - 1]
                 raw_source_val = log_row.get("raw_source_name") or log_row.get("source_name")
-            raw_source_name = str(raw_source_val or "").strip()
+            raw_source_name = unescape_csv_cell(str(raw_source_val or "").strip())
             raw_key = raw_source_name.lower()
             if (
                 raw_source_name

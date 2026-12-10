@@ -32,7 +32,7 @@ from src.paycheques.import_logs import (
     truncate_text,
 )
 from src.paycheques.schemas import ParsedPaychequeRow, ParsedSheetPreview, ParseResponse
-from src.paycheques.utils import parse_cents, validate_paystub_breakdown
+from src.paycheques.utils import parse_cents, unescape_csv_cell, validate_paystub_breakdown
 from src.sources.constants import MAX_SOURCE_NAME_LENGTH
 
 DocType = Literal["paystub", "cheque", "deposit", "tabular"]
@@ -500,7 +500,7 @@ _ALIAS_TO_FIELD = {alias: field for field, aliases in FIELD_ALIASES.items() for 
 _SALARY_ALIASES = {"salary", "wages"}
 _IGNORED_TOTAL_COL_RE = re.compile(
     r"^(?:monthly\s+total|running\s+total|ytd\s+total|annual\s+total"
-    r"|yearly\s+total|cumulative|sum|total\s+paid)$",
+    r"|yearly\s+total|cumulative|sum|total\s+paid|tax\s+reserve)$",
     re.I,
 )
 _MONTH_MAP = {
@@ -1223,7 +1223,7 @@ def parse_table_with_sheets(
                 if gross is None and deductions == "0.00":
                     deductions = None
 
-                raw_src_cell = _clean_text(cell("source_name"))
+                raw_src_cell = unescape_csv_cell(_clean_text(cell("source_name")) or "") or None
                 if raw_src_cell:
                     src_resolved, src_raw = _resolve_source_name(
                         raw_src_cell, known_sources, source_aliases
@@ -1235,7 +1235,8 @@ def parse_table_with_sheets(
                     y_val, m_val = int(paid_on[:4]), int(paid_on[5:7])
                     last_ym_by_source[src_resolved.lower()] = (y_val, m_val)
 
-                note_text = _clean_text(cell("note")) or section_note
+                note_cell = _clean_text(cell("note"))
+                note_text = (unescape_csv_cell(note_cell) if note_cell else None) or section_note
                 all_rows.append(
                     check_row(
                         ParsedPaychequeRow(
@@ -2291,7 +2292,45 @@ async def _try_vision_parse(
         return None, images
 
 
+def _with_pdf_page_warning(resp: ParseResponse, total_pdf_pages: int) -> ParseResponse:
+    if total_pdf_pages <= 0:
+        return resp
+    if resp.parser_used == "pdf_text" and total_pdf_pages > extractors.MAX_PDF_TEXT_PAGES:
+        msg = (
+            f"Only the first {extractors.MAX_PDF_TEXT_PAGES} of {total_pdf_pages} pages were read. "
+            "Split the PDF to import the rest."
+        )
+        return resp.model_copy(update={"warnings": [*resp.warnings, msg]})
+    if resp.parser_used in {"vision", "ocr"} and total_pdf_pages > extractors.MAX_OCR_PAGES:
+        msg = (
+            f"Only the first {extractors.MAX_OCR_PAGES} of {total_pdf_pages} pages were read. "
+            "Split the PDF to import the rest."
+        )
+        return resp.model_copy(update={"warnings": [*resp.warnings, msg]})
+    return resp
+
+
 async def parse_upload(
+    content: bytes,
+    filename: str,
+    known_sources: Sequence[str] = (),
+    source_aliases: Mapping[str, str] | None = None,
+    trace: PipelineTrace | None = None,
+) -> ParseResponse:
+    resp = await _parse_upload_inner(
+        content,
+        filename,
+        known_sources=known_sources,
+        source_aliases=source_aliases,
+        trace=trace,
+    )
+    if resp.detected_mime == PDF:
+        total_pages = await asyncio.to_thread(extractors.count_pdf_pages, content)
+        return _with_pdf_page_warning(resp, total_pages)
+    return resp
+
+
+async def _parse_upload_inner(
     content: bytes,
     filename: str,
     known_sources: Sequence[str] = (),

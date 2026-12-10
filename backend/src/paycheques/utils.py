@@ -79,3 +79,14 @@ def parse_tax_reserve_bps(val: object) -> int:
         raise ValueError("tax_reserve_bps must be between 0 and 6000 (0% to 60%)")
     return bps
 
+
+_CSV_ESCAPED_FORMULA_CHARS = ("=", "+", "-", "@")
+
+
+def unescape_csv_cell(text: str) -> str:
+    """Strip a single leading apostrophe added to neutralize CSV formula prefixes."""
+    if len(text) >= 2 and text[0] == "'" and text[1] in _CSV_ESCAPED_FORMULA_CHARS:
+        return text[1:]
+    return text
+
+

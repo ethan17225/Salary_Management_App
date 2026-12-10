@@ -30,6 +30,14 @@ OCR_PDF_SCALE = 1.75
 MAX_LLM_CHARS = 1800
 
 
+def count_pdf_pages(content: bytes) -> int:
+    try:
+        with pdfplumber.open(io.BytesIO(content)) as pdf:
+            return len(pdf.pages)
+    except Exception:
+        return 0
+
+
 def pdf_extract(content: bytes) -> tuple[str, list[list[list[str | None]]]]:
     texts: list[str] = []
     tables: list[list[list[str | None]]] = []
