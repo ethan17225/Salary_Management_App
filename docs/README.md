@@ -35,7 +35,9 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [15 — Import Batch Undo & Ledger Bulk Actions](./specs/15-import-batch-undo-and-bulk-actions.md) | `shipped` | 2026-12-10 |
 | [16 — Multi-File Import, Complete Review & Duplicate Preview](./specs/16-multi-file-import-and-review.md) | `shipped` | 2026-12-10 |
 | [17 — Source Merge, Guided Archive & Alias Manager](./specs/17-source-merge-and-alias-manager.md) | `shipped` | 2026-12-10 |
+| [18 — Full JSON Account Backup + Self-Service Deletion](./specs/18-account-backup-and-deletion.md) | `shipped` | 2026-12-10 |
 | [19 — Display Currency Preference (No FX)](./specs/19-display-currency-preference.md) | `shipped` | 2026-12-10 |
+| [20 — Forgot / Reset Password (SMTP-Gated)](./specs/20-password-reset.md) | `shipped` | 2026-12-10 |
 | [25 — Tax-Year Summary CSV Export](./specs/25-tax-year-summary-export.md) | `shipped` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
@@ -71,6 +73,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Import batch link (`paycheques.import_log_id`) and all-or-nothing bulk actions](./decisions/2026-12-10-import-batch-link-and-bulk-actions.md) (`2026-12-10`)
 - [Source merge semantics (move, then delete; no schema change)](./decisions/2026-12-10-source-merge-semantics.md) (`2026-12-10`)
 - [Display currency preference without FX](./decisions/2026-12-10-display-currency-no-fx.md) (`2026-12-10`)
+- [Password reset over stdlib SMTP with hashed single-use tokens](./decisions/2026-12-10-password-reset-stdlib-smtp.md) (`2026-12-10`)
 
 ## Deployment (`deployment/`)
 

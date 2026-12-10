@@ -217,9 +217,9 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 5 — Account Ownership & Launch Readiness
 | ✓ | ID | Item | Artifact |
 |---|---|---|---|
-| [~] | F18 | Full JSON account backup + self-service deletion | `docs/specs/18-account-backup-and-deletion.md` |
+| [x] | F18 | Full JSON account backup + self-service deletion | `docs/specs/18-account-backup-and-deletion.md` |
 | [x] | F19 | Display currency preference (no FX) | `docs/specs/19-display-currency-preference.md` + ADR |
-| [~] | F20 | Forgot / reset password (SMTP-gated) | `docs/specs/20-password-reset.md` + ADR |
+| [x] | F20 | Forgot / reset password (SMTP-gated) | `docs/specs/20-password-reset.md` + ADR |
 
 ### Wave 6 — Nice-to-Have
 | ✓ | ID | Item | Artifact |

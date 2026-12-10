@@ -1,5 +1,5 @@
 ---
-status: active
+status: shipped
 date: 2026-12-10
 plan: docs/plans/2026-12-product-ux-roadmap/plan.md
 resolves: [F20]
@@ -56,11 +56,11 @@ Resolved:
 2. OAuth-only users without a password are silently skipped (approved).
 
 ## Tasks
-- [ ] Task: Alembic 0008 + SQLite + migration script; SMTP config; forgot/reset endpoints; providers flag; tests.
+- [x] Task: Alembic 0008 + SQLite + migration script; SMTP config; forgot/reset endpoints; providers flag; tests.
   - Acceptance: Three new backend tests pass on SQLite; `alembic upgrade head` on Postgres.
   - Verify: `cd backend && .venv/bin/python -m pytest && ruff check .`
   - Files: `backend/alembic/versions/0008_password_reset_tokens.py`, `backend/src/{config.py,database.py,auth/*.py}`, `backend/scripts/migrate_sqlite_to_postgres.py`, `backend/test_app.py`
-- [ ] Task: `/forgot-password` and `/reset-password` pages, login link, middleware public paths, env docs.
+- [x] Task: `/forgot-password` and `/reset-password` pages, login link, middleware public paths, env docs.
   - Acceptance: typecheck/build pass; pages render; link hidden when SMTP off.
   - Verify: `cd frontend && npm test && npm run typecheck && npm run build`
   - Files: `frontend/src/app/(auth)/{forgot-password,reset-password}/page.tsx`, `frontend/src/features/auth/*`, `frontend/src/middleware.ts`, `.env.example`, `README.md`, `docker-compose.yml`
