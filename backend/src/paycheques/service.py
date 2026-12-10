@@ -8,6 +8,7 @@ import re
 import time
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import delete, exists, func, select
@@ -77,18 +78,19 @@ def _matches_paycheque_search(
     gross_cents: int | None,
     tax_cents: int | None,
     deductions_cents: int | None,
+    reimbursement_cents: int | None = None,
 ) -> bool:
     if not q_lower:
         return True
     money_strings = [
         f"{c / 100:.2f}"
-        for c in (amount_cents, gross_cents, tax_cents, deductions_cents)
+        for c in (amount_cents, gross_cents, tax_cents, deductions_cents, reimbursement_cents)
         if c is not None
     ]
     haystack = f"{source_name} {note} {paid_on} {' '.join(money_strings)}".lower()
     if q_lower in haystack:
         return True
-    num_q = re.sub(r"[$,\s]", "", q_lower)
+    num_q = re.sub(r"[$€£,\s]", "", q_lower)
     if _MONEY_QUERY_RE.fullmatch(num_q):
         return any(num_q in m for m in money_strings)
     return False
@@ -457,24 +459,19 @@ async def create_paycheque(
         note=payload.note,
     )
     db.add(paycheque)
-    try:
-        await db.flush()
-        splits = build_paycheque_splits(paycheque, source, rules)
-        if splits:
-            db.add_all(splits)
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        if is_fk_violation(exc):
-            raise InvalidSourceReference() from exc
-        raise BadRequestError("Invalid paycheque data.") from exc
-    await db.refresh(paycheque)
-    return paycheque
+    await db.flush()
+    splits = build_paycheque_splits(paycheque, source, rules)
+    if splits:
+        db.add_all(splits)
+    return await _commit_paycheque(db, paycheque)
 
 
 async def update_paycheque(
     db: AsyncSession, paycheque: Paycheque, payload: PaychequeUpdate, user_id: int
 ) -> bool:
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(select(Paycheque.id).where(Paycheque.id == paycheque.id).with_for_update())
     source = await _assert_owned_source(db, payload.source_id, user_id)
     split_inputs_changed = (
         paycheque.source_id != payload.source_id
@@ -530,6 +527,9 @@ async def update_paycheque(
 async def recalculate_paycheque_splits(
     db: AsyncSession, paycheque: Paycheque, user_id: int
 ) -> list[PaychequeSplit]:
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(select(Paycheque.id).where(Paycheque.id == paycheque.id).with_for_update())
     source = await _assert_owned_source(db, paycheque.source_id, user_id)
     rules = await list_allocations(db, user_id)
     await db.execute(
@@ -541,13 +541,15 @@ async def recalculate_paycheque_splits(
     splits = build_paycheque_splits(paycheque, source, rules)
     if splits:
         db.add_all(splits)
+        await db.flush()
     await db.commit()
-    for s in splits:
-        await db.refresh(s)
     return splits
 
 
 async def backfill_missing_splits(db: AsyncSession, user_id: int) -> int:
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(select(User.id).where(User.id == user_id).with_for_update())
     has_split = exists().where(PaychequeSplit.paycheque_id == Paycheque.id)
     legacy_paycheques = (
         await db.execute(
@@ -729,16 +731,18 @@ async def build_export_csv(
             gross_cents,
             tax_cents,
             deductions_cents,
+            reimbursement_cents,
         ):
             continue
         row_splits = splits_map.get(paycheque_id)
         if row_splits:
             reserve_cents = sum(s.amount_cents for s in row_splits if s.kind == "tax_reserve")
         else:
-            reserve_cents = (
-                ((amount_cents - (reimbursement_cents or 0)) * tax_reserve_bps + 5000) // 10000
-                if not is_tax_withheld and tax_reserve_bps > 0 and not tax_cents
-                else 0
+            reserve_cents = compute_contractor_tax_reserve_cents(
+                amount_cents,
+                SimpleNamespace(is_tax_withheld=is_tax_withheld, tax_reserve_bps=tax_reserve_bps),
+                tax_cents,
+                reimbursement_cents,
             )
         writer.writerow(
             [
@@ -1213,9 +1217,10 @@ async def bulk_paycheques_action(
 
     assert payload.source_id is not None
     target_source = await _assert_owned_source(db, payload.source_id, user_id)
+    moved_count = sum(1 for r in rows if r.source_id != target_source.id)
     stale_count = await reassign_paycheques_to_source(db, user_id, rows, target_source)
     await db.commit()
-    return len(rows), stale_count
+    return moved_count, stale_count
 
 
 async def reassign_paycheques_to_source(
@@ -1228,11 +1233,16 @@ async def reassign_paycheques_to_source(
 
     Clears `import_hash` and re-splits with the target's reserve unless a split is completed.
     """
+    to_move = [r for r in rows if r.source_id != target_source.id]
+    if not to_move:
+        return 0
     rules = await list_allocations(db, user_id)
-    splits_by_pid = await load_splits_by_paycheque_ids(db, user_id, [r.id for r in rows])
+    splits_by_pid = await load_splits_by_paycheque_ids(db, user_id, [r.id for r in to_move])
 
     stale_count = 0
-    for row in rows:
+    delete_pids: list[int] = []
+    pending_rebuilds: list[Paycheque] = []
+    for row in to_move:
         row.source_id = target_source.id
         row.import_hash = None
         existing_splits = splits_by_pid.get(row.id, [])
@@ -1240,13 +1250,18 @@ async def reassign_paycheques_to_source(
             stale_count += 1
         else:
             if existing_splits:
-                await db.execute(
-                    delete(PaychequeSplit).where(
-                        PaychequeSplit.paycheque_id == row.id,
-                        PaychequeSplit.user_id == user_id,
-                    )
-                )
-            new_splits = build_paycheque_splits(row, target_source, rules)
-            if new_splits:
-                db.add_all(new_splits)
+                delete_pids.append(row.id)
+            pending_rebuilds.append(row)
+
+    if delete_pids:
+        await db.execute(
+            delete(PaychequeSplit).where(
+                PaychequeSplit.user_id == user_id,
+                PaychequeSplit.paycheque_id.in_(delete_pids),
+            )
+        )
+    for row in pending_rebuilds:
+        new_splits = build_paycheque_splits(row, target_source, rules)
+        if new_splits:
+            db.add_all(new_splits)
     return stale_count

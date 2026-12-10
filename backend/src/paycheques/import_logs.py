@@ -79,13 +79,24 @@ class PipelineTrace:
         )
 
 
+def _redact_row_dict(row: dict[str, Any]) -> dict[str, Any]:
+    out = dict(row)
+    for key in ("note", "source_name", "raw_source_name"):
+        val = out.get(key)
+        if isinstance(val, str):
+            out[key] = redact_pii(val)
+    return out
+
+
 def compact_parse_response(resp: ParseResponse) -> dict[str, Any]:
     data = resp.model_dump(mode="json")
     rows = data.get("rows")
-    if isinstance(rows, list) and len(rows) > MAX_STORED_ROWS:
-        data["rows_total"] = len(rows)
-        data["rows_truncated"] = True
-        data["rows"] = rows[:MAX_STORED_ROWS]
+    if isinstance(rows, list):
+        if len(rows) > MAX_STORED_ROWS:
+            data["rows_total"] = len(rows)
+            data["rows_truncated"] = True
+            rows = rows[:MAX_STORED_ROWS]
+        data["rows"] = [_redact_row_dict(r) if isinstance(r, dict) else r for r in rows]
     if isinstance(data.get("sheets"), list):
         data["sheets"] = [
             {k: v for k, v in s.items() if k != "raw_rows"}
@@ -99,7 +110,7 @@ def compact_submitted_rows(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return {
         "total_rows": len(rows),
         "truncated": len(rows) > MAX_STORED_ROWS,
-        "rows": list(rows[:MAX_STORED_ROWS]),
+        "rows": [_redact_row_dict(r) for r in rows[:MAX_STORED_ROWS]],
     }
 
 

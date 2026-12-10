@@ -33,11 +33,11 @@ Tracks all 34 findings from the post-roadmap code and security review (Waves A�
 - [x] #16 & #34b Update `migrate_sqlite_to_postgres.py` checksums & `test_migrate_sqlite_to_postgres_and_sequence_sync`, plus `init_db()` SQLite upgrade test
 
 ### Wave C — Backend Concurrency, Source Merge, Reassign, Search & Parser Hardening
-- [ ] #12 `merge_source` preserves fitting fixed/percentage rules under 10000 bps cap and fixes `alias_count`
-- [ ] #13 Lock `User`/`Paycheque` in `backfill_missing_splits`, `recalculate_paycheque_splits`, `update_paycheque`
-- [ ] #20 & #34c `VULN-008` Cap CSV/TSV/HTML rows & cols, validate `/parse/remap` mapping & parse errors, `redact_pii` on logged notes
-- [ ] #23 Search includes `reimbursement_cents` and `[$€£,\s]` in `_matches_paycheque_search`
-- [ ] #28 & #31 `reassign_paycheques_to_source` skips unchanged rows & batch-deletes splits; reuse `_commit_paycheque` & `compute_contractor_tax_reserve_cents`
+- [x] #12 `merge_source` preserves fitting fixed/percentage rules under 10000 bps cap and fixes `alias_count`
+- [x] #13 Lock `User`/`Paycheque` in `backfill_missing_splits`, `recalculate_paycheque_splits`, `update_paycheque`
+- [x] #20 & #34c `VULN-008` Cap CSV/TSV/HTML rows & cols, validate `/parse/remap` mapping & parse errors, `redact_pii` on logged notes
+- [x] #23 Search includes `reimbursement_cents` and `[$€£,\s]` in `_matches_paycheque_search`
+- [x] #28 & #31 `reassign_paycheques_to_source` skips unchanged rows & batch-deletes splits; reuse `_commit_paycheque` & `compute_contractor_tax_reserve_cents`
 
 ### Wave D — Frontend Financial Math, Allocations (F14 + F21) & Checklists
 - [ ] #8 Fix `computeAggregateTaxSummary` & `TaxesDashboard` bar for reimbursements (`coveredEarnedSpendableCents`, `totalUntaxedNetCents`) + `computeAggregateAllocations` legacy reimbursements

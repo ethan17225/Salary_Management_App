@@ -101,20 +101,41 @@ async def merge_source(
     if target is None:
         raise SourceNotFound()
 
-    # Target's own per-source rules win; otherwise the merged source's rules move over.
-    target_has_rules = (
+    # Move source's rules onto target when names don't collide and active % fits under 10000 bps.
+    target_rules = (
         await db.execute(
-            select(AllocationRule.id).where(
+            select(AllocationRule).where(
                 AllocationRule.user_id == user_id, AllocationRule.source_id == target.id
             )
         )
-    ).first() is not None
-    if not target_has_rules:
+    ).scalars().all()
+    source_rules = (
         await db.execute(
-            update(AllocationRule)
+            select(AllocationRule)
             .where(AllocationRule.user_id == user_id, AllocationRule.source_id == source.id)
-            .values(source_id=target.id)
+            .order_by(AllocationRule.sort_order.asc(), AllocationRule.id.asc())
         )
+    ).scalars().all()
+    target_names = {r.name.strip().lower() for r in target_rules}
+    target_active_bps = sum(r.weight_bps or 0 for r in target_rules if r.active == 1)
+    dropped_rules_count = 0
+    for rule in source_rules:
+        norm = rule.name.strip().lower()
+        if norm in target_names:
+            dropped_rules_count += 1
+            continue
+        if rule.fixed_cents is not None:
+            rule.source_id = target.id
+            target_names.add(norm)
+            continue
+        assert rule.weight_bps is not None
+        if rule.active == 0 or target_active_bps + rule.weight_bps <= 10_000:
+            rule.source_id = target.id
+            target_names.add(norm)
+            if rule.active == 1:
+                target_active_bps += rule.weight_bps
+        else:
+            dropped_rules_count += 1
 
     rows = (
         await db.execute(
@@ -125,6 +146,13 @@ async def merge_source(
     ).scalars().all()
     stale_count = await reassign_paycheques_to_source(db, user_id, rows, target)
 
+    # Delete any alias matching target.name before counting moved aliases so alias_count is exact.
+    await db.execute(
+        delete(SourceAlias).where(
+            SourceAlias.user_id == user_id,
+            func.lower(SourceAlias.raw_name) == target.name.strip().lower(),
+        )
+    )
     # Alias names are unique per user, so moving them can't collide; only the name alias can.
     moved_aliases = await db.execute(
         update(SourceAlias)
@@ -146,12 +174,6 @@ async def merge_source(
         else:
             db.add(SourceAlias(user_id=user_id, raw_name=source.name, source_id=target.id))
             alias_count += 1
-    await db.execute(
-        delete(SourceAlias).where(
-            SourceAlias.user_id == user_id,
-            func.lower(SourceAlias.raw_name) == target.name.strip().lower(),
-        )
-    )
 
     await db.flush()
     merged_name = source.name
@@ -163,6 +185,7 @@ async def merge_source(
         "moved_count": len(rows),
         "alias_count": alias_count,
         "splits_stale_count": stale_count,
+        "dropped_rules_count": dropped_rules_count,
     }
     if audit_actor.id != current_user.id:
         details["impersonated_user_id"] = current_user.id
@@ -178,7 +201,10 @@ async def merge_source(
     )
     await db.commit()
     return SourceMergeResponse(
-        moved_count=len(rows), alias_count=alias_count, splits_stale_count=stale_count
+        moved_count=len(rows),
+        alias_count=alias_count,
+        splits_stale_count=stale_count,
+        dropped_rules_count=dropped_rules_count,
     )
 
 

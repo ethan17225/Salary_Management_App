@@ -98,6 +98,7 @@ class SourceMergeResponse(CustomModel):
     moved_count: int
     alias_count: int
     splits_stale_count: int
+    dropped_rules_count: int = 0
 
 
 class SourceAliasResponse(CustomModel):

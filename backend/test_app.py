@@ -4995,6 +4995,7 @@ async def test_source_merge_moves_paycheques_aliases_and_deletes_source(
         "moved_count": 2,
         "alias_count": 2,
         "splits_stale_count": 1,
+        "dropped_rules_count": 0,
     }
 
     sources = {s["id"]: s for s in (await client.get("/api/sources")).json()}
@@ -6033,6 +6034,197 @@ async def test_per_scope_allocation_names_and_reimbursement_db_check(
         with pytest.raises(IntegrityError):
             await session.commit()
         await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_merge_source_preserves_fitting_rules_and_bulk_reassign_skips_same_source(
+    client: AsyncClient,
+) -> None:
+    tgt = (
+        await client.post(
+            "/api/sources", json={"name": "Main Job", "kind": "job", "color": "#2563eb"}
+        )
+    ).json()["id"]
+    src = (
+        await client.post(
+            "/api/sources", json={"name": "Side Gig", "kind": "job", "color": "#16a34a"}
+        )
+    ).json()["id"]
+
+    # Target: 40% Parking + paused. Source: Fixed Rent, 20% Side, clashing Parking, 50% Overflow.
+    assert (
+        await client.post(
+            "/api/allocations",
+            json={
+                "name": "Parking",
+                "category": "essentials",
+                "percentage": 40,
+                "source_id": tgt,
+                "color": "#2563eb",
+            },
+        )
+    ).status_code == 201
+    assert (
+        await client.post(
+            "/api/allocations",
+            json={
+                "name": "Paused Target",
+                "category": "savings",
+                "percentage": 95,
+                "source_id": tgt,
+                "color": "#0d9488",
+                "active": 0,
+            },
+        )
+    ).status_code == 201
+    for body in (
+        {
+            "name": "Rent",
+            "category": "essentials",
+            "fixed_cents": 50000,
+            "source_id": src,
+            "color": "#E85D3F",
+            "sort_order": 1,
+        },
+        {
+            "name": "Side Savings",
+            "category": "savings",
+            "percentage": 20,
+            "source_id": src,
+            "color": "#16a34a",
+            "sort_order": 2,
+        },
+        {
+            "name": "Parking",
+            "category": "essentials",
+            "percentage": 30,
+            "source_id": src,
+            "color": "#d97706",
+            "sort_order": 3,
+        },
+        {
+            "name": "Overflow",
+            "category": "lifestyle",
+            "percentage": 50,
+            "source_id": src,
+            "color": "#64748b",
+            "sort_order": 4,
+        },
+    ):
+        assert (await client.post("/api/allocations", json=body)).status_code == 201
+
+    merged = await client.post(
+        f"/api/sources/{src}/merge", json={"target_source_id": tgt, "keep_name_as_alias": True}
+    )
+    assert merged.status_code == 200
+    assert merged.json()["dropped_rules_count"] == 2
+    assert merged.json()["alias_count"] == 1
+
+    rules = (await client.get("/api/allocations")).json()["allocations"]
+    tgt_names = sorted(r["name"] for r in rules if r["source_id"] == tgt)
+    assert tgt_names == ["Parking", "Paused Target", "Rent", "Side Savings"]
+
+    # Bulk reassign skips paycheques already on target_source and preserves their splits/hash.
+    imp = await client.post(
+        "/api/paycheques/import",
+        json={
+            "auto_create_sources": False,
+            "rows": [
+                {"source_name": "Main Job", "paid_on": "2026-10-01", "amount": "1000.00"},
+                {"source_name": "Kung Fu Tea", "paid_on": "2026-10-02", "amount": "900.00"},
+            ],
+        },
+    )
+    assert imp.status_code == 200
+    all_ps = (await client.get("/api/paycheques")).json()
+    main_p = next(p for p in all_ps if p["source_id"] == tgt and p["paid_on"] == "2026-10-01")
+    kft_p = next(p for p in all_ps if p["paid_on"] == "2026-10-02")
+    split_id = main_p["splits"][0]["id"]
+    assert (
+        await client.patch(
+            f"/api/paycheques/{main_p['id']}/splits/{split_id}", json={"completed": True}
+        )
+    ).status_code == 200
+
+    bulk = await client.post(
+        "/api/paycheques/bulk",
+        json={"action": "reassign", "ids": [main_p["id"], kft_p["id"]], "source_id": tgt},
+    )
+    assert bulk.status_code == 200
+    assert bulk.json()["affected_count"] == 1
+    assert bulk.json()["splits_stale_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_csv_caps_remap_validation_search_reimbursement_and_pii_log_redaction(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    from src.paycheques.models import ImportPipelineLog
+    from src.paycheques.parsers import _MAX_SPREADSHEET_ROWS, _read_sheets
+
+    # CSV and HTML tables are capped at _MAX_SPREADSHEET_ROWS rows.
+    big_csv = "\n".join(["date,amount,source"] + ["2026-01-01,10.00,Co" for _ in range(10050)])
+    sheets = _read_sheets(big_csv.encode("utf-8"), "text/csv")
+    assert len(sheets[0][1]) == _MAX_SPREADSHEET_ROWS
+
+    # /parse/remap validates bad ZIPs and invalid mapping payloads as 400 instead of 500.
+    bad_zip = await client.post(
+        "/api/paycheques/parse/remap",
+        files={"file": ("broken.xlsx", b"PK\x03\x04not-a-valid-zip", "application/octet-stream")},
+        data={"sheet_name": "Sheet1", "override_json": "{}"},
+    )
+    assert bad_zip.status_code == 400
+
+    csv_bytes = b"date,amount,source\n2026-01-01,100.00,Kung Fu Tea\n"
+    bad_map = await client.post(
+        "/api/paycheques/parse/remap",
+        files={"file": ("ok.csv", csv_bytes, "text/csv")},
+        data={"sheet_name": "Sheet", "override_json": '{"mapping": [1, 2]}'},
+    )
+    assert bad_map.status_code == 400
+
+    # Export CSV search matches reimbursement_cents and euro/pound symbols.
+    src_id = (await client.get("/api/sources")).json()[0]["id"]
+    assert (
+        await client.post(
+            "/api/paycheques",
+            json={
+                "source_id": src_id,
+                "paid_on": "2026-11-28",
+                "amount": "1650.00",
+                "gross": "2000.00",
+                "tax": "400.00",
+                "deductions": "100.00",
+                "reimbursement": "150.00",
+                "note": "Expense 123456789",
+            },
+        )
+    ).status_code == 201
+    exp = await client.get("/api/export.csv", params={"q": "€150.00"})
+    assert exp.status_code == 200
+    assert "1650.00" in exp.text and "150.00" in exp.text
+
+    # PII inside imported notes is redacted in import_pipeline_logs.
+    imp = await client.post(
+        "/api/paycheques/import",
+        json={
+            "auto_create_sources": False,
+            "rows": [
+                {
+                    "source_name": "Kung Fu Tea",
+                    "paid_on": "2026-11-29",
+                    "amount": "500.00",
+                    "note": "Acct 123456789 SIN 123-456-789",
+                }
+            ],
+        },
+    )
+    assert imp.status_code == 200
+    async with db_session_factory() as session:
+        log_row = await session.get(ImportPipelineLog, imp.json()["import_log_id"])
+        assert log_row is not None
+        assert "123456789" not in log_row.steps_json
+        assert "123-456-789" not in log_row.steps_json
 
 
 if __name__ == "__main__":

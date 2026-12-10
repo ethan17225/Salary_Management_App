@@ -4,6 +4,7 @@ the user reviews the rows and commits them through the existing POST /api/payche
 import asyncio
 import csv
 import io
+import itertools
 import logging
 import re
 import time
@@ -576,9 +577,15 @@ class _HtmlTableParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         del attrs
+        if len(self.rows) >= _MAX_SPREADSHEET_ROWS:
+            return
         if tag == "tr":
             self._row = []
-        elif tag in {"td", "th"} and self._row is not None:
+        elif (
+            tag in {"td", "th"}
+            and self._row is not None
+            and len(self._row) < _MAX_SPREADSHEET_COLS
+        ):
             self._cell = []
 
     def handle_data(self, data: str) -> None:
@@ -590,7 +597,7 @@ class _HtmlTableParser(HTMLParser):
             self._row.append(" ".join("".join(self._cell).split()))
             self._cell = None
         elif tag == "tr" and self._row is not None:
-            if any(str(c).strip() for c in self._row):
+            if len(self.rows) < _MAX_SPREADSHEET_ROWS and any(str(c).strip() for c in self._row):
                 self.rows.append(self._row)
             self._row = None
 
@@ -714,7 +721,13 @@ def _read_sheets(content: bytes, mime: str) -> list[tuple[str | None, list[list[
             delimiter = "\t"
         else:
             delimiter = ","
-    return [(None, list(csv.reader(io.StringIO(text), delimiter=delimiter)))]
+    rows = [
+        row[:_MAX_SPREADSHEET_COLS]
+        for row in itertools.islice(
+            csv.reader(io.StringIO(text), delimiter=delimiter), _MAX_SPREADSHEET_ROWS
+        )
+    ]
+    return [(None, rows)]
 
 
 def _norm_header_key(name: object) -> str:
@@ -1275,11 +1288,15 @@ def _process_tabular_sheets(
                 start_idx = header_row_index + 1 if header_row_index >= 0 else 0
                 ov_body = sec_rows[start_idx:]
 
-                raw_mapping = ov.get("mapping") or {}
+                raw_mapping = ov.get("mapping")
+                if raw_mapping is None:
+                    raw_mapping = {}
+                elif not isinstance(raw_mapping, Mapping):
+                    raise BadRequestError("Remap mapping must be an object.")
                 ov_cols: dict[str, int] = {}
                 ov_multi: dict[str, list[int]] = {"tax": [], "deductions": []}
                 for field, col_idx in raw_mapping.items():
-                    if isinstance(col_idx, int) and col_idx >= 0:
+                    if isinstance(col_idx, int) and not isinstance(col_idx, bool) and col_idx >= 0:
                         if field in ("tax", "deductions"):
                             ov_multi[field] = [col_idx]
                         else:
@@ -1392,17 +1409,24 @@ def remap_sheet_rows(
     known_sources: Sequence[str] = (),
     source_aliases: Mapping[str, str] | None = None,
 ) -> tuple[list[ParsedPaychequeRow], int]:
-    mime = detect_mime(content, filename)
-    if mime not in {CSV, TSV, XLSX}:
-        raise BadRequestError("Only spreadsheets can be remapped.")
-    _, _, _, remapped = _process_tabular_sheets(
-        content,
-        mime,
-        known_sources,
-        source_aliases,
-        remap_sheet_name=sheet_name,
-        remap_override=override,
-    )
+    try:
+        mime = detect_mime(content, filename)
+        if mime not in {CSV, TSV, XLSX}:
+            raise BadRequestError("Only spreadsheets can be remapped.")
+        _, _, _, remapped = _process_tabular_sheets(
+            content,
+            mime,
+            known_sources,
+            source_aliases,
+            remap_sheet_name=sheet_name,
+            remap_override=override,
+        )
+    except AppError:
+        raise
+    except (UnsupportedFileType, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as exc:
+        raise BadRequestError(
+            "Couldn't read this file. Check that it isn't damaged or password-protected."
+        ) from exc
     if remapped is None:
         raise BadRequestError(f"Sheet '{sheet_name}' not found.")
     return remapped
