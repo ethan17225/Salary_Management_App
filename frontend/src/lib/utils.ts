@@ -16,6 +16,7 @@ const CURRENCY_LOCALE: Record<Currency, string> = {
 };
 
 export interface Money {
+  symbol: string;
   fmt: (cents: number) => string;
   formatDollars: (dollars: number) => string;
   shortCurrency: (val: number | string) => string;
@@ -33,13 +34,16 @@ export function moneyFormatter(currency: Currency = 'CAD'): Money {
   const nf = new Intl.NumberFormat(CURRENCY_LOCALE[currency], { style: 'currency', currency });
   const symbol = nf.formatToParts(0).find((p) => p.type === 'currency')?.value ?? '$';
   const money: Money = {
+    symbol,
     fmt: (cents) => nf.format(cents / 100),
     formatDollars: (dollars) => nf.format(dollars),
     shortCurrency: (val) => {
       const v = Number(val);
-      return v >= 1000
-        ? `${symbol}${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k`
-        : `${symbol}${Math.round(v)}`;
+      const sign = v < 0 ? '-' : '';
+      const abs = Math.abs(v);
+      return abs >= 1000
+        ? `${sign}${symbol}${(abs / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`
+        : `${sign}${symbol}${Math.round(abs)}`;
     },
   };
   moneyCache.set(currency, money);
@@ -135,6 +139,15 @@ export const dateLabel = (
   opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }
 ): string => parseDate(s).toLocaleDateString('en-CA', opts);
 
+export function localDateLabel(
+  isoTimestamp: string,
+  opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+): string {
+  const d = new Date(isoTimestamp);
+  if (Number.isNaN(d.getTime())) return dateLabel(isoTimestamp.slice(0, 10), opts);
+  return d.toLocaleDateString('en-CA', opts);
+}
+
 export const monthLabel = (ym: string): string =>
   dateLabel(`${ym}-01`, { month: 'long', year: 'numeric' });
 
@@ -192,19 +205,31 @@ const MONEY_QUERY_RE = /^\d+(?:\.\d{0,2})?$/;
 export function matchesPaychequeSearch(
   p: Pick<
     Paycheque,
-    'paid_on' | 'amount_cents' | 'gross_cents' | 'tax_cents' | 'deductions_cents' | 'note'
+    | 'paid_on'
+    | 'amount_cents'
+    | 'gross_cents'
+    | 'tax_cents'
+    | 'deductions_cents'
+    | 'reimbursement_cents'
+    | 'note'
   >,
   sourceName: string,
   query: string
 ): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const moneyStrings = [p.amount_cents, p.gross_cents, p.tax_cents, p.deductions_cents]
+  const moneyStrings = [
+    p.amount_cents,
+    p.gross_cents,
+    p.tax_cents,
+    p.deductions_cents,
+    p.reimbursement_cents,
+  ]
     .filter((c): c is number => typeof c === 'number')
     .map((c) => (c / 100).toFixed(2));
   const haystack = `${sourceName} ${p.note ?? ''} ${p.paid_on} ${moneyStrings.join(' ')}`.toLowerCase();
   if (haystack.includes(q)) return true;
-  const numQ = q.replace(/[$,\s]/g, '');
+  const numQ = q.replace(/[$€£,\s]/g, '');
   if (MONEY_QUERY_RE.test(numQ)) {
     return moneyStrings.some((m) => m.includes(numQ));
   }

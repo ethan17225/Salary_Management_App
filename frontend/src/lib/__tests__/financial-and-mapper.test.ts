@@ -423,6 +423,12 @@ test('matchesPaychequeSearch matches formatted money, breakdown fields, and igno
   assert.equal(matchesPaychequeSearch(row, 'Acme', '450'), true);
   assert.equal(matchesPaychequeSearch(row, 'Acme', '50.00'), true);
   assert.equal(matchesPaychequeSearch(row, 'Acme', 'undefined'), false);
+  assert.equal(
+    matchesPaychequeSearch({ ...row, reimbursement_cents: 15_000 }, 'Acme', '€150.00'),
+    true
+  );
+  assert.equal(moneyFormatter('CAD').shortCurrency(-1500), '-$1.5k');
+  assert.equal(moneyFormatter('EUR').symbol, '€');
 });
 
 test('LRM and contractor tax reserve match shared parity vectors', () => {
@@ -733,6 +739,73 @@ test('reimbursements let net exceed gross and stay out of retention and reserve 
   };
   assert.equal(importRowSchema.safeParse(row).success, false);
   assert.equal(importRowSchema.safeParse({ ...row, reimbursement: '150.00' }).success, true);
+  // Net-only row with reimbursement >= amount must fail client validation before submit.
+  assert.equal(
+    importRowSchema.safeParse({
+      source_name: 'Acme', raw_source_name: 'Acme', paid_on: '2026-08-01', amount: '500.00',
+      gross: null, tax: null, deductions: null, reimbursement: '500.00', hours: null, note: null,
+      confidence: 1, warnings: [],
+    }).success,
+    false
+  );
+
+  // Float-prone decimals must pass integer-cent validation.
+  assert.equal(
+    savePaychequeSchema.safeParse({
+      source_id: 1, amount: '1500.40', gross: '1350.30', tax: '0.00', deductions: '0.00',
+      reimbursement: '150.10', paid_on: '2026-08-01', hours: '', note: '',
+    }).success,
+    true
+  );
+
+  // Aggregate retention & bar segments exclude reimbursements even when net > gross.
+  const aggTax = computeAggregateTaxSummary(
+    [
+      {
+        id: 10,
+        source_id: 1,
+        paid_on: '2026-08-01',
+        amount_cents: 210_000,
+        gross_cents: 200_000,
+        tax_cents: 40_000,
+        deductions_cents: 10_000,
+        reimbursement_cents: 60_000,
+      },
+      {
+        id: 11,
+        source_id: 2,
+        paid_on: '2026-08-02',
+        amount_cents: 110_000,
+        reimbursement_cents: 10_000,
+      },
+    ],
+    new Map([[2, contractor]])
+  );
+  assert.equal(aggTax.netRetentionRateBps, 7667);
+  assert.equal(aggTax.effectiveDeductionRateBps, 2333);
+  assert.equal(aggTax.totalUntaxedNetCents, 100_000);
+  assert.equal(aggTax.totalTrueSpendableNetCents, 300_000);
+
+  // Legacy aggregate allocations must exclude reimbursement from contractor tax reserve.
+  const aggAlloc = computeAggregateAllocations(
+    [{ id: 11, source_id: 2, amount_cents: 110_000, reimbursement_cents: 10_000 }],
+    [{ id: 1, name: 'Save', category: 'savings', weight_bps: 10000, color: '#16a34a', sort_order: 1, active: 1 }],
+    new Map([[2, contractor]])
+  );
+  assert.equal(aggAlloc.totalTaxReserveCents, 20_000);
+  assert.equal(aggAlloc.totalAllocatedCents, 90_000);
+
+  // Batch schema accepts fixed buckets and validates 100% cap per scope.
+  assert.equal(
+    batchAllocationRulesSchema.safeParse({
+      rules: [
+        { id: 1, fixed_amount: 1500, source_id: null, active: true, sort_order: 1 },
+        { id: 2, percentage: 100, source_id: null, active: true, sort_order: 2 },
+        { id: 3, percentage: 100, source_id: 7, active: true, sort_order: 3 },
+      ],
+    }).success,
+    true
+  );
 });
 
 test('resolveYearFilter lands on the latest year with pay when the current year is empty', () => {

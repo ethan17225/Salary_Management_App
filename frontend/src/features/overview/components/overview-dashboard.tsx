@@ -134,7 +134,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
     for (const p of paycheques) {
       if (p.paid_on < cutoff || !p.splits?.length) continue;
       for (const s of p.splits) {
-        if (!s.completed_at) count += 1;
+        if (s.kind === 'bucket' && s.amount_cents > 0 && !s.completed_at) count += 1;
       }
     }
     return count;

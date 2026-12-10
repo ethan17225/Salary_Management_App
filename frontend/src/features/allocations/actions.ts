@@ -113,7 +113,8 @@ export async function batchUpdateAllocationsAction(
     const res = await db.request<{ allocations: unknown[] }>('PUT', 'allocations/batch', {
       rules: parsed.data.rules.map((r) => ({
         id: r.id,
-        weight_bps: Math.round(r.percentage * 100),
+        weight_bps: r.fixed_amount == null ? Math.round((r.percentage ?? 0) * 100) : null,
+        fixed_cents: r.fixed_amount == null ? null : Math.round(r.fixed_amount * 100),
         active: r.active ? 1 : 0,
         sort_order: r.sort_order,
       })),

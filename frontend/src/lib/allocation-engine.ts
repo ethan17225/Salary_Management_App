@@ -151,6 +151,7 @@ export function computeAggregateAllocations(
     amount_cents: number;
     gross_cents?: number | null;
     tax_cents?: number | null;
+    reimbursement_cents?: number | null;
     splits?: PaychequeSplit[];
   }>,
   rules: AllocationRule[],
@@ -250,6 +251,7 @@ export function computeAggregateAllocations(
           amount_cents: p.amount_cents,
           gross_cents: p.gross_cents,
           tax_cents: p.tax_cents,
+          reimbursement_cents: p.reimbursement_cents,
         },
         src as Source | undefined
       );

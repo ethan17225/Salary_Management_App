@@ -12,7 +12,11 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { SessionErrorBanner } from '@/components/ui/session-error-banner';
-import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
+import {
+  allocateCentsLargestRemainder,
+  rulesForSource,
+  type AllocationRule,
+} from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
 import { advancePayDate, computeUpcomingPaydays, iso } from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
@@ -108,7 +112,7 @@ export function PaychequeDialog({
     setSessionExpired(false);
     setPending(null);
     setStaleSplitPaychequeId(null);
-    setShowDrawer(initGrossCents != null);
+    setShowDrawer(initGrossCents != null || initReimbCents != null);
     setNetAutoSynced(initGrossCents != null ? hasExactBreakdown : true);
     setPayForm({
       id: p ? p.id : null,
@@ -147,9 +151,10 @@ export function PaychequeDialog({
   const expectedNet =
     Number.isFinite(grossNum) &&
     grossNum > 0 &&
-    (payForm.tax !== '' || payForm.deductions !== '') &&
+    (payForm.tax !== '' || payForm.deductions !== '' || payForm.reimbursement !== '') &&
     Number.isFinite(taxNum) &&
-    Number.isFinite(dedNum)
+    Number.isFinite(dedNum) &&
+    grossNum - taxNum - dedNum > 0
       ? Math.round((grossNum - taxNum - dedNum + reimbNum) * 100) / 100
       : null;
 
@@ -172,9 +177,10 @@ export function PaychequeDialog({
         if (
           Number.isFinite(g) &&
           g > 0 &&
-          (next.tax !== '' || next.deductions !== '') &&
+          (next.tax !== '' || next.deductions !== '' || next.reimbursement !== '') &&
           Number.isFinite(t) &&
-          Number.isFinite(d)
+          Number.isFinite(d) &&
+          g - t - d > 0
         ) {
           const computed = g - t - d + r;
           if (computed > 0) next.amount = computed.toFixed(2);
@@ -192,6 +198,9 @@ export function PaychequeDialog({
     if (!Number.isFinite(netCents) || netCents <= 0) return base;
     const grossCents = payForm.gross ? Math.round(Number(payForm.gross) * 100) : null;
     const taxCents = payForm.tax ? Math.round(Number(payForm.tax) * 100) : null;
+    const reimbCents = payForm.reimbursement
+      ? Math.round(Number(payForm.reimbursement) * 100)
+      : null;
     const breakdown = computePaychequeBreakdown(
       {
         id: 0,
@@ -200,12 +209,13 @@ export function PaychequeDialog({
         amount_cents: netCents,
         gross_cents: Number.isFinite(grossCents) ? grossCents : null,
         tax_cents: taxCents,
+        reimbursement_cents: Number.isFinite(reimbCents) ? reimbCents : null,
       },
       src
     );
     const split = allocateCentsLargestRemainder(
       breakdown.trueSpendableNetCents,
-      allocations,
+      rulesForSource(allocations, +payForm.source_id),
       breakdown.contractorTaxReserveCents
     );
     const parts: string[] = [];
@@ -489,7 +499,7 @@ export function PaychequeDialog({
                 {netDiverged && expectedNet !== null ? (
                   <HStack gap={2} vAlign="center" wrap="wrap" hAlign="between">
                     <Text as="p" type="supporting" hasTabularNumbers className="text-[var(--warn)]">
-                      Net differs from Gross − Tax − Deductions ({formatDollars(expectedNet)}).
+                      Net differs from Gross − Tax − Deductions + Reimbursements ({formatDollars(expectedNet)}).
                     </Text>
                     <Button
                       type="button"
@@ -510,44 +520,48 @@ export function PaychequeDialog({
             ) : null}
           </div>
 
-          {lastForSrc ? (
-            <div>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                label={`Same as last time: ${fmt(lastForSrc.amount_cents)}`}
-                onClick={() => {
-                  const hasExact =
-                    lastForSrc.gross_cents != null &&
-                    lastForSrc.gross_cents -
-                      (lastForSrc.tax_cents ?? 0) -
-                      (lastForSrc.deductions_cents ?? 0) ===
-                      lastForSrc.amount_cents;
-                  setNetAutoSynced(lastForSrc.gross_cents != null ? hasExact : true);
-                  setShowDrawer(lastForSrc.gross_cents != null);
-                  setPayForm((f) => ({
-                    ...f,
-                    amount: (lastForSrc.amount_cents / 100).toFixed(2),
-                    gross:
-                      lastForSrc.gross_cents != null
-                        ? (lastForSrc.gross_cents / 100).toFixed(2)
-                        : '',
-                    tax:
-                      lastForSrc.tax_cents != null
-                        ? (lastForSrc.tax_cents / 100).toFixed(2)
-                        : '',
-                    deductions:
-                      lastForSrc.deductions_cents != null
-                        ? (lastForSrc.deductions_cents / 100).toFixed(2)
-                        : '',
-                    reimbursement: '',
-                    hours: lastForSrc.hours != null ? String(lastForSrc.hours) : '',
-                  }));
-                }}
-              />
-            </div>
-          ) : null}
+          {lastForSrc ? (() => {
+            const earnedCents =
+              lastForSrc.amount_cents - (lastForSrc.reimbursement_cents ?? 0);
+            return (
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  label={`Same as last time: ${fmt(earnedCents)}`}
+                  onClick={() => {
+                    const hasExact =
+                      lastForSrc.gross_cents != null &&
+                      lastForSrc.gross_cents -
+                        (lastForSrc.tax_cents ?? 0) -
+                        (lastForSrc.deductions_cents ?? 0) ===
+                        earnedCents;
+                    setNetAutoSynced(lastForSrc.gross_cents != null ? hasExact : true);
+                    setShowDrawer(lastForSrc.gross_cents != null);
+                    setPayForm((f) => ({
+                      ...f,
+                      amount: (earnedCents / 100).toFixed(2),
+                      gross:
+                        lastForSrc.gross_cents != null
+                          ? (lastForSrc.gross_cents / 100).toFixed(2)
+                          : '',
+                      tax:
+                        lastForSrc.tax_cents != null
+                          ? (lastForSrc.tax_cents / 100).toFixed(2)
+                          : '',
+                      deductions:
+                        lastForSrc.deductions_cents != null
+                          ? (lastForSrc.deductions_cents / 100).toFixed(2)
+                          : '',
+                      reimbursement: '',
+                      hours: lastForSrc.hours != null ? String(lastForSrc.hours) : '',
+                    }));
+                  }}
+                />
+              </div>
+            );
+          })() : null}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <DateInput
@@ -579,7 +593,7 @@ export function PaychequeDialog({
               <strong className="font-medium text-[var(--color-text-primary)]">
                 {formatDollars(netNum / hoursNum)}/h net
               </strong>
-              {Number.isFinite(grossNum) && grossNum >= netNum
+              {Number.isFinite(grossNum) && grossNum >= earnedNetNum
                 ? ` · ${formatDollars(grossNum / hoursNum)}/h gross`
                 : null}
             </Text>

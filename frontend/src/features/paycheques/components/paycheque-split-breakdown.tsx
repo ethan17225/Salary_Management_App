@@ -3,7 +3,11 @@
 import type { CSSProperties } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
-import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
+import {
+  allocateCentsLargestRemainder,
+  rulesForSource,
+  type AllocationRule,
+} from '@/lib/allocation-engine';
 import type { PaychequeTaxBreakdown } from '@/lib/tax-intelligence';
 import { useMoney } from '@/lib/currency-context';
 import type { Paycheque } from '@/types/payday';
@@ -67,7 +71,7 @@ export function PaychequeSplitBreakdown({
 
   const fallback = allocateCentsLargestRemainder(
     breakdown.trueSpendableNetCents,
-    allocations,
+    rulesForSource(allocations, paycheque.source_id),
     breakdown.contractorTaxReserveCents
   );
 

@@ -40,12 +40,12 @@ Tracks all 34 findings from the post-roadmap code and security review (Waves A�
 - [x] #28 & #31 `reassign_paycheques_to_source` skips unchanged rows & batch-deletes splits; reuse `_commit_paycheque` & `compute_contractor_tax_reserve_cents`
 
 ### Wave D — Frontend Financial Math, Allocations (F14 + F21) & Checklists
-- [ ] #8 Fix `computeAggregateTaxSummary` & `TaxesDashboard` bar for reimbursements (`coveredEarnedSpendableCents`, `totalUntaxedNetCents`) + `computeAggregateAllocations` legacy reimbursements
-- [ ] #9 Filter `rulesForSource` in `PaychequeSplitBreakdown` & `PaychequeDialog.buildSavedToast` (+ `reimbursement_cents`)
-- [ ] #10 Fix F14+F21 `AllocationsDashboard` (scope switcher for bar & batch edit including `fixed_cents`, simulator %, Add-bucket modal room check)
-- [ ] #11 Filter `kind === 'bucket' && amount_cents > 0` in Overview & `MoneyToMoveCard`
-- [ ] #14 & #30f Fix `importRowSchema` earned-net check, integer-cent `savePaychequeSchema`, "Same as last time" earned amount, drawer/auto-sync/hourly with reimbursements
-- [ ] #22, #29a–b, #32 Local-tz `localDateLabel` for `completed_at`, `completed_at DESC` sort + truncation indicator, `TaxReserveChecklistCard` scope copy, YoY delta `coveredPaychequeCount > 0` guard
+- [x] #8 Fix `computeAggregateTaxSummary` & `TaxesDashboard` bar for reimbursements (`coveredEarnedSpendableCents`, `totalUntaxedNetCents`) + `computeAggregateAllocations` legacy reimbursements
+- [x] #9 Filter `rulesForSource` in `PaychequeSplitBreakdown` & `PaychequeDialog.buildSavedToast` (+ `reimbursement_cents`)
+- [x] #10 Fix F14+F21 `AllocationsDashboard` (scope switcher for bar & batch edit including `fixed_cents`, simulator %, Add-bucket modal room check)
+- [x] #11 Filter `kind === 'bucket' && amount_cents > 0` in Overview & `MoneyToMoveCard`
+- [x] #14 & #30f Fix `importRowSchema` earned-net check, integer-cent `savePaychequeSchema`, "Same as last time" earned amount, drawer/auto-sync/hourly with reimbursements
+- [x] #22, #29a–b, #32 Local-tz `localDateLabel` for `completed_at`, `completed_at DESC` sort + truncation indicator, `TaxReserveChecklistCard` scope copy, YoY delta `coveredPaychequeCount > 0` guard
 
 ### Wave E — Display Currency, Import Review, Resilience, Navigation & Lean Cleanup
 - [ ] #15, #30a, #34a Chart.js currency `useEffect` deps + `HeroTotalCounter` `fmt` dep, `SourceSplitChart` `activeYear`, empty-month click guard, `sr-only` focus classes

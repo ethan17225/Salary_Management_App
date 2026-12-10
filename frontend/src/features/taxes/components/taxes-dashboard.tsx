@@ -63,15 +63,25 @@ export function TaxesDashboard({
   );
   const retentionDelta = useMemo(() => {
     if (activeYear === 'all') return null;
+    if (taxSummary.coveredPaychequeCount === 0) return null;
     const prev = previousYearSlice(paycheques, activeYear, today);
     if (prev.length === 0 || inY.length === 0) return null;
     const prevSummary = computeAggregateTaxSummary(prev, sourcesById);
+    if (prevSummary.coveredPaychequeCount === 0) return null;
     return ratePointsDelta(
       taxSummary.netRetentionRateBps,
       prevSummary.netRetentionRateBps,
       activeYear - 1
     );
-  }, [activeYear, paycheques, today, inY.length, sourcesById, taxSummary.netRetentionRateBps]);
+  }, [
+    activeYear,
+    paycheques,
+    today,
+    inY.length,
+    sourcesById,
+    taxSummary.coveredPaychequeCount,
+    taxSummary.netRetentionRateBps,
+  ]);
 
   const partialCoverage =
     taxSummary.coveredPaychequeCount > 0 &&
@@ -81,8 +91,8 @@ export function TaxesDashboard({
     1
   );
   const barNetCents = partialCoverage
-    ? taxSummary.coveredSpendableCents
-    : taxSummary.totalTrueSpendableNetCents;
+    ? taxSummary.coveredEarnedSpendableCents
+    : taxSummary.totalEarnedSpendableCents;
   const barResCents = partialCoverage
     ? taxSummary.coveredReserveCents
     : taxSummary.totalContractorTaxReserveCents;

@@ -11,7 +11,13 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { toggleSplitCompletedAction } from '@/features/paycheques/actions/split-actions';
-import { copyTextToClipboard, dateLabel, plural, subtractDaysIso } from '@/lib/utils';
+import {
+  copyTextToClipboard,
+  dateLabel,
+  localDateLabel,
+  plural,
+  subtractDaysIso,
+} from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, PaychequeSplit, Source } from '@/types/payday';
 
@@ -60,7 +66,9 @@ export function TaxReserveChecklistCard({
     let any = false;
 
     for (const p of sorted) {
-      const reserves = (p.splits ?? []).filter((s) => s.kind === 'tax_reserve');
+      const reserves = (p.splits ?? []).filter(
+        (s) => s.kind === 'tax_reserve' && s.amount_cents > 0
+      );
       if (reserves.length === 0) continue;
       any = true;
       const src = sourcesById.get(p.source_id) ?? { name: 'Unknown' };
@@ -79,6 +87,10 @@ export function TaxReserveChecklistCard({
         if (s.completed_at) aside += s.amount_cents;
       }
     }
+
+    done.sort((a, b) =>
+      (b.split.completed_at ?? '').localeCompare(a.split.completed_at ?? '')
+    );
 
     return {
       hasAnyReserveSplits: any,
@@ -157,7 +169,7 @@ export function TaxReserveChecklistCard({
               )}
             </div>
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              Set aside {fmt(setAsideYtdCents)} of {fmt(plannedYtdCents)} planned in view
+              Set aside {fmt(setAsideYtdCents)} of {fmt(plannedYtdCents)} snapshotted in view
             </Text>
           </div>
           <HStack gap={2} wrap="wrap">
@@ -247,6 +259,9 @@ export function TaxReserveChecklistCard({
           <div className="mt-4 pt-3.5 border-t border-[var(--color-border)] grid gap-2">
             <Text as="p" type="supporting" weight="medium" color="secondary">
               Set aside
+              {completedEntries.length > 30
+                ? ` (showing 30 of ${completedEntries.length})`
+                : ''}
             </Text>
             {completedEntries.slice(0, 30).map(({ paycheque, source, split }) => (
               <div
@@ -257,7 +272,7 @@ export function TaxReserveChecklistCard({
                   {source.name} ·{' '}
                   {dateLabel(paycheque.paid_on, { month: 'short', day: 'numeric' })}
                   {split.completed_at
-                    ? ` · Set aside on ${dateLabel(split.completed_at.slice(0, 10), {
+                    ? ` · Set aside on ${localDateLabel(split.completed_at, {
                         month: 'short',
                         day: 'numeric',
                       })}`

@@ -14,7 +14,13 @@ import {
   bulkCompleteSplitsAction,
   toggleSplitCompletedAction,
 } from '@/features/paycheques/actions/split-actions';
-import { copyTextToClipboard, dateLabel, plural, subtractDaysIso } from '@/lib/utils';
+import {
+  copyTextToClipboard,
+  dateLabel,
+  localDateLabel,
+  plural,
+  subtractDaysIso,
+} from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, PaychequeSplit, Source } from '@/types/payday';
 
@@ -67,7 +73,9 @@ export function MoneyToMoveCard({
     );
 
     for (const p of sorted) {
-      const bucketSplits = (p.splits ?? []).filter((s) => s.kind === 'bucket');
+      const bucketSplits = (p.splits ?? []).filter(
+        (s) => s.kind === 'bucket' && s.amount_cents > 0
+      );
       if (bucketSplits.length === 0) continue;
       anyBucket = true;
       const src = sourcesById.get(p.source_id) ?? {
@@ -94,6 +102,10 @@ export function MoneyToMoveCard({
         totalSplits += 1;
       }
     }
+
+    done.sort((a, b) =>
+      (b.split.completed_at ?? '').localeCompare(a.split.completed_at ?? '')
+    );
 
     return {
       hasAnyBucketSplits: anyBucket,
@@ -332,6 +344,9 @@ export function MoneyToMoveCard({
           <div className="mt-4 pt-3.5 border-t border-[var(--color-border)] grid gap-2">
             <Text as="p" type="supporting" weight="medium" color="secondary">
               Moved transfers
+              {completedEntries.length > 30
+                ? ` (showing 30 of ${completedEntries.length})`
+                : ''}
             </Text>
             {completedEntries.slice(0, 30).map(({ paycheque, sourceName, split }) => (
               <div
@@ -350,7 +365,7 @@ export function MoneyToMoveCard({
                   {split.completed_at ? (
                     <span>
                       · Moved on{' '}
-                      {dateLabel(split.completed_at.slice(0, 10), {
+                      {localDateLabel(split.completed_at, {
                         month: 'short',
                         day: 'numeric',
                       })}

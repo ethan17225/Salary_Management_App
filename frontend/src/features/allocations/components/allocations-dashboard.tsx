@@ -108,7 +108,7 @@ export function AllocationsDashboard({
   initialYear,
   today,
 }: AllocationsDashboardProps) {
-  const { fmt } = useMoney();
+  const { fmt, symbol } = useMoney();
   const router = useRouter();
   const { toast, errorToast } = useDialogs();
   const searchParams = useSearchParams();
@@ -177,17 +177,55 @@ export function AllocationsDashboard({
   >(null);
   const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
   const [isBatchEditing, setIsBatchEditing] = useState(false);
+  const [scopeFilter, setScopeFilter] = useState<'global' | number>('global');
   const [batchDraft, setBatchDraft] = useState<
     Array<{
       id: number;
       name: string;
       category: AllocationCategory;
       color: string;
+      amountType: 'percent' | 'fixed';
       percentage: string;
+      fixedAmount: string;
+      sourceId: number | null;
       active: boolean;
     }>
   >([]);
   const [batchErr, setBatchErr] = useState('');
+
+  const overrideSourceIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const r of rules) {
+      if (r.source_id != null) ids.add(r.source_id);
+    }
+    return [...ids];
+  }, [rules]);
+
+  const effectiveScope: 'global' | number =
+    scopeFilter === 'global' || overrideSourceIds.includes(scopeFilter)
+      ? scopeFilter
+      : 'global';
+
+  const scopeRules = useMemo(
+    () =>
+      rules.filter((r) =>
+        effectiveScope === 'global' ? r.source_id == null : r.source_id === effectiveScope
+      ),
+    [rules, effectiveScope]
+  );
+  const scopeActivePctRules = useMemo(
+    () => scopeRules.filter((r) => Boolean(r.active) && r.weight_bps != null),
+    [scopeRules]
+  );
+  const scopeActiveFixedRules = useMemo(
+    () => scopeRules.filter((r) => Boolean(r.active) && r.fixed_cents != null),
+    [scopeRules]
+  );
+  const scopeActiveBps = useMemo(
+    () => scopeActivePctRules.reduce((s, r) => s + (r.weight_bps ?? 0), 0),
+    [scopeActivePctRules]
+  );
+  const scopeUnallocatedBps = Math.max(0, 10000 - scopeActiveBps);
 
   const defaultSimSourceId = (inY[0] ?? paycheques[0])?.source_id ?? sources[0]?.id ?? null;
   const latestAmount = (inY[0] ?? paycheques[0])?.amount_cents
@@ -204,7 +242,11 @@ export function AllocationsDashboard({
     const src = sourcesById.get(sourceId);
     if (!src) return '0';
     const srcCheques = paycheques.filter((p) => p.source_id === sourceId);
-    const tracked = srcCheques.filter((p) => typeof p.gross_cents === 'number' && p.gross_cents >= p.amount_cents);
+    const tracked = srcCheques.filter(
+      (p) =>
+        typeof p.gross_cents === 'number' &&
+        p.gross_cents >= p.amount_cents - (p.reimbursement_cents ?? 0)
+    );
     if (!tracked.length) return '0';
     const sum = computeAggregateTaxSummary(tracked, sourcesById);
     return (sum.effectiveDeductionRateBps / 100).toFixed(1).replace(/\.0$/, '');
@@ -251,15 +293,22 @@ export function AllocationsDashboard({
     return { simNetCents: net, simReserveCents: reserve };
   }, [simMode, simDirect, simHourly, simHours, simWithholdingPct, simSource]);
 
+  const simSpendableCents = Math.max(0, simNetCents - simReserveCents);
+
   const simSplit = useMemo(
     () =>
       allocateCentsLargestRemainder(
-        Math.max(0, simNetCents - simReserveCents),
+        simSpendableCents,
         rulesForSource(rules, simSource?.id ?? null),
         simReserveCents
       ),
-    [simNetCents, simReserveCents, rules, simSource]
+    [simSpendableCents, simReserveCents, rules, simSource]
   );
+
+  const simAllocatedPct =
+    simSpendableCents > 0 ? (simSplit.allocatedTotalCents / simSpendableCents) * 100 : 0;
+  const simRemainingPct =
+    simSpendableCents > 0 ? Math.max(0, 100 - simAllocatedPct) : 0;
 
   const simSourceOptions = useMemo(
     () => [
@@ -279,6 +328,16 @@ export function AllocationsDashboard({
     ],
     [sources, simSourceId]
   );
+
+  function activeRoomFor(scopeId: string, excludeId?: number): number {
+    const scope = scopeId ? Number(scopeId) : null;
+    const used = rules
+      .filter(
+        (r) => Boolean(r.active) && r.id !== excludeId && (r.source_id ?? null) === scope
+      )
+      .reduce((s, r) => s + (r.weight_bps ?? 0), 0);
+    return Math.max(0, 10000 - used);
+  }
 
   const otherActiveBps = useMemo(() => {
     const scope = formState.sourceId ? Number(formState.sourceId) : null;
@@ -333,7 +392,8 @@ export function AllocationsDashboard({
     } else {
       const nextColor =
         SOURCE_COLORS.find((c) => !rules.some((r) => r.color === c)) ?? SOURCE_COLORS[0];
-      const availBps = Math.max(0, 10000 - report.totalActiveBps);
+      const initialScopeId = effectiveScope === 'global' ? '' : String(effectiveScope);
+      const availBps = activeRoomFor(initialScopeId);
       const defaultPct = availBps > 0 ? Math.min(20, availBps / 100) : 10;
       setFormState({
         id: undefined,
@@ -342,7 +402,7 @@ export function AllocationsDashboard({
         amountType: 'percent',
         percentage: String(defaultPct),
         fixedAmount: '',
-        sourceId: '',
+        sourceId: initialScopeId,
         color: nextColor,
         sort_order: rules.reduce((max, r) => Math.max(max, r.sort_order), 0) + 1,
         active: availBps > 0,
@@ -477,9 +537,11 @@ export function AllocationsDashboard({
     }
   }
 
-  function startBatchEdit() {
+  function startBatchEdit(targetScope: 'global' | number = effectiveScope) {
     const ordered = rules
-      .filter((r) => r.weight_bps != null && r.source_id == null)
+      .filter((r) =>
+        targetScope === 'global' ? r.source_id == null : r.source_id === targetScope
+      )
       .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
     setBatchDraft(
       ordered.map((r) => ({
@@ -487,7 +549,10 @@ export function AllocationsDashboard({
         name: r.name,
         category: r.category,
         color: r.color,
-        percentage: ((r.weight_bps ?? 0) / 100).toFixed(2).replace(/\.?0+$/, ''),
+        amountType: r.fixed_cents != null ? 'fixed' : 'percent',
+        percentage: r.weight_bps != null ? (r.weight_bps / 100).toFixed(2).replace(/\.?0+$/, '') : '',
+        fixedAmount: r.fixed_cents != null ? (r.fixed_cents / 100).toFixed(2) : '',
+        sourceId: r.source_id ?? null,
         active: Boolean(r.active),
       }))
     );
@@ -499,6 +564,13 @@ export function AllocationsDashboard({
     let bps = 0;
     let invalid = false;
     for (const row of batchDraft) {
+      if (row.amountType === 'fixed') {
+        const amt = Number(row.fixedAmount.replace(/[$€£,\s]/g, ''));
+        if (!Number.isFinite(amt) || amt < 0.01 || amt > 10_000_000) {
+          invalid = true;
+        }
+        continue;
+      }
       const n = Number(row.percentage);
       if (!Number.isFinite(n) || n < 0.01 || n > 100) {
         invalid = true;
@@ -543,7 +615,12 @@ export function AllocationsDashboard({
       const res = await batchUpdateAllocationsAction({
         rules: batchDraft.map((row, idx) => ({
           id: row.id,
-          percentage: row.percentage,
+          percentage: row.amountType === 'percent' ? row.percentage : null,
+          fixed_amount:
+            row.amountType === 'fixed'
+              ? Number(row.fixedAmount.replace(/[$€£,\s]/g, ''))
+              : null,
+          source_id: row.sourceId,
           active: row.active,
           sort_order: idx + 1,
         })),
@@ -609,7 +686,13 @@ export function AllocationsDashboard({
             <HStack gap={2} vAlign="center" wrap="wrap">
               <Badge
                 variant="success"
-                label={`${(report.totalActiveBps / 100).toFixed(1)}% configured`}
+                label={
+                  scopeActiveFixedRules.length > 0 && scopeActivePctRules.length === 0
+                    ? `${plural(scopeActiveFixedRules.length, 'fixed bucket')}`
+                    : scopeActiveFixedRules.length > 0
+                      ? `${plural(scopeActiveFixedRules.length, 'fixed')} + ${(scopeActiveBps / 100).toFixed(1)}%`
+                      : `${(scopeActiveBps / 100).toFixed(1)}% configured`
+                }
               />
               {allocatedShareDelta ? (
                 <Badge label={`Share allocated ${allocatedShareDelta}`} />
@@ -655,14 +738,14 @@ export function AllocationsDashboard({
                   onClick={() => void handleBackfillLegacy()}
                 />
               ) : null}
-              {rules.length > 0 && !isBatchEditing ? (
+              {scopeRules.length > 0 && !isBatchEditing ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
                   label="Edit split"
                   isDisabled={pending !== null}
-                  onClick={startBatchEdit}
+                  onClick={() => startBatchEdit(effectiveScope)}
                 />
               ) : null}
               <div className="min-w-[230px]">
@@ -681,32 +764,63 @@ export function AllocationsDashboard({
             </HStack>
           </div>
 
-          <div
-            className="payday-bar-track w-full h-3 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex gap-0.5 my-3.5"
-            role="img"
-            aria-label="Allocation proportion bar"
-          >
-            {report.buckets.map((b) => (
-              <span
-                key={b.rule_id}
-                className="h-full"
-                style={{
-                  width: `${(b.weight_bps ?? 0) / 100}%`,
-                  background: b.color,
-                }}
-                title={`${b.name}: ${((b.weight_bps ?? 0) / 100).toFixed(1)}%`}
-              />
-            ))}
-            {report.unallocatedBps > 0 ? (
-              <span
-                className="h-full bg-[var(--color-border-emphasized)]"
-                style={{
-                  width: `${report.unallocatedBps / 100}%`,
-                }}
-                title={`Unallocated buffer: ${(report.unallocatedBps / 100).toFixed(1)}%`}
-              />
-            ) : null}
-          </div>
+          {overrideSourceIds.length > 0 && !isBatchEditing ? (
+            <div className="mb-2 flex items-center gap-2 flex-wrap">
+              <Text as="span" type="supporting" color="secondary">
+                Scope:
+              </Text>
+              <SegmentedControl
+                label="Bucket scope"
+                value={effectiveScope === 'global' ? 'global' : String(effectiveScope)}
+                onChange={(val) =>
+                  setScopeFilter(val === 'global' ? 'global' : Number(val))
+                }
+                size="sm"
+              >
+                <SegmentedControlItem value="global" label="All sources" />
+                {overrideSourceIds.map((sid) => (
+                  <SegmentedControlItem
+                    key={sid}
+                    value={String(sid)}
+                    label={sourcesById.get(sid)?.name ?? `Source #${sid}`}
+                  />
+                ))}
+              </SegmentedControl>
+            </div>
+          ) : null}
+
+          {scopeActivePctRules.length === 0 && scopeActiveFixedRules.length > 0 ? (
+            <Text as="p" type="supporting" color="secondary" className="my-3.5">
+              Fixed-dollar priority buckets only — funded in priority order before percentage splits.
+            </Text>
+          ) : (
+            <div
+              className="payday-bar-track w-full h-3 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex gap-0.5 my-3.5"
+              role="img"
+              aria-label="Allocation proportion bar"
+            >
+              {scopeActivePctRules.map((b) => (
+                <span
+                  key={b.id}
+                  className="h-full"
+                  style={{
+                    width: `${(b.weight_bps ?? 0) / 100}%`,
+                    background: b.color,
+                  }}
+                  title={`${b.name}: ${((b.weight_bps ?? 0) / 100).toFixed(1)}%`}
+                />
+              ))}
+              {scopeUnallocatedBps > 0 ? (
+                <span
+                  className="h-full bg-[var(--color-border-emphasized)]"
+                  style={{
+                    width: `${scopeUnallocatedBps / 100}%`,
+                  }}
+                  title={`Unallocated buffer: ${(scopeUnallocatedBps / 100).toFixed(1)}%`}
+                />
+              ) : null}
+            </div>
+          )}
 
           {rules.length === 0 ? (
             <div>
@@ -837,33 +951,60 @@ export function AllocationsDashboard({
                           )
                         }
                       />
-                      <div className="w-[110px]">
-                        <TextInput
-                          label={`${row.name} percentage`}
-                          isLabelHidden
-                          htmlName={`batch-pct-${row.id}`}
-                          inputMode="decimal"
-                          value={row.percentage}
-                          onChange={(val) =>
-                            setBatchDraft((prev) =>
-                              prev.map((item) =>
-                                item.id === row.id ? { ...item, percentage: val } : item
-                              )
-                            )
-                          }
-                        />
-                      </div>
-                      <span className="text-[13px] text-[var(--color-text-secondary)]">%</span>
-                      {row.active && draftRemainingBps > 0 ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          label={`Fill remaining ${(draftRemainingBps / 100).toFixed(1).replace(/\.0$/, '')}%`}
-                          isDisabled={pending !== null}
-                          onClick={() => fillBatchRemaining(row.id)}
-                        />
-                      ) : null}
+                      {row.amountType === 'fixed' ? (
+                        <>
+                          <span className="text-[13px] text-[var(--color-text-secondary)]">
+                            {symbol}
+                          </span>
+                          <div className="w-[120px]">
+                            <TextInput
+                              label={`${row.name} fixed amount`}
+                              isLabelHidden
+                              htmlName={`batch-fixed-${row.id}`}
+                              inputMode="decimal"
+                              value={row.fixedAmount}
+                              onChange={(val) =>
+                                setBatchDraft((prev) =>
+                                  prev.map((item) =>
+                                    item.id === row.id ? { ...item, fixedAmount: val } : item
+                                  )
+                                )
+                              }
+                            />
+                          </div>
+                          <Badge label="Fixed first" />
+                        </>
+                      ) : (
+                        <>
+                          <div className="w-[110px]">
+                            <TextInput
+                              label={`${row.name} percentage`}
+                              isLabelHidden
+                              htmlName={`batch-pct-${row.id}`}
+                              inputMode="decimal"
+                              value={row.percentage}
+                              onChange={(val) =>
+                                setBatchDraft((prev) =>
+                                  prev.map((item) =>
+                                    item.id === row.id ? { ...item, percentage: val } : item
+                                  )
+                                )
+                              }
+                            />
+                          </div>
+                          <span className="text-[13px] text-[var(--color-text-secondary)]">%</span>
+                          {row.active && draftRemainingBps > 0 ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              label={`Fill remaining ${(draftRemainingBps / 100).toFixed(1).replace(/\.0$/, '')}%`}
+                              isDisabled={pending !== null}
+                              onClick={() => fillBatchRemaining(row.id)}
+                            />
+                          ) : null}
+                        </>
+                      )}
                     </HStack>
                   </div>
                 ))}
@@ -1003,7 +1144,7 @@ export function AllocationsDashboard({
                   {fmt(simSplit.allocatedTotalCents)}
                 </p>
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                  {(report.totalActiveBps / 100).toFixed(1)}% of{' '}
+                  {simAllocatedPct.toFixed(1)}% of{' '}
                   {simReserveCents > 0 ? 'spendable pay' : 'deposit'}
                 </Text>
               </div>
@@ -1015,7 +1156,7 @@ export function AllocationsDashboard({
                   {fmt(simSplit.unallocatedCents)}
                 </p>
                 <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                  {(report.unallocatedBps / 100).toFixed(1)}% remaining
+                  {simRemainingPct.toFixed(1)}% remaining
                 </Text>
               </div>
             </div>
@@ -1150,9 +1291,18 @@ export function AllocationsDashboard({
             <SegmentedControl
               label="Amount type"
               value={formState.amountType}
-              onChange={(val) =>
-                setFormState((f) => ({ ...f, amountType: val as 'percent' | 'fixed' }))
-              }
+              onChange={(val) => {
+                const nextType = val as 'percent' | 'fixed';
+                setFormState((f) => ({
+                  ...f,
+                  amountType: nextType,
+                  active: f.id
+                    ? f.active
+                    : nextType === 'fixed'
+                      ? true
+                      : activeRoomFor(f.sourceId) > 0,
+                }));
+              }}
               layout="fill"
               size="sm"
             >
@@ -1207,7 +1357,18 @@ export function AllocationsDashboard({
                   .map((src) => ({ value: String(src.id), label: src.name })),
               ]}
               value={formState.sourceId}
-              onChange={(val) => setFormState((f) => ({ ...f, sourceId: val ?? '' }))}
+              onChange={(val) => {
+                const nextSourceId = val ?? '';
+                setFormState((f) => ({
+                  ...f,
+                  sourceId: nextSourceId,
+                  active: f.id
+                    ? f.active
+                    : f.amountType === 'fixed'
+                      ? true
+                      : activeRoomFor(nextSourceId) > 0,
+                }));
+              }}
             />
 
             <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)] cursor-pointer">
@@ -1233,15 +1394,19 @@ export function AllocationsDashboard({
               onChange={(checked) => setFormState((f) => ({ ...f, active: checked }))}
             />
 
-            {!formState.id && otherActiveBps >= 10000 ? (
+            {!formState.id && formState.amountType === 'percent' && otherActiveBps >= 10000 ? (
               <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] px-3 py-2.5 text-[13px] text-[var(--color-text-secondary)] flex items-center justify-between gap-3 flex-wrap">
                 <span>You&apos;re at 100%. This bucket will be paused until you free up room.</span>
                 <button
                   type="button"
                   className="payday-link text-[13px] font-medium shrink-0"
                   onClick={() => {
+                    const targetScope: 'global' | number = formState.sourceId
+                      ? Number(formState.sourceId)
+                      : 'global';
+                    setScopeFilter(targetScope);
                     setIsRuleModalOpen(false);
-                    startBatchEdit();
+                    startBatchEdit(targetScope);
                     const el = document.getElementById('allocation-buckets');
                     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     el?.focus();

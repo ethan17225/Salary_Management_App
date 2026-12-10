@@ -5,6 +5,7 @@ export type SourceRecord = Source;
 
 export interface PaychequeTaxBreakdown {
   netCents: number;
+  earnedNetCents: number;
   hasGrossBreakdown: boolean;
   effectiveGrossCents: number;
   explicitTaxCents: number;
@@ -13,6 +14,7 @@ export interface PaychequeTaxBreakdown {
   totalWithheldCents: number;
   netRetentionBps: number; // 10000 = 100.00%
   contractorTaxReserveCents: number;
+  earnedSpendableCents: number;
   trueSpendableNetCents: number;
   grossHourlyCents: number | null;
   netHourlyCents: number | null;
@@ -31,6 +33,7 @@ export interface AggregateTaxSummary {
   coveredPaychequeCount: number;
   coveredGrossEquivCents: number;
   coveredSpendableCents: number;
+  coveredEarnedSpendableCents: number;
   coveredReserveCents: number;
   coveredWithheldCents: number;
   untrackedNetCents: number;
@@ -40,6 +43,7 @@ export interface AggregateTaxSummary {
   netRetentionRateBps: number;
   totalUntaxedNetCents: number;
   totalContractorTaxReserveCents: number;
+  totalEarnedSpendableCents: number;
   totalTrueSpendableNetCents: number;
   effectiveGrossHourlyCents: number | null;
   effectiveNetHourlyCents: number | null;
@@ -85,11 +89,12 @@ export function computePaychequeBreakdown(
       ? Math.floor((earnedNetCents * reserveBps + 5000) / 10000)
       : 0;
 
+  const earnedSpendableCents = Math.max(0, earnedNetCents - contractorTaxReserveCents);
   const trueSpendableNetCents = Math.max(0, netCents - contractorTaxReserveCents);
 
   const netRetentionBps =
     effectiveGrossCents > 0
-      ? Math.round(((earnedNetCents - contractorTaxReserveCents) * 10000) / effectiveGrossCents)
+      ? Math.round((earnedSpendableCents * 10000) / effectiveGrossCents)
       : 10000;
 
   const hasHours = typeof paycheque.hours === 'number' && paycheque.hours > 0;
@@ -102,6 +107,7 @@ export function computePaychequeBreakdown(
 
   return {
     netCents,
+    earnedNetCents,
     hasGrossBreakdown,
     effectiveGrossCents,
     explicitTaxCents,
@@ -110,6 +116,7 @@ export function computePaychequeBreakdown(
     totalWithheldCents,
     netRetentionBps,
     contractorTaxReserveCents,
+    earnedSpendableCents,
     trueSpendableNetCents,
     grossHourlyCents,
     netHourlyCents,
@@ -136,6 +143,7 @@ export function computeAggregateTaxSummary(
   let coveredPaychequeCount = 0;
   let coveredGrossEquivCents = 0;
   let coveredSpendableCents = 0;
+  let coveredEarnedSpendableCents = 0;
   let coveredReserveCents = 0;
   let coveredWithheldCents = 0;
   let untrackedNetCents = 0;
@@ -143,6 +151,7 @@ export function computeAggregateTaxSummary(
 
   let totalUntaxedNetCents = 0;
   let totalContractorTaxReserveCents = 0;
+  let totalEarnedSpendableCents = 0;
 
   let timedGrossCents = 0;
   let timedNetCents = 0;
@@ -158,6 +167,7 @@ export function computeAggregateTaxSummary(
     totalExplicitTaxCents += b.explicitTaxCents;
     totalExplicitDeductionsCents += b.explicitDeductionsCents;
     totalUnclassifiedWithheldCents += b.unclassifiedWithheldCents;
+    totalEarnedSpendableCents += b.earnedSpendableCents;
 
     if (b.hasGrossBreakdown) {
       breakdownCoverageCount += 1;
@@ -172,12 +182,13 @@ export function computeAggregateTaxSummary(
       coveredPaychequeCount += 1;
       coveredGrossEquivCents += b.effectiveGrossCents;
       coveredSpendableCents += b.trueSpendableNetCents;
+      coveredEarnedSpendableCents += b.earnedSpendableCents;
       coveredReserveCents += b.contractorTaxReserveCents;
       coveredWithheldCents += b.totalWithheldCents;
     }
 
     if (b.contractorTaxReserveCents > 0) {
-      totalUntaxedNetCents += b.netCents;
+      totalUntaxedNetCents += b.earnedNetCents;
       totalContractorTaxReserveCents += b.contractorTaxReserveCents;
     }
 
@@ -188,10 +199,10 @@ export function computeAggregateTaxSummary(
     }
   }
 
-  // Retention rate includes both source withholdings (on gross) and contractor tax reserves
+  // Retention rate excludes non-taxable reimbursements, matching per-cheque netRetentionBps.
   const netRetentionRateBps =
     coveredGrossEquivCents > 0
-      ? Math.round((coveredSpendableCents * 10000) / coveredGrossEquivCents)
+      ? Math.round((coveredEarnedSpendableCents * 10000) / coveredGrossEquivCents)
       : 10000;
 
   const effectiveDeductionRateBps = 10000 - netRetentionRateBps;
@@ -209,6 +220,7 @@ export function computeAggregateTaxSummary(
     coveredPaychequeCount,
     coveredGrossEquivCents,
     coveredSpendableCents,
+    coveredEarnedSpendableCents,
     coveredReserveCents,
     coveredWithheldCents,
     untrackedNetCents,
@@ -218,6 +230,7 @@ export function computeAggregateTaxSummary(
     netRetentionRateBps,
     totalUntaxedNetCents,
     totalContractorTaxReserveCents,
+    totalEarnedSpendableCents,
     totalTrueSpendableNetCents: totalNetCents - totalContractorTaxReserveCents,
     effectiveGrossHourlyCents: timedHours > 0 ? Math.round(timedGrossCents / timedHours) : null,
     effectiveNetHourlyCents: timedHours > 0 ? Math.round(timedNetCents / timedHours) : null,

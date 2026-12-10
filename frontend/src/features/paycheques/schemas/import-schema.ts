@@ -5,7 +5,7 @@ const AMOUNT_MSG = 'Use an amount like 1842.50';
 const money = (missingMsg = AMOUNT_MSG) =>
   z
     .string({ error: missingMsg })
-    .transform((v) => v.replace(/[$,\s]/g, ''))
+    .transform((v) => v.replace(/[$€£,\s]/g, ''))
     .pipe(z.string().regex(/^\d+(\.\d{1,2})?$/, AMOUNT_MSG));
 
 const toCents = (v: string | null | undefined) => (v ? Math.round(Number(v) * 100) : 0);
@@ -39,9 +39,17 @@ export const importRowSchema = z
     allow_duplicate: z.boolean().nullish(),
   })
   .superRefine((data, ctx) => {
-    if (data.gross === null) return;
     // Reimbursements aren't income; compare gross with earned take-home.
     const netCents = toCents(data.amount) - toCents(data.reimbursement);
+    if (netCents <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reimbursement'],
+        message: 'Reimbursements must be less than take-home pay.',
+      });
+      return;
+    }
+    if (data.gross === null) return;
     const grossCents = toCents(data.gross);
     const taxCents = toCents(data.tax);
     const dedCents = toCents(data.deductions);
