@@ -11,6 +11,7 @@ import {
   buildRowsFromSheetOverride,
   initialSheetOverride,
 } from '@/features/paycheques/lib/sheet-mapper';
+import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import type { Paycheque, Source } from '@/types/payday';
 
 const SAMPLE_RULES: AllocationRule[] = [
@@ -152,4 +153,41 @@ test('sheet-mapper rejects negative net amounts and uses local date for text dat
   assert.equal(rows[2].amount, null);
   assert.equal(rows[3].amount, null);
 });
+
+test('computeOverviewYearSlice scopes all-years goal progress to goal years and leaves goalPct uncapped', () => {
+  const cheques: Paycheque[] = [
+    { id: 1, source_id: 1, paid_on: '2024-06-01', amount_cents: 5_000_000 },
+    { id: 2, source_id: 1, paid_on: '2025-06-01', amount_cents: 3_000_000 },
+    { id: 3, source_id: 1, paid_on: '2026-06-01', amount_cents: 7_800_000 },
+  ];
+  const goalsByYear: Record<number, number> = { 2025: 6_000_000 };
+
+  const allSlice = computeOverviewYearSlice(cheques, goalsByYear, 'all', '2026-12-25');
+  assert.equal(allSlice.sumY, 15_800_000);
+  assert.equal(allSlice.goal, 6_000_000);
+  assert.equal(allSlice.goalSum, 3_000_000);
+  assert.equal(allSlice.goalPct, 50);
+  assert.equal(allSlice.goalLeft, 3_000_000);
+
+  const noGoalSlice = computeOverviewYearSlice(cheques, {}, 'all', '2026-12-25');
+  assert.equal(noGoalSlice.goal, 0);
+
+  const overGoalSlice = computeOverviewYearSlice(
+    [{ id: 10, source_id: 1, paid_on: '2026-06-01', amount_cents: 7_800_000 }],
+    { 2026: 6_000_000 },
+    '2026',
+    '2026-12-25'
+  );
+  assert.equal(overGoalSlice.goalPct, 130);
+
+  const decShortfall = computeOverviewYearSlice(
+    [{ id: 11, source_id: 1, paid_on: '2026-12-01', amount_cents: 5_900_000 }],
+    { 2026: 6_000_000 },
+    '2026',
+    '2026-12-25'
+  );
+  assert.ok(decShortfall.monthsLeft < 1);
+  assert.equal(decShortfall.goalLeft, 100_000);
+});
+
 

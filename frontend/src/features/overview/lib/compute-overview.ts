@@ -111,9 +111,15 @@ export function computeOverviewYearSlice(
   const goal = isAll
     ? goalYears.reduce((sum, y) => sum + goalsByYear[y], 0)
     : (goalsByYear[goalYear as number] ?? 0);
-  const goalSum = sumY;
+  const goalYearSet = isAll ? new Set(goalYears) : null;
+  const goalSum = isAll
+    ? inY.reduce(
+        (sum, p) => (goalYearSet!.has(Number(p.paid_on.slice(0, 4))) ? sum + p.amount_cents : sum),
+        0
+      )
+    : sumY;
   const goalIsCur = !isAll && goalYear === curYear;
-  const goalPct = goal > 0 ? Math.min(100, (goalSum / goal) * 100) : 0;
+  const goalPct = goal > 0 ? (goalSum / goal) * 100 : 0;
   const daysInYr = isAll ? 365 : diffDays(`${goalYear}-01-01`, `${(goalYear as number) + 1}-01-01`);
   const daysDone = isAll ? 365 : goalIsCur ? diffDays(`${goalYear}-01-01`, today) + 1 : daysInYr;
   const goalLeft = goal - goalSum;

@@ -107,7 +107,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
   const srcById = (id: number) =>
     sources.find((s) => s.id === id) || { name: 'Unknown', color: '#94a3b8' };
 
-  const activeSourcesCount = sources.filter((s) => !s.archived).length || sources.length;
+  const activeSourcesCount = sources.filter((s) => !s.archived).length || bySrcEntries.length;
   const expectedToDateCents = Math.round((goal * daysDone) / Math.max(daysInYr, 1));
   const paceDeltaCents = goalSum - expectedToDateCents;
   const exportHref = isAll ? '/api/export.csv' : `/api/export.csv?year=${activeYear}`;
@@ -452,7 +452,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                                     Reached
                                   </dd>
                                 </>
-                              ) : monthsLeft > 0 ? (
+                              ) : monthsLeft >= 1 ? (
                                 <>
                                   <dt className="text-[12px] text-[var(--color-text-secondary)]">
                                     Needed / mo
@@ -464,7 +464,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                               ) : (
                                 <>
                                   <dt className="text-[12px] text-[var(--color-text-secondary)]">
-                                    Remaining
+                                    Needed by Dec 31
                                   </dt>
                                   <dd className="num text-[15px] font-semibold mt-0.5">
                                     {fmt(goalLeft)}
@@ -699,7 +699,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   href={isAll ? '/paycheques?year=all' : `/paycheques?year=${activeYear}`}
                 />
               </HStack>
-              <LatestPaychequesList paycheques={paycheques.slice(0, 5)} sources={sources} />
+              <LatestPaychequesList paycheques={inY.slice(0, 5)} sources={sources} />
             </Card>
           </div>
         </>
