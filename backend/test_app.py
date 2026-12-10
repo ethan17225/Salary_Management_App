@@ -5432,5 +5432,128 @@ async def test_reimbursement_allows_net_above_gross_and_is_excluded_from_tax_mat
     assert reimport.json()["error_count"] == 0
 
 
+@pytest.mark.asyncio
+async def test_google_link_unlink_register_remember_and_start_flags(
+    db_session_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    from urllib.parse import parse_qs, urlparse
+
+    import httpx as real_httpx
+
+    from src.auth import oauth
+    from src.auth.models import UserIdentity
+
+    jwk, sign_id_token = _make_rsa_jwk_and_signer()
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "google-client-123")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "google-secret-xyz")
+    monkeypatch.setattr(settings, "PUBLIC_APP_URL", "http://localhost:8080")
+    claims: dict[str, object] = {}
+
+    class _Resp:
+        def __init__(self, body: dict[str, object]) -> None:
+            self.status_code, self._body = 200, body
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return self._body
+
+    class _Client:
+        def __init__(self, **_kw: object) -> None:
+            pass
+
+        async def __aenter__(self) -> "_Client":
+            return self
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+        async def get(self, url: str) -> _Resp:
+            return _Resp({"keys": [jwk]})
+
+        async def post(self, url: str, data: dict[str, str] | None = None) -> _Resp:
+            return _Resp({"id_token": sign_id_token(dict(claims))})
+
+    monkeypatch.setattr(
+        oauth, "httpx", SimpleNamespace(AsyncClient=_Client, HTTPError=real_httpx.HTTPError)
+    )
+    transport = ASGITransport(app=app)
+
+    async def _round_trip(ac: AsyncClient, sub: str, email: str) -> str:
+        start = await ac.get(
+            "/api/auth/oauth/google/start", params={"intent": "link"}, follow_redirects=False
+        )
+        assert start.status_code == 302
+        qs = parse_qs(urlparse(start.headers["location"]).query)
+        claims.update(
+            {"iss": "https://accounts.google.com", "aud": "google-client-123", "sub": sub,
+             "email": email, "email_verified": True, "name": "Link User",
+             "nonce": qs["nonce"][0], "exp": int(time.time()) + 300}
+        )
+        cb = await ac.get(
+            "/api/auth/oauth/google/callback",
+            params={"code": "c", "state": qs["state"][0]},
+            follow_redirects=False,
+        )
+        return cb.headers["location"]
+
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        reg = await ac.post(
+            "/api/auth/register",
+            json={"name": "Link User", "email": "link.user@example.com",
+                  "password": "Link-pass-123", "remember_me": True},
+        )
+        assert reg.status_code in (200, 201)
+        assert "max-age" in reg.headers["set-cookie"].lower()
+
+        anon = await AsyncClient(transport=transport, base_url="http://test").get(
+            "/api/auth/oauth/google/start", params={"intent": "link"}, follow_redirects=False
+        )
+        assert anon.headers["location"].endswith("/login?oauth_error=failed")
+
+        assert (await _round_trip(ac, "g-other-1", "someone.else@example.com")).endswith(
+            "/?oauth_error=email_mismatch"
+        )
+        assert (await _round_trip(ac, "g-link-1", "link.user@example.com")).endswith(
+            "/?oauth_linked=google"
+        )
+        me = (await ac.get("/api/auth/me")).json()
+        assert "google" in me["auth_providers"]
+
+        async with db_session_factory() as session:
+            other = User(email="taken@example.com", name="T", password_hash="",
+                         created_at=datetime.now(UTC).isoformat(), role=UserRole.USER.value)
+            session.add(other)
+            await session.flush()
+            session.add(UserIdentity(user_id=other.id, provider="google",
+                                     provider_subject="g-taken", email="taken@example.com",
+                                     created_at=datetime.now(UTC).isoformat()))
+            await session.commit()
+        assert (await _round_trip(ac, "g-taken", "link.user@example.com")).endswith(
+            "/?oauth_error=linked_elsewhere"
+        )
+
+        assert (await ac.delete("/api/auth/oauth/google")).status_code == 200
+        assert "google" not in (await ac.get("/api/auth/me")).json()["auth_providers"]
+
+    _, oauth_only = await _make_user(db_session_factory, "nopw@example.com", password=None)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac2:
+        refused = await ac2.delete("/api/auth/oauth/google", headers=oauth_only)
+        assert refused.status_code == 400
+
+        from src.admin.models import AppSetting
+
+        async with db_session_factory() as session:
+            session.add(AppSetting(key="allow_registration", value="false",
+                                   updated_at=datetime.now(UTC).isoformat()))
+            await session.commit()
+        closed = await ac2.get(
+            "/api/auth/oauth/google/start", params={"intent": "signup"}, follow_redirects=False
+        )
+        assert closed.headers["location"].endswith("/register?oauth_error=registration_closed")
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

@@ -49,6 +49,7 @@ class UserRegister(CustomModel):
     name: str
     email: str
     password: str
+    remember_me: bool = False
 
     @field_validator("name", mode="before")
     @classmethod

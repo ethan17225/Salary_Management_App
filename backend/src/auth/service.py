@@ -1,10 +1,11 @@
 import asyncio
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.admin.config_service import record_audit_log
 from src.auth.constants import (
     DEMO_USER_EMAIL,
     MAX_EMAIL_LENGTH,
@@ -137,6 +138,68 @@ async def authenticate_user(db: AsyncSession, payload: UserLogin) -> User:
     await db.commit()
     await db.refresh(user)
     return user
+
+
+class OAuthLinkError(Exception):
+    """Link refused; `reason` becomes the `oauth_error` query value."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+async def link_oauth_identity(db: AsyncSession, user: User, identity: OAuthIdentity) -> None:
+    """Attach a provider identity to a signed-in user. Never merges two accounts."""
+    existing = (
+        await db.execute(
+            select(UserIdentity).where(
+                UserIdentity.provider == identity.provider,
+                UserIdentity.provider_subject == identity.subject,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.user_id != user.id:
+            raise OAuthLinkError("linked_elsewhere")
+        return
+    email = (identity.email or "").strip().lower()
+    if not identity.email_verified or email != user.email.strip().lower():
+        raise OAuthLinkError("email_mismatch")
+    db.add(
+        UserIdentity(
+            user_id=user.id,
+            provider=identity.provider,
+            provider_subject=identity.subject,
+            email=email,
+            created_at=_now_iso(),
+        )
+    )
+    await record_audit_log(
+        db,
+        actor=user,
+        action="auth.oauth_link",
+        target_type="user",
+        target_id=user.id,
+        summary=f"Connected {identity.provider} sign-in",
+    )
+    await db.commit()
+
+
+async def unlink_oauth_identity(db: AsyncSession, user: User, provider: str) -> None:
+    await db.execute(
+        delete(UserIdentity).where(
+            UserIdentity.user_id == user.id, UserIdentity.provider == provider
+        )
+    )
+    await record_audit_log(
+        db,
+        actor=user,
+        action="auth.oauth_unlink",
+        target_type="user",
+        target_id=user.id,
+        summary=f"Disconnected {provider} sign-in",
+    )
+    await db.commit()
 
 
 async def authenticate_oauth_user(

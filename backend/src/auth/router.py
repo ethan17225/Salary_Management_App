@@ -1,5 +1,6 @@
 import hmac
 import logging
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Request, Response, status
@@ -8,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from src.admin.config_service import get_effective_app_config, record_audit_log
 from src.auth import oauth, password_reset, service
 from src.auth.constants import ErrorCode, UserRole
-from src.auth.dependencies import AuthContextDep
+from src.auth.dependencies import AuthContextDep, get_auth_context
 from src.auth.models import User
 from src.auth.schemas import (
     AccountDeletePayload,
@@ -31,6 +32,7 @@ from src.exceptions import (
     ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
+    UnauthorizedError,
 )
 from src.models import ErrorResponse, OkResponse
 from src.system.service import count_active_admins, delete_user_data
@@ -94,9 +96,11 @@ async def _issue_session_response(
     )
 
 
-def _oauth_error_redirect(reason: str, *, clear_cookie: bool = False) -> RedirectResponse:
+def _oauth_error_redirect(
+    reason: str, *, clear_cookie: bool = False, page: str = "/login"
+) -> RedirectResponse:
     resp = RedirectResponse(
-        f"{settings.public_app_origin}/login?oauth_error={reason}",
+        f"{settings.public_app_origin}{page}?oauth_error={reason}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
     if clear_cookie:
@@ -148,7 +152,7 @@ async def register(
     if not cfg.allow_registration:
         raise ForbiddenError(ErrorCode.REGISTRATION_DISABLED)
     user = await service.register_user(db, payload)
-    return await _issue_session_response(response, db, user)
+    return await _issue_session_response(response, db, user, remember_me=payload.remember_me)
 
 
 @router.post(
@@ -330,6 +334,21 @@ async def delete_me(payload: AccountDeletePayload, ctx: AuthContextDep, db: DBDe
     return resp
 
 
+@router.delete(
+    "/oauth/google",
+    status_code=status.HTTP_200_OK,
+    summary="Disconnect Google sign-in",
+    description="Removes the linked Google identity. Requires a password on the account.",
+)
+async def unlink_google(ctx: AuthContextDep, db: DBDep) -> OkResponse:
+    if ctx.is_impersonating:
+        raise ForbiddenError("You can't change sign-in methods while impersonating.")
+    if not ctx.user.has_password:
+        raise BadRequestError("Add a password before disconnecting Google.")
+    await service.unlink_oauth_identity(db, ctx.user, "google")
+    return OkResponse()
+
+
 @router.put(
     "/profile",
     status_code=status.HTTP_200_OK,
@@ -411,17 +430,37 @@ async def get_auth_providers(db: DBDep) -> AuthProvidersResponse:
 )
 async def oauth_start(
     provider: oauth.OAuthProvider,
+    request: Request,
+    db: DBDep,
     remember_me: bool = False,
+    intent: Literal["signin", "signup", "link"] = "signin",
 ) -> RedirectResponse:
     origin = settings.public_app_origin
+    page = {"signup": "/register", "link": "/"}.get(intent, "/login")
     if not settings.google_oauth_enabled:
         return RedirectResponse(
-            f"{origin}/login?oauth_error=not_configured",
-            status_code=status.HTTP_302_FOUND,
+            f"{origin}{page}?oauth_error=not_configured", status_code=status.HTTP_302_FOUND
         )
+    link_user_id: int | None = None
+    if intent == "link":
+        try:
+            ctx = await get_auth_context(request, db)
+        except UnauthorizedError:
+            return _oauth_error_redirect("failed")
+        if ctx.is_impersonating:
+            return _oauth_error_redirect("link_impersonating", page=page)
+        link_user_id = ctx.user.id
+    elif intent == "signup":
+        cfg = await get_effective_app_config(db)
+        if cfg.maintenance_mode:
+            return _oauth_error_redirect("maintenance", page=page)
+        if not cfg.allow_registration:
+            return _oauth_error_redirect("registration_closed", page=page)
     url, cookie_value = oauth.build_google_authorize_url(
         f"{origin}/api/auth/oauth/{provider}/callback",
         remember_me=remember_me,
+        link_user_id=link_user_id,
+        return_to=page,
     )
     resp = RedirectResponse(url, status_code=status.HTTP_302_FOUND)
     resp.set_cookie(
@@ -448,11 +487,18 @@ async def google_oauth_callback(
     state: str | None = None,
     error: str | None = None,
 ) -> RedirectResponse:
+    page = "/login"
+    raw_state_cookie = request.cookies.get(oauth.OAUTH_STATE_COOKIE_NAME)
+    if raw_state_cookie:
+        try:
+            page = oauth.decode_oauth_cookie(raw_state_cookie)["return_to"]
+        except oauth.OAuthError:
+            page = "/login"
     if error:
         reason = "cancelled" if error == "access_denied" else "failed"
-        return _oauth_error_redirect(reason, clear_cookie=True)
+        return _oauth_error_redirect(reason, clear_cookie=True, page=page)
     if not code or not state:
-        return _oauth_error_redirect("failed", clear_cookie=True)
+        return _oauth_error_redirect("failed", clear_cookie=True, page=page)
 
     try:
         cfg = await get_effective_app_config(db)
@@ -474,6 +520,17 @@ async def google_oauth_callback(
             f"{settings.public_app_origin}/api/auth/oauth/google/callback",
             cookie_data["nonce"],
         )
+        if cookie_data["link_user_id"] is not None:
+            ctx = await get_auth_context(request, db)
+            if ctx.is_impersonating or ctx.user.id != cookie_data["link_user_id"]:
+                raise oauth.OAuthError("Link session changed.")
+            await service.link_oauth_identity(db, ctx.user, identity)
+            resp = RedirectResponse(
+                f"{settings.public_app_origin}/?oauth_linked=google",
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
+            resp.delete_cookie(key=oauth.OAUTH_STATE_COOKIE_NAME, path="/api/auth/oauth")
+            return resp
         user = await service.authenticate_oauth_user(
             db, identity, allow_registration=cfg.allow_registration
         )
@@ -485,14 +542,16 @@ async def google_oauth_callback(
             if exc.detail == ErrorCode.ACCOUNT_SUSPENDED
             else "registration_closed"
         )
-        return _oauth_error_redirect(reason, clear_cookie=True)
+        return _oauth_error_redirect(reason, clear_cookie=True, page=page)
+    except service.OAuthLinkError as exc:
+        return _oauth_error_redirect(exc.reason, clear_cookie=True, page="/")
     except ConflictError:
-        return _oauth_error_redirect("account_exists", clear_cookie=True)
+        return _oauth_error_redirect("account_exists", clear_cookie=True, page=page)
     except ServiceUnavailableError:
-        return _oauth_error_redirect("maintenance", clear_cookie=True)
-    except (oauth.OAuthError, BadRequestError, httpx.HTTPError) as exc:
+        return _oauth_error_redirect("maintenance", clear_cookie=True, page=page)
+    except (oauth.OAuthError, BadRequestError, UnauthorizedError, httpx.HTTPError) as exc:
         logger.warning("Google OAuth callback failed: %s", exc)
-        return _oauth_error_redirect("failed", clear_cookie=True)
+        return _oauth_error_redirect("failed", clear_cookie=True, page=page)
 
     remember_me = bool(cookie_data.get("remember_me", False))
     token = create_access_token(

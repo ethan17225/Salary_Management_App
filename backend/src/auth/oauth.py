@@ -117,6 +117,10 @@ def decode_oauth_cookie(raw: str) -> dict[str, Any]:
         "code_verifier": str(payload.get("code_verifier") or ""),
         "nonce": str(payload.get("nonce") or ""),
         "remember_me": bool(payload.get("rem", False)),
+        "link_user_id": payload.get("link") if isinstance(payload.get("link"), int) else None,
+        "return_to": (
+            payload["ret"] if payload.get("ret") in ("/login", "/register", "/") else "/login"
+        ),
     }
 
 
@@ -234,7 +238,11 @@ def _is_email_verified(value: Any) -> bool:
 
 
 def build_google_authorize_url(
-    redirect_uri: str, *, remember_me: bool = False
+    redirect_uri: str,
+    *,
+    remember_me: bool = False,
+    link_user_id: int | None = None,
+    return_to: str = "/login",
 ) -> tuple[str, str]:
     client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
     if not client_id:
@@ -250,6 +258,8 @@ def build_google_authorize_url(
             "code_verifier": code_verifier,
             "nonce": nonce,
             "rem": bool(remember_me),
+            "link": link_user_id,
+            "ret": return_to,
         }
     )
 
