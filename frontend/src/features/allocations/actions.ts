@@ -6,7 +6,7 @@ import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import {
   allocationPresetSchema,
-  allocationRuleFormSchema,
+  allocationRuleSaveSchema,
   batchAllocationRulesSchema,
   restoreAllocationRulesSchema,
 } from './schemas';
@@ -14,10 +14,23 @@ import type { ActionState } from '@/types/payday';
 
 const idSchema = z.coerce.number().int().positive();
 
+// Integer cents/bps at the trust boundary; the backend re-validates.
+function toAmountFields(r: {
+  percentage?: number | null;
+  fixed_amount?: number | null;
+  source_id?: number | null;
+}) {
+  return {
+    weight_bps: r.fixed_amount == null ? Math.round((r.percentage ?? 0) * 100) : null,
+    fixed_cents: r.fixed_amount == null ? null : Math.round(r.fixed_amount * 100),
+    source_id: r.source_id ?? null,
+  };
+}
+
 export async function saveAllocationRuleAction(
   rawInput: unknown
 ): Promise<ActionState<{ id?: number }>> {
-  const parsed = allocationRuleFormSchema.safeParse(rawInput);
+  const parsed = allocationRuleSaveSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
       success: false,
@@ -26,8 +39,7 @@ export async function saveAllocationRuleAction(
     };
   }
 
-  const { id, name, category, percentage, color, sort_order, active } = parsed.data;
-  const weight_bps = Math.round(percentage * 100);
+  const { id, name, category, color, sort_order, active } = parsed.data;
 
   try {
     const res = await db.request<{ id?: number }>(
@@ -36,7 +48,7 @@ export async function saveAllocationRuleAction(
       {
         name,
         category,
-        weight_bps,
+        ...toAmountFields(parsed.data),
         color,
         sort_order,
         active: active ? 1 : 0,
@@ -129,7 +141,7 @@ export async function restoreAllocationRulesAction(
       rules: parsed.data.rules.map((r) => ({
         name: r.name,
         category: r.category,
-        weight_bps: Math.round(r.percentage * 100),
+        ...toAmountFields(r),
         color: r.color,
         sort_order: r.sort_order,
         active: r.active ? 1 : 0,

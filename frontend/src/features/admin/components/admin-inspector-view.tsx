@@ -384,7 +384,7 @@ export function AdminInspectorView({
                           <tr key={r.id}>
                             <td className="font-medium">{r.name}</td>
                             <td>{r.category}</td>
-                            <td className="num text-right">{(r.weight_bps / 100).toFixed(2)}%</td>
+                            <td className="num text-right">{r.fixed_cents != null ? `$${(r.fixed_cents / 100).toFixed(2)} fixed` : `${((r.weight_bps ?? 0) / 100).toFixed(2)}%`}</td>
                             <td className="text-right">
                               <Button
                                 type="button"

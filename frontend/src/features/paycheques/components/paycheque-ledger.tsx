@@ -117,7 +117,7 @@ export function PaychequeLedger({
   }, [fYear, fMonth, fSource, fSearch]);
 
   const hasActiveAllocations = useMemo(
-    () => allocations.some((r) => Boolean(r.active) && r.weight_bps > 0),
+    () => allocations.some((r) => Boolean(r.active) && ((r.weight_bps ?? 0) > 0 || (r.fixed_cents ?? 0) > 0)),
     [allocations]
   );
 

@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   allocateCentsLargestRemainder,
   computeAggregateAllocations,
+  rulesForSource,
   type AllocationRule,
 } from '@/lib/allocation-engine';
 import { computeAggregateTaxSummary, computePaychequeBreakdown } from '@/lib/tax-intelligence';
@@ -35,7 +36,11 @@ import {
 import { moneyFormatter, toCurrency } from '@/lib/utils';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import { sanitizeNextPath } from '@/lib/auth-redirect';
-import { batchAllocationRulesSchema } from '@/features/allocations/schemas';
+import {
+  allocationRuleSaveSchema,
+  batchAllocationRulesSchema,
+  restoreAllocationRulesSchema,
+} from '@/features/allocations/schemas';
 import type { Paycheque, Source } from '@/types/payday';
 
 const SAMPLE_RULES: AllocationRule[] = [
@@ -418,6 +423,7 @@ test('LRM and contractor tax reserve match shared parity vectors', () => {
     tax_cents: number | null;
     is_tax_withheld: boolean;
     tax_reserve_bps: number;
+    source_id?: number;
     rules: AllocationRule[];
     expected: {
       tax_reserve_cents: number;
@@ -452,7 +458,7 @@ test('LRM and contractor tax reserve match shared parity vectors', () => {
 
     const res = allocateCentsLargestRemainder(
       breakdown.trueSpendableNetCents,
-      vec.rules,
+      rulesForSource(vec.rules, vec.source_id ?? null),
       breakdown.contractorTaxReserveCents
     );
     assert.equal(res.distributableCents, vec.expected.distributable_cents, vec.name);
@@ -642,8 +648,31 @@ test('importRowSchema validates hours, note, and allow_duplicate; flagImportDupl
   assert.deepEqual(flags, [false, true, false, true]);
 });
 
-
-
-
-
-
+test('allocation save/restore schemas require exactly one amount and cap per scope', () => {
+  const base = { name: 'Rent', category: 'essentials', color: '#2563eb', sort_order: 1, active: true };
+  assert.equal(allocationRuleSaveSchema.safeParse({ ...base, fixed_amount: 1500 }).success, true);
+  assert.equal(allocationRuleSaveSchema.safeParse({ ...base, percentage: 20 }).success, true);
+  assert.equal(allocationRuleSaveSchema.safeParse(base).success, false);
+  assert.equal(
+    allocationRuleSaveSchema.safeParse({ ...base, percentage: 20, fixed_amount: 5 }).success,
+    false
+  );
+  const scoped = (name: string, pct: number, source_id: number | null) => ({
+    ...base,
+    name,
+    percentage: pct,
+    source_id,
+  });
+  assert.equal(
+    restoreAllocationRulesSchema.safeParse({
+      rules: [scoped('A', 100, null), scoped('B', 100, 7)],
+    }).success,
+    true
+  );
+  assert.equal(
+    restoreAllocationRulesSchema.safeParse({
+      rules: [scoped('A', 60, 7), scoped('B', 50, 7)],
+    }).success,
+    false
+  );
+});

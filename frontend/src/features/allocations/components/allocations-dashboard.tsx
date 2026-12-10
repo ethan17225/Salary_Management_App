@@ -30,6 +30,7 @@ import { YearDropdown } from '@/components/ui/year-dropdown';
 import {
   allocateCentsLargestRemainder,
   computeAggregateAllocations,
+  rulesForSource,
   type AllocationCategory,
   type AllocationRule,
 } from '@/lib/allocation-engine';
@@ -134,14 +135,20 @@ export function AllocationsDashboard({
     id?: number;
     name: string;
     category: AllocationCategory;
+    amountType: 'percent' | 'fixed';
     percentage: string;
+    fixedAmount: string;
+    sourceId: string;
     color: string;
     sort_order: number;
     active: boolean;
   }>({
     name: '',
     category: 'investments',
+    amountType: 'percent',
     percentage: '20',
+    fixedAmount: '',
+    sourceId: '',
     color: SOURCE_COLORS[0],
     sort_order: 1,
     active: true,
@@ -231,10 +238,10 @@ export function AllocationsDashboard({
     () =>
       allocateCentsLargestRemainder(
         Math.max(0, simNetCents - simReserveCents),
-        rules,
+        rulesForSource(rules, simSource?.id ?? null),
         simReserveCents
       ),
-    [simNetCents, simReserveCents, rules]
+    [simNetCents, simReserveCents, rules, simSource]
   );
 
   const simSourceOptions = useMemo(
@@ -257,12 +264,38 @@ export function AllocationsDashboard({
   );
 
   const otherActiveBps = useMemo(() => {
+    const scope = formState.sourceId ? Number(formState.sourceId) : null;
     return rules
-      .filter((r) => Boolean(r.active) && r.id !== formState.id)
-      .reduce((s, r) => s + r.weight_bps, 0);
-  }, [rules, formState.id]);
+      .filter(
+        (r) => Boolean(r.active) && r.id !== formState.id && (r.source_id ?? null) === scope
+      )
+      .reduce((s, r) => s + (r.weight_bps ?? 0), 0);
+  }, [rules, formState.id, formState.sourceId]);
 
   const remainingPct = Math.max(0, (10000 - otherActiveBps) / 100);
+
+  function ruleToInput(rule: AllocationRule) {
+    return {
+      id: rule.id,
+      name: rule.name,
+      category: rule.category,
+      percentage: rule.weight_bps != null ? rule.weight_bps / 100 : null,
+      fixed_amount: rule.fixed_cents != null ? rule.fixed_cents / 100 : null,
+      source_id: rule.source_id ?? null,
+      color: rule.color,
+      sort_order: rule.sort_order,
+      active: Boolean(rule.active),
+    };
+  }
+
+  function ruleTargetLabel(rule: AllocationRule): string {
+    const amount =
+      rule.fixed_cents != null
+        ? `Fixed ${fmt(rule.fixed_cents)} first`
+        : `Target ${((rule.weight_bps ?? 0) / 100).toFixed(2).replace(/\.00$/, '')}%`;
+    const scope = rule.source_id != null ? sourcesById.get(rule.source_id)?.name : null;
+    return scope ? `${amount} · ${scope} only` : amount;
+  }
 
   function openRuleModal(rule?: AllocationRule) {
     setFormErr('');
@@ -272,7 +305,10 @@ export function AllocationsDashboard({
         id: rule.id,
         name: rule.name,
         category: rule.category,
-        percentage: (rule.weight_bps / 100).toString(),
+        amountType: rule.fixed_cents != null ? 'fixed' : 'percent',
+        percentage: rule.weight_bps != null ? (rule.weight_bps / 100).toString() : '',
+        fixedAmount: rule.fixed_cents != null ? (rule.fixed_cents / 100).toFixed(2) : '',
+        sourceId: rule.source_id != null ? String(rule.source_id) : '',
         color: rule.color,
         sort_order: rule.sort_order,
         active: Boolean(rule.active),
@@ -286,7 +322,10 @@ export function AllocationsDashboard({
         id: undefined,
         name: '',
         category: 'investments',
+        amountType: 'percent',
         percentage: String(defaultPct),
+        fixedAmount: '',
+        sourceId: '',
         color: nextColor,
         sort_order: rules.reduce((max, r) => Math.max(max, r.sort_order), 0) + 1,
         active: availBps > 0,
@@ -302,9 +341,13 @@ export function AllocationsDashboard({
     setSessionExpired(false);
     setPending('save');
     try {
+      const { amountType, percentage, fixedAmount, sourceId, ...rest } = formState;
       const res = await saveAllocationRuleAction({
-        ...formState,
-        percentage: Number(formState.percentage),
+        ...rest,
+        percentage: amountType === 'percent' ? Number(percentage) : null,
+        fixed_amount:
+          amountType === 'fixed' ? Number(fixedAmount.replace(/[$,\s]/g, '')) : null,
+        source_id: sourceId ? Number(sourceId) : null,
       });
       if (!res.success) {
         setFormErr(res.error);
@@ -347,15 +390,7 @@ export function AllocationsDashboard({
     setPending(rule.id);
     try {
       const nextActive = !rule.active;
-      const res = await saveAllocationRuleAction({
-        id: rule.id,
-        name: rule.name,
-        category: rule.category,
-        percentage: rule.weight_bps / 100,
-        color: rule.color,
-        sort_order: rule.sort_order,
-        active: nextActive,
-      });
+      const res = await saveAllocationRuleAction({ ...ruleToInput(rule), active: nextActive });
       if (!res.success) {
         errorToast(res.error, res.sessionExpired);
         return;
@@ -378,14 +413,8 @@ export function AllocationsDashboard({
         return;
       }
       toast(`Deleted ${rule.name}`, async () => {
-        const restore = await saveAllocationRuleAction({
-          name: rule.name,
-          category: rule.category,
-          percentage: rule.weight_bps / 100,
-          color: rule.color,
-          sort_order: rule.sort_order,
-          active: Boolean(rule.active),
-        });
+        const { id: _deletedId, ...restoreInput } = ruleToInput(rule);
+        const restore = await saveAllocationRuleAction(restoreInput);
         if (!restore.success) {
           throw new Error(restore.error);
         }
@@ -400,14 +429,10 @@ export function AllocationsDashboard({
 
   async function applyPresetConfirmed(presetId: string) {
     if (pending !== null) return;
-    const previousRules = rules.map((r) => ({
-      name: r.name,
-      category: r.category,
-      percentage: r.weight_bps / 100,
-      color: r.color,
-      sort_order: r.sort_order,
-      active: Boolean(r.active),
-    }));
+    const previousRules = rules.map((r) => {
+      const { id: _previousId, ...input } = ruleToInput(r);
+      return input;
+    });
     setPending('preset');
     try {
       const res = await applyAllocationPresetAction(presetId);
@@ -436,14 +461,16 @@ export function AllocationsDashboard({
   }
 
   function startBatchEdit() {
-    const ordered = [...rules].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    const ordered = rules
+      .filter((r) => r.weight_bps != null && r.source_id == null)
+      .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
     setBatchDraft(
       ordered.map((r) => ({
         id: r.id,
         name: r.name,
         category: r.category,
         color: r.color,
-        percentage: (r.weight_bps / 100).toFixed(2).replace(/\.?0+$/, ''),
+        percentage: ((r.weight_bps ?? 0) / 100).toFixed(2).replace(/\.?0+$/, ''),
         active: Boolean(r.active),
       }))
     );
@@ -644,10 +671,10 @@ export function AllocationsDashboard({
                 key={b.rule_id}
                 className="h-full"
                 style={{
-                  width: `${b.weight_bps / 100}%`,
+                  width: `${(b.weight_bps ?? 0) / 100}%`,
                   background: b.color,
                 }}
-                title={`${b.name}: ${(b.weight_bps / 100).toFixed(1)}%`}
+                title={`${b.name}: ${((b.weight_bps ?? 0) / 100).toFixed(1)}%`}
               />
             ))}
             {report.unallocatedBps > 0 ? (
@@ -849,7 +876,7 @@ export function AllocationsDashboard({
                         {isActive ? fmt(summary?.total_allocated_cents ?? 0) : 'Paused'}
                       </p>
                       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                        Target {(rule.weight_bps / 100).toFixed(2).replace(/\.00$/, '')}% ·{' '}
+                        {ruleTargetLabel(rule)} ·{' '}
                         {isActive
                           ? `${fmt(summary?.average_per_cheque_cents ?? 0)} / cheque`
                           : 'Excluded from splits'}
@@ -1042,7 +1069,9 @@ export function AllocationsDashboard({
                   <strong className="font-medium text-[14px]">{b.name}</strong>
                   <Badge label={CATEGORY_LABELS[b.category]} />
                   <span className="num text-[13px] text-[var(--color-text-secondary)]">
-                    {(b.weight_bps / 100).toFixed(2).replace(/\.00$/, '')}%
+                    {b.fixed_cents != null
+                      ? `Fixed ${fmt(b.fixed_cents)}`
+                      : `${((b.weight_bps ?? 0) / 100).toFixed(2).replace(/\.00$/, '')}%`}
                   </span>
                 </span>
                 <span className="num font-semibold text-[14px]">{fmt(b.allocated_cents)}</span>
@@ -1108,17 +1137,58 @@ export function AllocationsDashboard({
                   if (val) setFormState((f) => ({ ...f, category: val as AllocationCategory }));
                 }}
               />
-              <TextInput
-                label={`Share (%) · ${remainingPct.toFixed(1)}% left`}
-                htmlName="percentage"
-                inputMode="decimal"
-                autoComplete="off"
-                enterKeyHint="done"
-                value={formState.percentage}
-                onChange={(val) => setFormState((f) => ({ ...f, percentage: val }))}
-                isRequired
-              />
+              {formState.amountType === 'percent' ? (
+                <TextInput
+                  label={`Share (%) · ${remainingPct.toFixed(1)}% left`}
+                  htmlName="percentage"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  value={formState.percentage}
+                  onChange={(val) => setFormState((f) => ({ ...f, percentage: val }))}
+                  isRequired
+                />
+              ) : (
+                <TextInput
+                  label="Amount per paycheque"
+                  htmlName="fixed_amount"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  placeholder="1500.00"
+                  description="Comes off the top before percentages."
+                  value={formState.fixedAmount}
+                  onChange={(val) => setFormState((f) => ({ ...f, fixedAmount: val }))}
+                  isRequired
+                />
+              )}
             </div>
+
+            <SegmentedControl
+              label="Amount type"
+              value={formState.amountType}
+              onChange={(val) =>
+                setFormState((f) => ({ ...f, amountType: val as 'percent' | 'fixed' }))
+              }
+              layout="fill"
+              size="sm"
+            >
+              <SegmentedControlItem value="percent" label="Percent of pay" />
+              <SegmentedControlItem value="fixed" label="Fixed amount" />
+            </SegmentedControl>
+
+            <Selector
+              label="Applies to"
+              description="Pick one source to give it its own buckets instead of these."
+              options={[
+                { value: '', label: 'All income sources' },
+                ...sources
+                  .filter((src) => !src.archived || String(src.id) === formState.sourceId)
+                  .map((src) => ({ value: String(src.id), label: src.name })),
+              ]}
+              value={formState.sourceId}
+              onChange={(val) => setFormState((f) => ({ ...f, sourceId: val ?? '' }))}
+            />
 
             <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)] cursor-pointer">
               <span>Colour</span>

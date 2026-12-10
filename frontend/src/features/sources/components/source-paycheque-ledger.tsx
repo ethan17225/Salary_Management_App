@@ -40,7 +40,7 @@ export function SourcePaychequeLedger({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { openPaychequeDialog, toast } = useDialogs();
   const hasActiveAllocations = useMemo(
-    () => allocations.some((r) => Boolean(r.active) && r.weight_bps > 0),
+    () => allocations.some((r) => Boolean(r.active) && ((r.weight_bps ?? 0) > 0 || (r.fixed_cents ?? 0) > 0)),
     [allocations]
   );
 

@@ -11,10 +11,25 @@ export const allocationRuleFormSchema = z.object({
   percentage: z.coerce
     .number()
     .min(0.01, 'Minimum allocation is 0.01%')
-    .max(100, 'Maximum allocation is 100%'),
+    .max(100, 'Maximum allocation is 100%')
+    .nullish(),
+  fixed_amount: z.coerce
+    .number()
+    .min(0.01, 'Fixed amount must be more than 0')
+    .max(10_000_000, 'Fixed amount is too large')
+    .nullish(),
+  source_id: z.number().int().positive().nullish(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Must be a valid 6-digit hex color'),
   sort_order: z.coerce.number().int().default(0),
   active: z.boolean().default(true),
+});
+
+const hasOneAmount = (r: { percentage?: number | null; fixed_amount?: number | null }) =>
+  (r.percentage == null) !== (r.fixed_amount == null);
+
+export const allocationRuleSaveSchema = allocationRuleFormSchema.refine(hasOneAmount, {
+  path: ['percentage'],
+  message: 'Enter a percentage or a fixed amount',
 });
 
 export const allocationPresetSchema = z.object({
@@ -51,14 +66,16 @@ export const batchAllocationRulesSchema = z
 
 export const restoreAllocationRulesSchema = z
   .object({
-    rules: z.array(allocationRuleFormSchema.omit({ id: true })).max(100),
+    rules: z.array(allocationRuleFormSchema.omit({ id: true }).refine(hasOneAmount)).max(100),
   })
   .superRefine((data, ctx) => {
-    const activeBps = data.rules.reduce(
-      (sum, r) => sum + (r.active ? Math.round(r.percentage * 100) : 0),
-      0
-    );
-    if (activeBps > 10000) {
+    const totals = new Map<number | null, number>();
+    for (const r of data.rules) {
+      if (!r.active || r.percentage == null) continue;
+      const key = r.source_id ?? null;
+      totals.set(key, (totals.get(key) ?? 0) + Math.round(r.percentage * 100));
+    }
+    if ([...totals.values()].some((bps) => bps > 10000)) {
       ctx.addIssue({
         code: 'custom',
         message: 'Total active allocations cannot exceed 100%.',
@@ -66,4 +83,3 @@ export const restoreAllocationRulesSchema = z
       });
     }
   });
-
