@@ -727,3 +727,18 @@ test('reimbursements let net exceed gross and stay out of retention and reserve 
   assert.equal(importRowSchema.safeParse(row).success, false);
   assert.equal(importRowSchema.safeParse({ ...row, reimbursement: '150.00' }).success, true);
 });
+
+test('resolveYearFilter lands on the latest year with pay when the current year is empty', () => {
+  const cheques = [
+    { id: 1, source_id: 1, paid_on: '2024-05-01', amount_cents: 100 },
+    { id: 2, source_id: 1, paid_on: '2025-03-01', amount_cents: 100 },
+  ] as Paycheque[];
+  assert.equal(resolveYearFilter(cheques, undefined, false, '2026-01-05').activeYear, 2025);
+  assert.equal(resolveYearFilter(cheques, '2026', false, '2026-01-05').activeYear, 2026);
+  assert.equal(resolveYearFilter([], undefined, false, '2026-01-05').activeYear, 2026);
+  const withCurrent = [...cheques, { id: 3, source_id: 1, paid_on: '2026-01-02', amount_cents: 1 }];
+  assert.equal(
+    resolveYearFilter(withCurrent as Paycheque[], undefined, false, '2026-01-05').activeYear,
+    2026
+  );
+});

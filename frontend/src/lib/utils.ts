@@ -334,6 +334,15 @@ export function resolveYearFilter(
   const years = [...ys].sort((a, b) => b - a);
 
   let activeYear: 'all' | number = defaultAll ? 'all' : curYear;
+  // No year picked and nothing this year yet: land on the latest year that has pay.
+  if (
+    !yearParam &&
+    !defaultAll &&
+    paycheques.length > 0 &&
+    !paycheques.some((p) => p.paid_on.startsWith(`${curYear}-`))
+  ) {
+    activeYear = paycheques.reduce((max, p) => Math.max(max, +p.paid_on.slice(0, 4)), 0);
+  }
   if (yearParam === 'all') {
     activeYear = 'all';
   } else if (yearParam && /^\d{4}$/.test(yearParam)) {

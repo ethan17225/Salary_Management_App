@@ -97,6 +97,15 @@ export function PaychequeLedger({
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('import') !== '1') return;
+    params.delete('import');
+    const qs = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+    openImportDialog();
+  }, [openImportDialog]);
+
+  useEffect(() => {
     setFYear(normalizeYearFilter(initialFilters?.year));
     setFMonth(normalizeMonthFilter(initialFilters?.month));
     setFSource(initialFilters?.source || '');

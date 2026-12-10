@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { PlusIcon } from '@heroicons/react/24/outline';
+import { ArrowUpTrayIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -30,14 +31,17 @@ import {
 import { UpcomingPaydaysList } from './upcoming-paydays-list';
 import type { OverviewData } from '../types/overview-types';
 
+const CHECKLIST_DISMISSED_KEY = 'chequemate-onboarding-dismissed';
+
 export function OverviewDashboard({ data }: { data: OverviewData }) {
   const { fmt } = useMoney();
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year') ?? undefined;
-  const { openPaychequeDialog } = useDialogs();
+  const { openPaychequeDialog, openImportDialog } = useDialogs();
   const {
     sources,
     paycheques,
+    allocations,
     today,
     timelineMonths,
     thisMonthTotal,
@@ -75,6 +79,17 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
     () => computeOverviewYearSlice(paycheques, goalsByYear, yearParam, today),
     [paycheques, goalsByYear, yearParam, today]
   );
+
+  const landedOnLatest = !yearParam && activeYear !== 'all' && activeYear !== curYear;
+  const [checklistDismissed, setChecklistDismissed] = useState<boolean | null>(null);
+  useEffect(() => {
+    setChecklistDismissed(window.localStorage.getItem(CHECKLIST_DISMISSED_KEY) === '1');
+  }, []);
+  const stepThreeDone = Object.keys(goalsByYear).length > 0 || allocations.length > 0;
+  const checklistDone = sources.length > 0 && paycheques.length > 0 && stepThreeDone;
+  // New workspaces always see it; after the first cheque it stays until done or hidden.
+  const showChecklist =
+    paycheques.length === 0 || (!checklistDone && checklistDismissed === false);
 
   const availableYears = useMemo(() => {
     const ys = new Set<number>([curYear, ...goalYears]);
@@ -144,7 +159,13 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               />
             ) : null}
             <YearDropdown activeYear={activeYear} options={yearOptions} />
-            <ExportButton href={exportHref} label="Export" />
+            <Button
+              variant="secondary"
+              icon={<ArrowUpTrayIcon className="size-4" aria-hidden="true" />}
+              label="Import"
+              onClick={openImportDialog}
+            />
+            {paycheques.length > 0 ? <ExportButton href={exportHref} label="Export" /> : null}
             <Button
               variant="primary"
               size="md"
@@ -163,6 +184,20 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
           </>
         }
       />
+
+      {landedOnLatest ? (
+        <div className="mb-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-[var(--color-border)] bg-[var(--color-background-muted)] px-3.5 py-1.5 text-[13px] text-[var(--color-text-secondary)]">
+          <span>
+            Showing {activeYear}, your latest year with pay.
+          </span>
+          <Link
+            href={withYearQuery('/', String(curYear))}
+            className="font-medium text-[var(--color-text-accent)] hover:underline"
+          >
+            Switch to {curYear}
+          </Link>
+        </div>
+      ) : null}
 
       <Card padding={6}>
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -209,11 +244,11 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     </span>
                   </Text>
                 </>
-              ) : (
+              ) : paycheques.length > 0 ? (
                 <Text as="p" type="supporting" color="secondary">
                   Nothing recorded in {(activeYear as number) - 1} to compare with.
                 </Text>
-              )}
+              ) : null}
             </HStack>
           </div>
           <div className="md:text-right shrink-0">
@@ -244,12 +279,25 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
         </div>
       </Card>
 
-      {paycheques.length === 0 ? (
+      {showChecklist ? (
         <div className="mt-4">
           <Card padding={6}>
             <VStack gap={4}>
-              <div>
+              <HStack hAlign="between" vAlign="start" gap={2}>
                 <Heading level={2}>Get started in 3 steps</Heading>
+                {paycheques.length > 0 ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label="Hide checklist"
+                    onClick={() => {
+                      window.localStorage.setItem(CHECKLIST_DISMISSED_KEY, '1');
+                      setChecklistDismissed(true);
+                    }}
+                  />
+                ) : null}
+              </HStack>
+              <div>
                 <Text as="p" type="supporting" color="secondary">
                   Set up your first employer or payer, add or import your paycheques, and track your
                   yearly goal.
@@ -281,9 +329,17 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                 </li>
                 <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
                   <div>
-                    <Text as="p" type="label" weight="semibold">
-                      2. Add your first paycheque
-                    </Text>
+                    <HStack gap={2} vAlign="center" wrap="wrap">
+                      <Text type="label" weight="semibold">
+                        2. Add your first paycheque
+                      </Text>
+                      {paycheques.length > 0 ? (
+                        <Badge
+                          variant="success"
+                          label={`✓ ${plural(paycheques.length, 'paycheque')} added`}
+                        />
+                      ) : null}
+                    </HStack>
                     <Text as="p" type="supporting" color="secondary">
                       Enter a single deposit, or import a spreadsheet, paystub PDF, or photo.
                     </Text>
@@ -294,14 +350,17 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                       label="Add paycheque"
                       onClick={() => openPaychequeDialog()}
                     />
-                    <Button variant="secondary" label="Import paycheques" href="/paycheques" />
+                    <Button variant="secondary" label="Import paycheques" onClick={openImportDialog} />
                   </HStack>
                 </li>
                 <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
                   <div>
-                    <Text as="p" type="label" weight="semibold">
-                      3. Set a yearly goal or allocation plan
-                    </Text>
+                    <HStack gap={2} vAlign="center" wrap="wrap">
+                      <Text type="label" weight="semibold">
+                        3. Set a yearly goal or allocation plan
+                      </Text>
+                      {stepThreeDone ? <Badge variant="success" label="✓ Done" /> : null}
+                    </HStack>
                     <Text as="p" type="supporting" color="secondary">
                       Track annual pacing and split every deposit into savings and bills.
                     </Text>
@@ -320,7 +379,9 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
             </VStack>
           </Card>
         </div>
-      ) : (
+      ) : null}
+
+      {paycheques.length > 0 ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
             <div className="md:col-span-6 lg:col-span-3">
@@ -732,7 +793,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
             </Card>
           </div>
         </>
-      )}
+      ) : null}
     </section>
   );
 }
