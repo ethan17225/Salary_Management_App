@@ -6,7 +6,7 @@ import math
 import re
 import time
 from collections.abc import Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import delete, exists, select
@@ -17,7 +17,7 @@ from src.admin.config_service import get_active_parse_config
 from src.allocations import AllocationRule, allocate_cents_largest_remainder, list_allocations
 from src.auth.models import User
 from src.config import settings
-from src.exceptions import BadRequestError, is_fk_violation
+from src.exceptions import BadRequestError, NotFoundError, is_fk_violation
 from src.paycheques import import_logs
 from src.paycheques.constants import MAX_HOURS, MAX_NOTE_LENGTH, ErrorCode
 from src.paycheques.exceptions import InvalidSourceReference
@@ -452,6 +452,55 @@ async def backfill_missing_splits(db: AsyncSession, user_id: int) -> int:
 async def delete_paycheque(db: AsyncSession, paycheque: Paycheque) -> None:
     await db.delete(paycheque)
     await db.commit()
+
+
+async def toggle_split_completed(
+    db: AsyncSession,
+    user_id: int,
+    paycheque_id: int,
+    split_id: int,
+    completed: bool,
+) -> PaychequeSplit:
+    split = (
+        await db.execute(
+            select(PaychequeSplit).where(
+                PaychequeSplit.id == split_id,
+                PaychequeSplit.paycheque_id == paycheque_id,
+                PaychequeSplit.user_id == user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if split is None:
+        raise NotFoundError("Split not found.")
+    split.completed_at = datetime.now(UTC).isoformat() if completed else None
+    await db.commit()
+    await db.refresh(split)
+    return split
+
+
+async def bulk_complete_splits(
+    db: AsyncSession,
+    user_id: int,
+    split_ids: Sequence[int],
+    completed: bool,
+) -> list[PaychequeSplit]:
+    unique_ids = list(dict.fromkeys(split_ids))
+    if not unique_ids:
+        raise BadRequestError("Select at least one split.")
+    rows = (
+        await db.execute(
+            select(PaychequeSplit)
+            .where(PaychequeSplit.user_id == user_id, PaychequeSplit.id.in_(unique_ids))
+            .order_by(PaychequeSplit.sort_order.asc(), PaychequeSplit.id.asc())
+        )
+    ).scalars().all()
+    if len(rows) != len(unique_ids):
+        raise NotFoundError("One or more splits were not found.")
+    stamp = datetime.now(UTC).isoformat() if completed else None
+    for row in rows:
+        row.completed_at = stamp
+    await db.commit()
+    return list(rows)
 
 
 def normalize_export_period(year: str | None, month: str | None) -> tuple[str, str]:

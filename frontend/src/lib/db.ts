@@ -102,7 +102,7 @@ export const db = {
   },
 
   async request<T = Record<string, unknown>>(
-    method: 'POST' | 'PUT' | 'DELETE',
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: Record<string, unknown>
   ): Promise<T> {

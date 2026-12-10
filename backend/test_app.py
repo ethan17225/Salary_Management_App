@@ -4393,5 +4393,93 @@ async def test_paycheque_splits_backfill_idempotency(
     assert second.json() == {"ok": True, "backfilled_count": 0}
 
 
+@pytest.mark.asyncio
+async def test_paycheque_split_completion_and_cross_user_isolation(
+    client: AsyncClient, db_session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    preset = await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    assert preset.status_code == 200
+
+    p_resp = await client.post(
+        "/api/paycheques",
+        json={"source_id": 1, "paid_on": "2026-12-01", "amount": "1000.00"},
+    )
+    assert p_resp.status_code == 201
+    p_id = p_resp.json()["id"]
+
+    paycheques = (await client.get("/api/paycheques")).json()
+    p = next(item for item in paycheques if item["id"] == p_id)
+    split_ids = [s["id"] for s in p["splits"]]
+    assert len(split_ids) == 3
+
+    # Single toggle on + off via PATCH
+    toggled = await client.patch(
+        f"/api/paycheques/{p_id}/splits/{split_ids[0]}",
+        json={"completed": True},
+    )
+    assert toggled.status_code == 200
+    assert toggled.json()["completed_at"] is not None
+
+    untoggled = await client.patch(
+        f"/api/paycheques/{p_id}/splits/{split_ids[0]}",
+        json={"completed": False},
+    )
+    assert untoggled.status_code == 200
+    assert untoggled.json()["completed_at"] is None
+
+    # Bulk complete + all-or-nothing rollback when a missing ID is included
+    bad_bulk = await client.post(
+        "/api/paycheques/splits/complete",
+        json={"split_ids": [split_ids[0], 99999999], "completed": True},
+    )
+    assert bad_bulk.status_code == 404
+    paycheques_after = (await client.get("/api/paycheques")).json()
+    after_bad = next(item for item in paycheques_after if item["id"] == p_id)
+    assert all(s["completed_at"] is None for s in after_bad["splits"])
+
+    bulk = await client.post(
+        "/api/paycheques/splits/complete",
+        json={"split_ids": split_ids, "completed": True},
+    )
+    assert bulk.status_code == 200
+    assert bulk.json()["updated_count"] == 3
+    assert all(s["completed_at"] is not None for s in bulk.json()["splits"])
+
+    # Create a second user and ensure cross-user access is rejected with 404
+    async with db_session_factory() as session:
+        other = User(
+            email="other-split-user@example.com",
+            name="Other User",
+            password_hash="scrypt$test",
+            created_at=datetime.now(UTC).isoformat(),
+            role=UserRole.USER.value,
+        )
+        session.add(other)
+        await session.commit()
+        other_token = create_access_token(
+            other.id,
+            other.email,
+            other.password_hash,
+            token_version=other.token_version,
+            role=other.role,
+        )
+
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    assert (
+        await client.patch(
+            f"/api/paycheques/{p_id}/splits/{split_ids[0]}",
+            json={"completed": False},
+            headers=other_headers,
+        )
+    ).status_code == 404
+    assert (
+        await client.post(
+            "/api/paycheques/splits/complete",
+            json={"split_ids": split_ids, "completed": False},
+            headers=other_headers,
+        )
+    ).status_code == 404
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

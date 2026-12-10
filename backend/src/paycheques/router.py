@@ -18,6 +18,8 @@ from src.paycheques.dependencies import ValidPaychequeDep
 from src.paycheques.exceptions import FileTooLarge
 from src.paycheques.schemas import (
     BackfillSplitsResponse,
+    BulkSplitsCompletePayload,
+    BulkSplitsCompleteResponse,
     ImportLogCreate,
     ImportLogUpdate,
     ImportPipelineLogDetail,
@@ -32,6 +34,7 @@ from src.paycheques.schemas import (
     PaychequeSplitResponse,
     PaychequeUpdate,
     PaychequeUpdateResponse,
+    SplitTogglePayload,
 )
 
 router = APIRouter(
@@ -139,6 +142,48 @@ async def backfill_paycheque_splits(
 ) -> BackfillSplitsResponse:
     count = await service.backfill_missing_splits(db, current_user.id)
     return BackfillSplitsResponse(ok=True, backfilled_count=count)
+
+
+@router.patch(
+    "/{paycheque_id}/splits/{split_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Toggle split transfer completion",
+    description="Marks a snapshotted split as completed (UTC ISO-8601) or resets it to pending.",
+    responses={404: {"model": ErrorResponse, "description": "Split not found"}},
+)
+async def toggle_paycheque_split(
+    paycheque_id: int,
+    split_id: int,
+    payload: SplitTogglePayload,
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> PaychequeSplitResponse:
+    split = await service.toggle_split_completed(
+        db, current_user.id, paycheque_id, split_id, payload.completed
+    )
+    return PaychequeSplitResponse.model_validate(split)
+
+
+@router.post(
+    "/splits/complete",
+    status_code=status.HTTP_200_OK,
+    summary="Bulk complete or undo split transfers",
+    description="Atomically completes or resets a batch of splits owned by the current user.",
+    responses={404: {"model": ErrorResponse, "description": "Split not found"}},
+)
+async def bulk_complete_paycheque_splits(
+    payload: BulkSplitsCompletePayload,
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> BulkSplitsCompleteResponse:
+    splits = await service.bulk_complete_splits(
+        db, current_user.id, payload.split_ids, payload.completed
+    )
+    return BulkSplitsCompleteResponse(
+        ok=True,
+        updated_count=len(splits),
+        splits=[PaychequeSplitResponse.model_validate(s) for s in splits],
+    )
 
 
 @router.delete(

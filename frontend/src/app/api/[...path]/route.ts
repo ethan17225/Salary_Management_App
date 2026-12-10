@@ -29,4 +29,4 @@ async function proxy(req: Request, { params }: RouteContext): Promise<Response> 
   return new Response(body, { status: res.status, headers });
 }
 
-export { proxy as GET, proxy as POST, proxy as PUT, proxy as DELETE };
+export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };

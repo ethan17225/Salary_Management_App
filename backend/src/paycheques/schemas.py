@@ -152,6 +152,21 @@ class BackfillSplitsResponse(CustomModel):
     backfilled_count: int
 
 
+class SplitTogglePayload(CustomModel):
+    completed: bool
+
+
+class BulkSplitsCompletePayload(CustomModel):
+    split_ids: list[int] = Field(min_length=1, max_length=500)
+    completed: bool
+
+
+class BulkSplitsCompleteResponse(CustomModel):
+    ok: bool = True
+    updated_count: int
+    splits: list[PaychequeSplitResponse]
+
+
 class PaychequeImportPayload(CustomModel):
     csv_text: str | None = None
     rows: list[dict[str, Any]] | None = None
