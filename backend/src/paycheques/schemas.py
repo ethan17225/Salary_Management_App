@@ -20,6 +20,7 @@ class PaychequePayload(CustomModel):
     gross: int | None = None
     tax: int | None = None
     deductions: int | None = None
+    reimbursement: int | None = None
     hours: float | None = None
     note: str = ""
 
@@ -64,6 +65,11 @@ class PaychequePayload(CustomModel):
     def validate_deductions(cls, value: Any) -> int | None:
         return parse_optional_cents(value, "Deductions", allow_zero=True)
 
+    @field_validator("reimbursement", mode="before")
+    @classmethod
+    def validate_reimbursement(cls, value: Any) -> int | None:
+        return parse_optional_cents(value, "Reimbursements", allow_zero=True) or None
+
     @field_validator("hours", mode="before")
     @classmethod
     def validate_hours(cls, value: Any) -> float | None:
@@ -90,7 +96,7 @@ class PaychequePayload(CustomModel):
     @model_validator(mode="after")
     def validate_breakdown_invariants(self) -> "PaychequePayload":
         self.gross, self.tax, self.deductions = validate_paystub_breakdown(
-            self.amount, self.gross, self.tax, self.deductions
+            self.amount, self.gross, self.tax, self.deductions, self.reimbursement
         )
         return self
 
@@ -109,6 +115,10 @@ class PaychequePayload(CustomModel):
     @property
     def deductions_cents(self) -> int | None:
         return self.deductions
+
+    @property
+    def reimbursement_cents(self) -> int | None:
+        return self.reimbursement
 
 
 PaychequeCreate = PaychequePayload
@@ -137,6 +147,7 @@ class PaychequeResponse(CustomModel):
     gross_cents: int | None = None
     tax_cents: int | None = None
     deductions_cents: int | None = None
+    reimbursement_cents: int | None = None
     hours: float | None = None
     note: str
     import_log_id: int | None = None
@@ -194,6 +205,7 @@ class ParsedPaychequeRow(CustomModel):
     warnings: list[str] = Field(default_factory=list)
     duplicate_of: int | None = None
     detected_currency: str | None = None
+    reimbursement: str | None = None
 
 
 class ParsedSheetPreview(CustomModel):

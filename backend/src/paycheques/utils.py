@@ -44,19 +44,24 @@ def validate_paystub_breakdown(
     gross_cents: int | None,
     tax_cents: int | None,
     deductions_cents: int | None,
+    reimbursement_cents: int | None = None,
 ) -> tuple[int | None, int | None, int | None]:
     """
     Validates cross-field invariants for a paycheque breakdown.
     If tax_cents or deductions_cents are provided without gross_cents, auto-derives gross_cents.
+    Reimbursements are non-taxable money that can push take-home above gross.
     """
+    earned_net = amount_cents - (reimbursement_cents or 0)
+    if earned_net <= 0:
+        raise ValueError("Reimbursements must be less than take-home pay.")
     if gross_cents is None and (tax_cents is not None or deductions_cents is not None):
-        gross_cents = amount_cents + (tax_cents or 0) + (deductions_cents or 0)
+        gross_cents = earned_net + (tax_cents or 0) + (deductions_cents or 0)
 
     if gross_cents is not None:
-        if gross_cents < amount_cents:
+        if gross_cents < earned_net:
             raise ValueError("Gross pay must be greater than or equal to net pay.")
         total_withheld = (tax_cents or 0) + (deductions_cents or 0)
-        if total_withheld > (gross_cents - amount_cents):
+        if total_withheld > (gross_cents - earned_net):
             raise ValueError(
                 "Sum of taxes and deductions cannot exceed the difference "
                 "between gross and net pay."

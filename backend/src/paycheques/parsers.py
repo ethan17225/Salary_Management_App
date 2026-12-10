@@ -345,13 +345,14 @@ def check_row(
             row.warnings.append("Take-home amount not found")
     else:
         gross, tax, ded = cents(row.gross), cents(row.tax), cents(row.deductions)
+        reimb = cents(row.reimbursement) or 0
         try:
-            validate_paystub_breakdown(net, gross, tax, ded)
+            validate_paystub_breakdown(net, gross, tax, ded, reimb)
         except ValueError as exc:
             row.warnings.append(str(exc))
         else:
             withheld = (tax or 0) + (ded or 0)
-            if gross is not None and withheld and abs(gross - withheld - net) > 1:
+            if gross is not None and withheld and abs(gross - withheld + reimb - net) > 1:
                 row.warnings.append("Gross minus tax and deductions doesn't equal take-home")
     if row.warnings:
         row.confidence = min(row.confidence, 0.5)
@@ -361,6 +362,14 @@ def check_row(
 # --- Tier 1: spreadsheets with fuzzy headers ----------------------------------------------
 
 FIELD_ALIASES: dict[str, set[str]] = {
+    "reimbursement": {
+        "reimbursement",
+        "reimbursements",
+        "expense reimbursement",
+        "expense reimbursements",
+        "expenses reimbursed",
+        "mileage",
+    },
     "paid_on": {
         "date",
         "pay date",
@@ -1102,6 +1111,7 @@ def _parse_section_rows(
                     deductions=deductions,
                     hours=clean_hours(cell("hours")),
                     note=(note_text or "")[:MAX_NOTE_LENGTH] or None,
+                    reimbursement=clean_money(cell("reimbursement")),
                     sheet_name=preview_name,
                     document_type="tabular",
                     detected_currency=money_currency(cell("amount")),
@@ -1316,6 +1326,7 @@ def _process_tabular_sheets(
                     "gross",
                     "hours",
                     "note",
+                    "reimbursement",
                 )
             }
             if multi_cols["tax"]:

@@ -507,7 +507,9 @@ async def test_untaxed_source_and_csv_export(client: AsyncClient) -> None:
     csv_resp = await client.get("/api/export.csv")
     assert csv_resp.status_code == 200
     lines = csv_resp.text.strip().splitlines()
-    assert lines[0] == "date,source,amount,gross,tax,deductions,tax_reserve,hours,note,currency"
+    assert lines[0] == (
+        "date,source,amount,gross,tax,deductions,reimbursement,tax_reserve,hours,note,currency"
+    )
     row = next(line for line in lines if "Freelance Design" in line)
     assert "250.00" in row.split(",")
 
@@ -5095,16 +5097,16 @@ async def test_tax_summary_csv_per_source_totals_and_reserves(client: AsyncClien
     t4_row = by_name["'=T4 Employer"]
     assert t4_row[2] == "Withheld at source"
     assert t4_row[3:] == ["2", "1", "2500.00", "300.00", "150.00", "50.00", "2000.00", "0.00",
-                          "0.00"]
+                          "0.00", "0.00"]
     gig_row = by_name["Gig Co"]
     assert gig_row[2] == "Untaxed (set aside yourself)"
-    assert gig_row[3:] == ["2", "0", "750.00", "0.00", "0.00", "0.00", "750.00", "150.00",
-                           "100.00"]
+    assert gig_row[3:] == ["2", "0", "750.00", "0.00", "0.00", "0.00", "750.00", "0.00",
+                           "150.00", "100.00"]
     total = table[-1]
     assert total[0] == "Total"
     assert total[3] == str(sum(int(r[3]) for r in table[1:-1]))
     numeric = table[1:-1]
-    for col in range(5, 12):
+    for col in range(5, 13):
         assert total[col] == f"{sum(int(round(float(r[col]) * 100)) for r in numeric) / 100:.2f}"
 
 
@@ -5374,6 +5376,60 @@ async def test_allocation_rules_fixed_and_source_scope_constraints(
         )
         with pytest.raises(IntegrityError):
             await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_reimbursement_allows_net_above_gross_and_is_excluded_from_tax_math(
+    client: AsyncClient,
+) -> None:
+    no_reimb = await client.post(
+        "/api/paycheques",
+        json={"source_id": 1, "paid_on": "2026-08-01", "amount": "1650.00", "gross": "2000.00",
+              "tax": "400.00", "deductions": "100.00"},
+    )
+    assert no_reimb.status_code in (400, 422)
+    ok = await client.post(
+        "/api/paycheques",
+        json={"source_id": 1, "paid_on": "2026-08-01", "amount": "1650.00", "gross": "2000.00",
+              "tax": "400.00", "deductions": "100.00", "reimbursement": "150.00"},
+    )
+    assert ok.status_code == 201
+    by_id = {p["id"]: p for p in (await client.get("/api/paycheques")).json()}
+    row = by_id[ok.json()["id"]]
+    assert row["reimbursement_cents"] == 15000 and row["gross_cents"] == 200000
+    too_big = await client.post(
+        "/api/paycheques",
+        json={"source_id": 1, "paid_on": "2026-08-02", "amount": "100.00", "reimbursement": "100"},
+    )
+    assert too_big.status_code in (400, 422)
+
+    gig = (
+        await client.post(
+            "/api/sources",
+            json={"name": "Reimb Gig", "kind": "other", "is_tax_withheld": 0,
+                  "tax_reserve_bps": 2000},
+        )
+    ).json()["id"]
+    gp = await client.post(
+        "/api/paycheques",
+        json={"source_id": gig, "paid_on": "2026-08-03", "amount": "1100.00",
+              "reimbursement": "100.00"},
+    )
+    by_id = {p["id"]: p for p in (await client.get("/api/paycheques")).json()}
+    splits = by_id[gp.json()["id"]]
+    reserve = next(s for s in splits["splits"] if s["kind"] == "tax_reserve")
+    assert reserve["amount_cents"] == 20000
+
+    export = await client.get("/api/export.csv", params={"year": "2026", "month": "08"})
+    assert ",150.00," in export.text
+    parsed = (await _upload(client, "reimb.csv", export.content)).json()
+    assert parsed["unmapped_columns"] == []
+    assert any(r["reimbursement"] == "150.00" for r in parsed["rows"])
+    reimport = await client.post(
+        "/api/paycheques/import",
+        json={"csv_text": export.text, "auto_create_sources": False},
+    )
+    assert reimport.json()["error_count"] == 0
 
 
 if __name__ == "__main__":

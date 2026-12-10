@@ -53,8 +53,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DELETE FROM allocation_rules WHERE weight_bps IS NULL OR source_id IS NOT NULL")
-    op.drop_constraint(op.f("allocation_rules_weight_or_fixed_check"), "allocation_rules", type_="check")
-    op.drop_constraint(op.f("allocation_rules_fixed_cents_check"), "allocation_rules", type_="check")
+    for name in ("allocation_rules_weight_or_fixed_check", "allocation_rules_fixed_cents_check"):
+        op.drop_constraint(op.f(name), "allocation_rules", type_="check")
     op.drop_constraint(op.f("allocation_rules_weight_bps_check"), "allocation_rules", type_="check")
     op.create_check_constraint(
         op.f("allocation_rules_weight_bps_check"),

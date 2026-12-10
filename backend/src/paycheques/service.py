@@ -334,10 +334,11 @@ async def _assert_owned_source(db: AsyncSession, source_id: int, user_id: int) -
 
 
 def compute_contractor_tax_reserve_cents(
-    amount_cents: int, source: Source, tax_cents: int | None
+    amount_cents: int, source: Source, tax_cents: int | None, reimbursement_cents: int | None = 0
 ) -> int:
     if not source.is_tax_withheld and source.tax_reserve_bps > 0 and not tax_cents:
-        return (amount_cents * source.tax_reserve_bps + 5000) // 10000
+        earned = amount_cents - (reimbursement_cents or 0)
+        return (earned * source.tax_reserve_bps + 5000) // 10000
     return 0
 
 
@@ -347,7 +348,7 @@ def build_paycheque_splits(
     rules: Sequence[AllocationRule],
 ) -> list[PaychequeSplit]:
     reserve_cents = compute_contractor_tax_reserve_cents(
-        paycheque.amount_cents, source, paycheque.tax_cents
+        paycheque.amount_cents, source, paycheque.tax_cents, paycheque.reimbursement_cents
     )
     splits: list[PaychequeSplit] = []
     if reserve_cents > 0:
@@ -451,6 +452,7 @@ async def create_paycheque(
         gross_cents=payload.gross_cents,
         tax_cents=payload.tax_cents,
         deductions_cents=payload.deductions_cents,
+        reimbursement_cents=payload.reimbursement_cents,
         hours=payload.hours,
         note=payload.note,
     )
@@ -478,6 +480,7 @@ async def update_paycheque(
         paycheque.source_id != payload.source_id
         or paycheque.amount_cents != payload.amount_cents
         or paycheque.tax_cents != payload.tax_cents
+        or paycheque.reimbursement_cents != payload.reimbursement_cents
     )
     if (
         paycheque.source_id != payload.source_id
@@ -491,6 +494,7 @@ async def update_paycheque(
     paycheque.gross_cents = payload.gross_cents
     paycheque.tax_cents = payload.tax_cents
     paycheque.deductions_cents = payload.deductions_cents
+    paycheque.reimbursement_cents = payload.reimbursement_cents
     paycheque.hours = payload.hours
     paycheque.note = payload.note
 
@@ -660,6 +664,7 @@ async def build_export_csv(
             Paycheque.gross_cents,
             Paycheque.tax_cents,
             Paycheque.deductions_cents,
+            Paycheque.reimbursement_cents,
             Source.is_tax_withheld,
             Source.tax_reserve_bps,
             Paycheque.hours,
@@ -694,6 +699,7 @@ async def build_export_csv(
             "gross",
             "tax",
             "deductions",
+            "reimbursement",
             "tax_reserve",
             "hours",
             "note",
@@ -708,6 +714,7 @@ async def build_export_csv(
         gross_cents,
         tax_cents,
         deductions_cents,
+        reimbursement_cents,
         is_tax_withheld,
         tax_reserve_bps,
         hours,
@@ -729,7 +736,7 @@ async def build_export_csv(
             reserve_cents = sum(s.amount_cents for s in row_splits if s.kind == "tax_reserve")
         else:
             reserve_cents = (
-                (amount_cents * tax_reserve_bps + 5000) // 10000
+                ((amount_cents - (reimbursement_cents or 0)) * tax_reserve_bps + 5000) // 10000
                 if not is_tax_withheld and tax_reserve_bps > 0 and not tax_cents
                 else 0
             )
@@ -741,6 +748,7 @@ async def build_export_csv(
                 "" if gross_cents is None else f"{gross_cents / 100:.2f}",
                 "" if tax_cents is None else f"{tax_cents / 100:.2f}",
                 "" if deductions_cents is None else f"{deductions_cents / 100:.2f}",
+                "" if reimbursement_cents is None else f"{reimbursement_cents / 100:.2f}",
                 f"{reserve_cents / 100:.2f}",
                 "" if hours is None else hours,
                 _safe_csv_cell(note),
@@ -769,25 +777,29 @@ async def build_tax_summary_csv(db: AsyncSession, user_id: int, year: int) -> by
     ).all()
     splits_map = await load_splits_by_paycheque_ids(db, user_id, [p.id for p, _ in rows])
 
-    # [count, covered, gross, tax, deductions, other, net, reserve_planned, reserve_set_aside]
+    # [count, covered, gross, tax, deductions, other, net, reimb, reserve_planned, set_aside]
     by_source: dict[int, list[int]] = {}
     meta: dict[int, Source] = {}
     for p, src in rows:
-        has_gross = p.gross_cents is not None and p.gross_cents >= p.amount_cents
-        gross = p.gross_cents if has_gross else p.amount_cents
+        reimb = p.reimbursement_cents or 0
+        earned = p.amount_cents - reimb
+        has_gross = p.gross_cents is not None and p.gross_cents >= earned
+        gross = p.gross_cents if has_gross else earned
         tax = (p.tax_cents or 0) if has_gross else 0
         ded = (p.deductions_cents or 0) if has_gross else 0
-        other = max(0, gross - p.amount_cents - tax - ded) if has_gross else 0
+        other = max(0, gross - earned - tax - ded) if has_gross else 0
         reserve_splits = [s for s in splits_map.get(p.id, []) if s.kind == "tax_reserve"]
         if splits_map.get(p.id):
             planned = sum(s.amount_cents for s in reserve_splits)
         else:
-            planned = compute_contractor_tax_reserve_cents(p.amount_cents, src, p.tax_cents)
+            planned = compute_contractor_tax_reserve_cents(
+                p.amount_cents, src, p.tax_cents, p.reimbursement_cents
+            )
         set_aside = sum(s.amount_cents for s in reserve_splits if s.completed_at is not None)
-        acc = by_source.setdefault(src.id, [0] * 9)
+        acc = by_source.setdefault(src.id, [0] * 10)
         meta[src.id] = src
         for i, v in enumerate(
-            (1, int(has_gross), gross, tax, ded, other, p.amount_cents, planned, set_aside)
+            (1, int(has_gross), gross, tax, ded, other, p.amount_cents, reimb, planned, set_aside)
         ):
             acc[i] += v
 
@@ -802,6 +814,7 @@ async def build_tax_summary_csv(db: AsyncSession, user_id: int, year: int) -> by
         "Deductions",
         "Other withheld",
         "Take-home",
+        "Reimbursements",
         "Reserve planned",
         "Reserve set aside",
     ]
@@ -809,7 +822,7 @@ async def build_tax_summary_csv(db: AsyncSession, user_id: int, year: int) -> by
         ["Source", "Kind", "Tax treatment", "Paycheques", "With paystub breakdown"]
         + [f"{c} ({currency})" for c in money_cols]
     )
-    totals = [0] * 9
+    totals = [0] * 10
     for sid, acc in by_source.items():
         src = meta[sid]
         treatment = "Withheld at source" if src.is_tax_withheld else "Untaxed (set aside yourself)"
@@ -932,8 +945,16 @@ async def import_paycheques_batch(
             deductions_cents = parse_optional_cents(
                 _pick_alias(norm, "deductions"), "Deductions", allow_zero=True
             )
+            reimbursement_cents = (
+                parse_optional_cents(
+                    _pick_alias(norm, "reimbursement", "reimbursements"),
+                    "Reimbursements",
+                    allow_zero=True,
+                )
+                or None
+            )
             gross_cents, tax_cents, deductions_cents = validate_paystub_breakdown(
-                amount_cents, gross_cents, tax_cents, deductions_cents
+                amount_cents, gross_cents, tax_cents, deductions_cents, reimbursement_cents
             )
 
             raw_hours = _pick_alias(norm, "hours")
@@ -1023,6 +1044,7 @@ async def import_paycheques_batch(
                 gross_cents=gross_cents,
                 tax_cents=tax_cents,
                 deductions_cents=deductions_cents,
+                reimbursement_cents=reimbursement_cents,
                 hours=hours,
                 note=note,
                 import_hash=import_hash,

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -254,22 +254,22 @@ def _table_columns(conn: Any, table_name: str) -> set[str]:
     return {row[1] for row in _exec_sql(conn, f"PRAGMA table_info({table_name})").fetchall()}
 
 
-def _rebuild_allocation_rules(conn: Any) -> None:
-    """Rebuild allocation_rules from the ORM table (F21: nullable weight_bps, new CHECKs).
+def _rebuild_table_from_orm(conn: Any, model: Any, copy_columns: Sequence[str]) -> None:
+    """Rebuild a SQLite table from its ORM DDL, copying `copy_columns` across.
 
     SQLite can't relax NOT NULL or replace CHECKs in place. Foreign keys stay off so
-    paycheque_splits.rule_id (ON DELETE SET NULL) isn't cleared by the DROP.
+    child rows (ON DELETE CASCADE / SET NULL) aren't touched by the DROP.
     """
     from sqlalchemy.dialects import sqlite
     from sqlalchemy.schema import CreateIndex, CreateTable
 
-    from src.allocations import AllocationRule
-
-    table = AllocationRule.__table__
+    table = model.__table__
+    name = table.name
     dialect = sqlite.dialect()
     ddl = str(CreateTable(table).compile(dialect=dialect)).replace(
-        "CREATE TABLE allocation_rules (", "CREATE TABLE allocation_rules_new (", 1
+        f"CREATE TABLE {name} (", f"CREATE TABLE {name}_new (", 1
     )
+    cols = ", ".join(copy_columns)
     was_in_tx = _is_in_transaction(conn)
     if was_in_tx:
         _exec_sql(conn, "COMMIT")
@@ -277,15 +277,9 @@ def _rebuild_allocation_rules(conn: Any) -> None:
     _exec_sql(conn, "BEGIN")
     try:
         _exec_sql(conn, ddl)
-        _exec_sql(
-            conn,
-            "INSERT INTO allocation_rules_new "
-            "(id, user_id, name, category, weight_bps, color, sort_order, active) "
-            "SELECT id, user_id, name, category, weight_bps, color, sort_order, active "
-            "FROM allocation_rules",
-        )
-        _exec_sql(conn, "DROP TABLE allocation_rules")
-        _exec_sql(conn, "ALTER TABLE allocation_rules_new RENAME TO allocation_rules")
+        _exec_sql(conn, f"INSERT INTO {name}_new ({cols}) SELECT {cols} FROM {name}")
+        _exec_sql(conn, f"DROP TABLE {name}")
+        _exec_sql(conn, f"ALTER TABLE {name}_new RENAME TO {name}")
         for index in table.indexes:
             _exec_sql(conn, str(CreateIndex(index, if_not_exists=True).compile(dialect=dialect)))
         _exec_sql(conn, "COMMIT")
@@ -688,7 +682,13 @@ def ensure_schema_migrations(conn: Any) -> None:
 
     alloc_cols = _table_columns(conn, "allocation_rules")
     if alloc_cols and "fixed_cents" not in alloc_cols:
-        _rebuild_allocation_rules(conn)
+        from src.allocations import AllocationRule
+
+        _rebuild_table_from_orm(
+            conn,
+            AllocationRule,
+            ("id", "user_id", "name", "category", "weight_bps", "color", "sort_order", "active"),
+        )
 
     if paycheque_cols and "user_id" not in paycheque_cols:
         _exec_sql(
@@ -890,6 +890,16 @@ def ensure_schema_migrations(conn: Any) -> None:
         "CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id "
         "ON password_reset_tokens (user_id)",
     )
+
+    pay_cols_now = _table_columns(conn, "paycheques")
+    if pay_cols_now and "reimbursement_cents" not in pay_cols_now:
+        from src.paycheques.models import Paycheque
+
+        _rebuild_table_from_orm(
+            conn,
+            Paycheque,
+            [c.name for c in Paycheque.__table__.columns if c.name in pay_cols_now],
+        )
 
     if not hasattr(conn, "exec_driver_sql") and hasattr(conn, "commit"):
         conn.commit()

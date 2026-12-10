@@ -14,7 +14,13 @@ class Paycheque(Base):
             name="paid_on_pg",
         ).ddl_if(dialect="postgresql"),
         CheckConstraint("amount_cents > 0", name="amount_cents"),
-        CheckConstraint("gross_cents IS NULL OR gross_cents >= amount_cents", name="gross_cents"),
+        CheckConstraint(
+            "gross_cents IS NULL OR gross_cents + COALESCE(reimbursement_cents, 0) >= amount_cents",
+            name="gross_cents",
+        ),
+        CheckConstraint(
+            "reimbursement_cents IS NULL OR reimbursement_cents > 0", name="reimbursement_cents"
+        ),
         CheckConstraint("tax_cents IS NULL OR tax_cents >= 0", name="tax_cents"),
         CheckConstraint(
             "deductions_cents IS NULL OR deductions_cents >= 0", name="deductions_cents"
@@ -43,6 +49,7 @@ class Paycheque(Base):
     paid_on: Mapped[str] = mapped_column(Text, nullable=False)
     amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     gross_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reimbursement_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     tax_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     deductions_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     hours: Mapped[float | None] = mapped_column(Float, nullable=True)

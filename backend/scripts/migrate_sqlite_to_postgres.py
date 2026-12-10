@@ -142,6 +142,7 @@ COPY_ORDER: tuple[tuple[str, type[Any], tuple[str, ...]], ...] = (
             "gross_cents",
             "tax_cents",
             "deductions_cents",
+            "reimbursement_cents",
             "hours",
             "note",
             "import_hash",
