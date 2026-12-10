@@ -150,6 +150,7 @@ async def parse_and_log(
             trace=trace,
         )
         await annotate_duplicate_rows(db, user_id, result.rows)
+        await warn_foreign_currency(db, user_id, result.rows)
         log_id = await import_logs.save_import_log(
             db,
             **log_meta,
@@ -185,6 +186,22 @@ def compute_paycheque_import_hash(
     suffix = f":{occurrence}" if occurrence > 1 else ""
     payload = f"{source_id}:{paid_on.strip()}:{int(amount_cents)}{suffix}".encode()
     return hashlib.sha256(payload).hexdigest()
+
+
+async def warn_foreign_currency(
+    db: AsyncSession, user_id: int, rows: Sequence[ParsedPaychequeRow]
+) -> None:
+    # Lazy import: settings.service imports this module.
+    from src.settings.service import get_user_currency
+
+    if not any(row.detected_currency for row in rows):
+        return
+    currency = await get_user_currency(db, user_id)
+    for row in rows:
+        if row.detected_currency and row.detected_currency != currency:
+            msg = f"Amount was in {row.detected_currency}; ChequeMate doesn't convert currencies."
+            if msg not in row.warnings:
+                row.warnings.append(msg)
 
 
 async def annotate_duplicate_rows(
@@ -275,6 +292,7 @@ async def remap_sheet_and_annotate(
         source_aliases,
     )
     await annotate_duplicate_rows(db, user_id, rows)
+    await warn_foreign_currency(db, user_id, rows)
     return rows, total_rows
 
 
@@ -656,6 +674,9 @@ async def build_export_csv(
     result = await db.execute(stmt)
     rows = result.all()
     splits_map = await load_splits_by_paycheque_ids(db, user_id, [r[0] for r in rows])
+    from src.settings.service import get_user_currency  # lazy: settings.service imports us
+
+    currency = await get_user_currency(db, user_id)
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -669,6 +690,7 @@ async def build_export_csv(
             "tax_reserve",
             "hours",
             "note",
+            "currency",
         ]
     )
     for (
@@ -715,6 +737,7 @@ async def build_export_csv(
                 f"{reserve_cents / 100:.2f}",
                 "" if hours is None else hours,
                 _safe_csv_cell(note),
+                currency,
             ]
         )
     return buf.getvalue().encode("utf-8")

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import field_validator, model_validator
 
@@ -68,6 +68,15 @@ class GoalUpdate(CustomModel):
         if self.goals is not None and (self.goal is not None or self.year is not None):
             raise ValueError("Provide either 'goals' or 'goal', not both.")
         return self
+
+
+Currency = Literal["CAD", "USD", "EUR", "GBP", "AUD"]
+CURRENCIES: tuple[str, ...] = ("CAD", "USD", "EUR", "GBP", "AUD")
+DEFAULT_CURRENCY = "CAD"
+
+
+class CurrencyUpdate(CustomModel):
+    currency: Currency
 
 
 class StateResponse(CustomModel):

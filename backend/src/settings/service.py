@@ -8,11 +8,32 @@ from src.auth import service as auth_service
 from src.auth.models import User
 from src.paycheques import service as paycheques_service
 from src.settings.models import Setting
-from src.settings.schemas import GoalUpdate, StateResponse
+from src.settings.schemas import (
+    CURRENCIES,
+    DEFAULT_CURRENCY,
+    CurrencyUpdate,
+    GoalUpdate,
+    StateResponse,
+)
 from src.sources import service as sources_service
 from src.sources.schemas import SourceResponse
 
 GOAL_KEY = "goal_cents"
+CURRENCY_KEY = "currency"
+
+
+async def get_user_currency(db: AsyncSession, user_id: int) -> str:
+    value = (
+        await db.execute(
+            select(Setting.value).where(Setting.user_id == user_id, Setting.key == CURRENCY_KEY)
+        )
+    ).scalar_one_or_none()
+    return value if value in CURRENCIES else DEFAULT_CURRENCY
+
+
+async def update_currency(db: AsyncSession, payload: CurrencyUpdate, user_id: int) -> None:
+    await db.merge(Setting(user_id=user_id, key=CURRENCY_KEY, value=payload.currency))
+    await db.commit()
 
 
 def goal_key_for_year(year: int) -> str:

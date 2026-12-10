@@ -4,7 +4,7 @@ from src.auth.dependencies import AuthContextDep, CurrentUserDep
 from src.database import DBDep
 from src.models import ErrorResponse, OkResponse
 from src.settings import service
-from src.settings.schemas import GoalUpdate, StateResponse
+from src.settings.schemas import CurrencyUpdate, GoalUpdate, StateResponse
 
 router = APIRouter(
     prefix="/api",
@@ -41,5 +41,18 @@ async def update_settings(
     payload: GoalUpdate, db: DBDep, current_user: CurrentUserDep
 ) -> OkResponse:
     await service.update_goal(db, payload, current_user.id)
+    return OkResponse()
+
+
+@router.put(
+    "/settings/currency",
+    status_code=status.HTTP_200_OK,
+    summary="Set display currency",
+    description="Display-only currency for formatting amounts. Stored cents are never converted.",
+)
+async def update_currency(
+    payload: CurrencyUpdate, db: DBDep, current_user: CurrentUserDep
+) -> OkResponse:
+    await service.update_currency(db, payload, current_user.id)
     return OkResponse()
 

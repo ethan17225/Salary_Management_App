@@ -217,6 +217,14 @@ def parse_written_amount(text: str) -> str | None:
 _CURRENCY_CODE_RE = re.compile(r"\b(?:cad|usd|eur|gbp|aud|nzd)\b", re.I)
 
 
+def money_currency(value: object) -> str | None:
+    """The one currency code written in `value` ('1,500 USD' -> 'USD'); None if zero or mixed."""
+    if value is None:
+        return None
+    codes = {m.upper() for m in _CURRENCY_CODE_RE.findall(str(value))}
+    return codes.pop() if len(codes) == 1 else None
+
+
 def clean_money(value: object, *, allow_negative_abs: bool = False) -> str | None:
     """'$1,842.5 CAD' -> '1842.50'. Rejects negative strings unless allow_negative_abs=True."""
     if value is None or isinstance(value, bool):
@@ -500,7 +508,7 @@ _ALIAS_TO_FIELD = {alias: field for field, aliases in FIELD_ALIASES.items() for 
 _SALARY_ALIASES = {"salary", "wages"}
 _IGNORED_TOTAL_COL_RE = re.compile(
     r"^(?:monthly\s+total|running\s+total|ytd\s+total|annual\s+total"
-    r"|yearly\s+total|cumulative|sum|total\s+paid|tax\s+reserve)$",
+    r"|yearly\s+total|cumulative|sum|total\s+paid|tax\s+reserve|currency)$",
     re.I,
 )
 _MONTH_MAP = {
@@ -1096,6 +1104,7 @@ def _parse_section_rows(
                     note=(note_text or "")[:MAX_NOTE_LENGTH] or None,
                     sheet_name=preview_name,
                     document_type="tabular",
+                    detected_currency=money_currency(cell("amount")),
                 )
             )
         )
@@ -1711,6 +1720,7 @@ def _row_from_fields(
             note=note,
             document_type=document_type,
             confidence=confidence,
+            detected_currency=money_currency(fields.get("amount")) or money_currency(raw_text),
         ),
         raw_text=raw_text,
     )

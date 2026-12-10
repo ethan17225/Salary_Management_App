@@ -193,6 +193,7 @@ class ParsedPaychequeRow(CustomModel):
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     warnings: list[str] = Field(default_factory=list)
     duplicate_of: int | None = None
+    detected_currency: str | None = None
 
 
 class ParsedSheetPreview(CustomModel):

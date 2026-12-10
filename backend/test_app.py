@@ -507,7 +507,7 @@ async def test_untaxed_source_and_csv_export(client: AsyncClient) -> None:
     csv_resp = await client.get("/api/export.csv")
     assert csv_resp.status_code == 200
     lines = csv_resp.text.strip().splitlines()
-    assert lines[0] == "date,source,amount,gross,tax,deductions,tax_reserve,hours,note"
+    assert lines[0] == "date,source,amount,gross,tax,deductions,tax_reserve,hours,note,currency"
     row = next(line for line in lines if "Freelance Design" in line)
     assert "250.00" in row.split(",")
 
@@ -5015,6 +5015,39 @@ async def test_source_alias_list_and_delete_are_user_scoped(
     remaining = (await client.get(f"/api/sources/{src_id}/aliases")).json()
     assert [a["raw_name"] for a in remaining] == ["zeta payroll"]
     assert (await client.delete(f"/api/sources/aliases/{listed[0]['id']}")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_currency_setting_export_column_and_foreign_currency_warning(
+    client: AsyncClient,
+) -> None:
+    state = (await client.get("/api/state")).json()
+    assert "currency" not in state["settings"]
+
+    assert (
+        await client.put("/api/settings/currency", json={"currency": "JPY"})
+    ).status_code in (400, 422)
+    assert (
+        await client.put("/api/settings/currency", json={"currency": "USD"})
+    ).status_code == 200
+    assert (await client.get("/api/state")).json()["settings"]["currency"] == "USD"
+
+    export = await client.get("/api/export.csv", params={"year": "2026"})
+    lines = export.text.strip().splitlines()
+    assert lines[0].split(",")[-1] == "currency"
+    assert all(line.endswith(",USD") for line in lines[1:])
+    reparsed = (await _upload(client, "roundtrip.csv", export.content)).json()
+    assert reparsed["unmapped_columns"] == []
+
+    csv_bytes = (
+        b"date,source,amount\n"
+        b"2026-11-01,Kung Fu Tea,1500.00 EUR\n"
+        b"2026-11-15,Kung Fu Tea,1500.00 USD\n"
+    )
+    rows = (await _upload(client, "fx.csv", csv_bytes)).json()["rows"]
+    assert rows[0]["detected_currency"] == "EUR"
+    assert "Amount was in EUR; ChequeMate doesn't convert currencies." in rows[0]["warnings"]
+    assert not any("convert currencies" in w for w in rows[1]["warnings"])
 
 
 if __name__ == "__main__":
