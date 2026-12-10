@@ -211,8 +211,8 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `n/a` already fi
 ### Wave 4 — Source Hygiene
 | ✓ | ID | Item | Artifact |
 |---|---|---|---|
-| [ ] | F17 | Source merge, guided archive, alias manager | `docs/specs/17-source-merge-and-alias-manager.md` + ADR |
-| [ ] | U13 | Delete source → Confirm → 409 dead end (fixed by F17) | `ui-bugs/<date>-u13-source-delete-dead-end.md` |
+| [x] | F17 | Source merge, guided archive, alias manager | `docs/specs/17-source-merge-and-alias-manager.md` + ADR |
+| [x] | U13 | Delete source → Confirm → 409 dead end (fixed by F17) | `ui-bugs/<date>-u13-source-delete-dead-end.md` |
 
 ### Wave 5 — Account Ownership & Launch Readiness
 | ✓ | ID | Item | Artifact |

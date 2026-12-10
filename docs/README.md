@@ -34,6 +34,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [14 — Allocation Batch Rebalance & Reorder](./specs/14-allocation-rebalance-and-reorder.md) | `shipped` | 2026-12-10 |
 | [15 — Import Batch Undo & Ledger Bulk Actions](./specs/15-import-batch-undo-and-bulk-actions.md) | `shipped` | 2026-12-10 |
 | [16 — Multi-File Import, Complete Review & Duplicate Preview](./specs/16-multi-file-import-and-review.md) | `shipped` | 2026-12-10 |
+| [17 — Source Merge, Guided Archive & Alias Manager](./specs/17-source-merge-and-alias-manager.md) | `shipped` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
 
@@ -66,6 +67,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Role-Based Access Control, Dual-Actor Impersonation & Runtime App Controls](./decisions/2026-12-03-rbac-system-and-admin-console.md) (`2026-12-03`)
 - [Immutable paycheque split snapshots (`paycheque_splits`)](./decisions/2026-12-10-paycheque-split-snapshots.md) (`2026-12-10`)
 - [Import batch link (`paycheques.import_log_id`) and all-or-nothing bulk actions](./decisions/2026-12-10-import-batch-link-and-bulk-actions.md) (`2026-12-10`)
+- [Source merge semantics (move, then delete; no schema change)](./decisions/2026-12-10-source-merge-semantics.md) (`2026-12-10`)
 
 ## Deployment (`deployment/`)
 
