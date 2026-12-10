@@ -35,6 +35,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 | [15 — Import Batch Undo & Ledger Bulk Actions](./specs/15-import-batch-undo-and-bulk-actions.md) | `shipped` | 2026-12-10 |
 | [16 — Multi-File Import, Complete Review & Duplicate Preview](./specs/16-multi-file-import-and-review.md) | `shipped` | 2026-12-10 |
 | [17 — Source Merge, Guided Archive & Alias Manager](./specs/17-source-merge-and-alias-manager.md) | `shipped` | 2026-12-10 |
+| [19 — Display Currency Preference (No FX)](./specs/19-display-currency-preference.md) | `shipped` | 2026-12-10 |
 
 ## Active Plans (`plans/`)
 
@@ -68,6 +69,7 @@ Root documents hold high-level project context: [README.md](../README.md) (setup
 - [Immutable paycheque split snapshots (`paycheque_splits`)](./decisions/2026-12-10-paycheque-split-snapshots.md) (`2026-12-10`)
 - [Import batch link (`paycheques.import_log_id`) and all-or-nothing bulk actions](./decisions/2026-12-10-import-batch-link-and-bulk-actions.md) (`2026-12-10`)
 - [Source merge semantics (move, then delete; no schema change)](./decisions/2026-12-10-source-merge-semantics.md) (`2026-12-10`)
+- [Display currency preference without FX](./decisions/2026-12-10-display-currency-no-fx.md) (`2026-12-10`)
 
 ## Deployment (`deployment/`)
 
