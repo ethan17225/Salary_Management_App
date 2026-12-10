@@ -27,6 +27,8 @@ import {
 import { importRowSchema, type ParsedRow } from '@/features/paycheques/schemas/import-schema';
 import { bulkPaychequesSchema } from '@/features/paycheques/schemas/paycheque-schema';
 import { mergeSourceSchema } from '@/features/sources/schemas/source-schema';
+import { currencySchema } from '@/features/auth/schemas/auth-schema';
+import { moneyFormatter, toCurrency } from '@/lib/utils';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import { sanitizeNextPath } from '@/lib/auth-redirect';
 import { batchAllocationRulesSchema } from '@/features/allocations/schemas';
@@ -567,6 +569,18 @@ test('bulkPaychequesSchema requires ids and a target source for reassign', () =>
     true
   );
   assert.equal(bulkPaychequesSchema.safeParse({ action: 'merge', ids: [1] }).success, false);
+});
+
+test('moneyFormatter formats display currencies without touching cents; currencySchema rejects others', () => {
+  assert.equal(moneyFormatter('EUR').fmt(150000), '€1,500.00');
+  assert.equal(moneyFormatter('GBP').shortCurrency(12000), '£12k');
+  assert.equal(moneyFormatter('USD').fmt(150000), '$1,500.00');
+  assert.equal(moneyFormatter().fmt(150000), '$1,500.00');
+  assert.equal(moneyFormatter('CAD'), moneyFormatter('CAD'));
+  assert.equal(toCurrency('JPY'), 'CAD');
+  assert.equal(toCurrency('AUD'), 'AUD');
+  assert.equal(currencySchema.safeParse('JPY').success, false);
+  assert.equal(currencySchema.safeParse('EUR').success, true);
 });
 
 test('mergeSourceSchema rejects self-merge and defaults keep_name_as_alias', () => {

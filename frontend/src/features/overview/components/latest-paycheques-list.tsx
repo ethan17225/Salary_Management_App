@@ -3,7 +3,8 @@
 import type { CSSProperties } from 'react';
 import { Text } from '@astryxdesign/core/Text';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { dateLabel, fmt } from '@/lib/utils';
+import { dateLabel } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 export function LatestPaychequesList({
@@ -13,6 +14,7 @@ export function LatestPaychequesList({
   paycheques: Paycheque[];
   sources: Source[];
 }) {
+  const { fmt } = useMoney();
   const { openPaychequeDialog } = useDialogs();
   const srcById = (id: number) =>
     sources.find((s) => s.id === id) || { name: 'Unknown', color: '#94a3b8' };

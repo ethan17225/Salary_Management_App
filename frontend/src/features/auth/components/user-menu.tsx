@@ -11,22 +11,38 @@ import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Divider } from '@astryxdesign/core/Divider';
 import { HStack } from '@astryxdesign/core/HStack';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Selector } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useThemeMode, type ThemeMode } from '@/app/providers';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { SessionErrorBanner } from '@/components/ui/session-error-banner';
-import { roleBadge } from '@/lib/utils';
+import { roleBadge, type Currency } from '@/lib/utils';
 import type { UserProfile } from '@/types/payday';
 import {
   logoutAction,
   logoutAllDevicesAction,
+  saveCurrencyAction,
   stopImpersonationAction,
   updateProfileAction,
 } from '../actions/auth-actions';
 
-export function UserMenu({ user }: { user: UserProfile | null }) {
+const CURRENCY_OPTIONS: Array<{ value: Currency; label: string }> = [
+  { value: 'CAD', label: 'Canadian dollar (CAD)' },
+  { value: 'USD', label: 'US dollar (USD)' },
+  { value: 'EUR', label: 'Euro (EUR)' },
+  { value: 'GBP', label: 'British pound (GBP)' },
+  { value: 'AUD', label: 'Australian dollar (AUD)' },
+];
+
+export function UserMenu({
+  user,
+  currency = null,
+}: {
+  user: UserProfile | null;
+  currency?: Currency | null;
+}) {
   const router = useRouter();
   const { accountDialogOpen, closeAccountDialog, toast } = useDialogs();
   const { mode, systemMode, setMode } = useThemeMode();
@@ -39,7 +55,28 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'save' | 'logout' | 'logout_all' | 'stop' | null>(null);
   const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
+  const [currencyPending, setCurrencyPending] = useState(false);
   const currentPasswordRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleCurrency(next: Currency) {
+    if (currencyPending || next === currency) return;
+    setCurrencyPending(true);
+    setError('');
+    setSessionExpired(false);
+    try {
+      const result = await saveCurrencyAction(next);
+      if (!result.success) {
+        setError(result.error);
+        setSessionExpired(Boolean(result.sessionExpired));
+        return;
+      }
+      toast(`Currency set to ${next}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save your currency.");
+    } finally {
+      setCurrencyPending(false);
+    }
+  }
 
   useEffect(() => {
     if (!accountDialogOpen || !user) return;
@@ -237,6 +274,19 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
                 />
               </SegmentedControl>
             </VStack>
+
+            {currency ? (
+              <Selector
+                label="Currency"
+                description="Changes how amounts are shown. ChequeMate doesn't convert between currencies."
+                options={CURRENCY_OPTIONS}
+                value={currency}
+                isDisabled={currencyPending}
+                onChange={(val) => {
+                  if (val) void handleCurrency(val as Currency);
+                }}
+              />
+            ) : null}
 
             <Divider />
 

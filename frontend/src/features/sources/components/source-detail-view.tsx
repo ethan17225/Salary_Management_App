@@ -11,7 +11,8 @@ import { Text } from '@astryxdesign/core/Text';
 import { PageHeader } from '@/components/layout/page-header';
 import { YearDropdown } from '@/components/ui/year-dropdown';
 import { computeAggregateTaxSummary } from '@/lib/tax-intelligence';
-import { cn, dateLabel, fmt, KIND_LABELS, plural, sumCents, withYearQuery } from '@/lib/utils';
+import { cn, dateLabel, KIND_LABELS, plural, sumCents, withYearQuery } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import { computeSourceYearSlice } from '../lib/compute-source-detail';
 import {
   SourceDetailHeaderActions,
@@ -28,6 +29,7 @@ export function SourceDetailView({
   data: SourceDetailData;
   searchQuery?: string;
 }) {
+  const { fmt } = useMoney();
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year') ?? undefined;
   const {

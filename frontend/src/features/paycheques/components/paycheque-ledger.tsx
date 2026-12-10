@@ -20,13 +20,13 @@ import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
 import {
   copyTextToClipboard,
   dateLabel,
-  fmt,
   matchesPaychequeSearch,
   monthLabel,
   pad,
   plural,
   sumCents,
 } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import { bulkPaychequesAction } from '../actions/bulk-paycheques';
 import type { Paycheque, Source } from '@/types/payday';
 import type { PaychequeFilterParams } from '../types/paycheque-types';
@@ -74,6 +74,7 @@ export function PaychequeLedger({
   years,
   initialFilters,
 }: PaychequeLedgerProps) {
+  const { fmt } = useMoney();
   const [fYear, setFYear] = useState(() => normalizeYearFilter(initialFilters?.year));
   const [fMonth, setFMonth] = useState(() => normalizeMonthFilter(initialFilters?.month));
   const [fSource, setFSource] = useState(initialFilters?.source || '');

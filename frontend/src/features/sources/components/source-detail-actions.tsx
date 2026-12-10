@@ -4,7 +4,8 @@ import { PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/HStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { dateLabel, fmt } from '@/lib/utils';
+import { dateLabel } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 export function AddSourceButton() {
@@ -49,6 +50,7 @@ export function SourceRecordItemButton({
   title: string;
   paycheque: Paycheque;
 }) {
+  const { fmt } = useMoney();
   const { openPaychequeDialog } = useDialogs();
   return (
     <button

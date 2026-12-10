@@ -7,7 +7,8 @@ import {
   configureChartDefaults,
   getChartMonths,
 } from '@/features/overview/components/overview-charts';
-import { formatDollars, plural, shortCurrency, sumCents } from '@/lib/utils';
+import { plural, sumCents } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface SourceIncomeChartProps {
@@ -25,6 +26,7 @@ export function SourceIncomeChart({
   srcYear,
   srcTimeline,
 }: SourceIncomeChartProps) {
+  const { formatDollars, shortCurrency } = useMoney();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { resolvedMode } = useThemeMode();
 

@@ -20,7 +20,8 @@ import {
 import { useEffect, useMemo, useRef } from 'react';
 import type { ResolvedThemeMode } from '@/app/providers';
 import { useThemeMode } from '@/app/providers';
-import { formatDollars, MONTHS, pad, shortCurrency } from '@/lib/utils';
+import { MONTHS, pad } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 Chart.register(
@@ -133,6 +134,7 @@ export function MonthlyIncomeChart({
   timelineMonths,
   goalsByYear = {},
 }: MonthlyChartProps) {
+  const { formatDollars, shortCurrency } = useMoney();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bySrc = useMemo(() => new Map(bySrcEntries), [bySrcEntries]);
   const { resolvedMode } = useThemeMode();
@@ -393,6 +395,7 @@ export function CumulativeIncomeChart({
   today,
   goal = 0,
 }: CumulativeChartProps) {
+  const { formatDollars, shortCurrency } = useMoney();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { resolvedMode } = useThemeMode();
   const isDark = resolvedMode === 'dark';
@@ -521,6 +524,7 @@ interface SplitChartProps {
 }
 
 export function SourceSplitChart({ sources, bySrcEntries, sumY }: SplitChartProps) {
+  const { formatDollars } = useMoney();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bySrc = useMemo(() => new Map(bySrcEntries), [bySrcEntries]);
   const { resolvedMode } = useThemeMode();

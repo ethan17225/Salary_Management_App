@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { fmt } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 
 export function HeroTotalCounter({ totalCents }: { totalCents: number }) {
+  const { fmt } = useMoney();
   const bigTotalRef = useRef<HTMLParagraphElement | null>(null);
   const countedRef = useRef(false);
 

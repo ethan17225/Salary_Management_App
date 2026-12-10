@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { CalendarIcon, CheckIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
-import { cn, fmt } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 
 export type YearOption = [value: string | number, label: string, totalCents: number];
 
@@ -20,6 +21,7 @@ export function YearDropdown({
   ariaLabel = 'Select year',
   paramName = 'year',
 }: YearDropdownProps) {
+  const { fmt } = useMoney();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);

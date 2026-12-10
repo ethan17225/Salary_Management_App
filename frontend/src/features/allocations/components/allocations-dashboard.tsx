@@ -34,7 +34,8 @@ import {
   type AllocationRule,
 } from '@/lib/allocation-engine';
 import { computeAggregateTaxSummary } from '@/lib/tax-intelligence';
-import { cn, fmt, plural, resolveYearFilter, SOURCE_COLORS } from '@/lib/utils';
+import { cn, plural, resolveYearFilter, SOURCE_COLORS } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import {
   applyAllocationPresetAction,
   batchUpdateAllocationsAction,
@@ -99,6 +100,7 @@ export function AllocationsDashboard({
   initialYear,
   today,
 }: AllocationsDashboardProps) {
+  const { fmt } = useMoney();
   const router = useRouter();
   const { toast, errorToast } = useDialogs();
   const searchParams = useSearchParams();

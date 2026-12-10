@@ -5,7 +5,8 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Text } from '@astryxdesign/core/Text';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { dateLabel, diffDays, fmt, plural } from '@/lib/utils';
+import { dateLabel, diffDays, plural } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, UpcomingPayday } from '@/types/payday';
 
 const INITIAL_VISIBLE = 3;
@@ -19,6 +20,7 @@ export function UpcomingPaydaysList({
   paycheques?: Paycheque[];
   today: string;
 }) {
+  const { fmt } = useMoney();
   const { openPaychequeDialog } = useDialogs();
   const [expanded, setExpanded] = useState(false);
 

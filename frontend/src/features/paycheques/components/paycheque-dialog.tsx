@@ -14,7 +14,8 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { advancePayDate, computeUpcomingPaydays, fmt, formatDollars, iso } from '@/lib/utils';
+import { advancePayDate, computeUpcomingPaydays, iso } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import { deletePaychequeAction } from '../actions/delete-paycheque';
 import { savePaychequeAction } from '../actions/save-paycheque';
 import { recalculatePaychequeSplitsAction } from '../actions/split-actions';
@@ -41,6 +42,7 @@ export function PaychequeDialog({
   paycheques: Paycheque[];
   allocations?: AllocationRule[];
 }) {
+  const { fmt, formatDollars } = useMoney();
   const router = useRouter();
   const { paychequeRequest, closePaychequeDialog, openSourceDialog, toast } = useDialogs();
 

@@ -16,7 +16,8 @@ import {
   computeAggregateTaxSummary,
   computePaychequeBreakdown,
 } from '@/lib/tax-intelligence';
-import { dateLabel, fmt, KIND_LABELS, plural, resolveYearFilter } from '@/lib/utils';
+import { dateLabel, KIND_LABELS, plural, resolveYearFilter } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import { TaxReserveChecklistCard } from './tax-reserve-checklist-card';
 import type { Paycheque, Source } from '@/types/payday';
 
@@ -33,6 +34,7 @@ export function TaxesDashboard({
   initialYear,
   today,
 }: TaxesDashboardProps) {
+  const { fmt } = useMoney();
   const { openPaychequeDialog, openSourceDialog } = useDialogs();
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year') ?? initialYear;

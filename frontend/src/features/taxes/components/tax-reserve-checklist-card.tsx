@@ -11,7 +11,8 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { toggleSplitCompletedAction } from '@/features/paycheques/actions/split-actions';
-import { copyTextToClipboard, dateLabel, fmt, plural, subtractDaysIso } from '@/lib/utils';
+import { copyTextToClipboard, dateLabel, plural, subtractDaysIso } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, PaychequeSplit, Source } from '@/types/payday';
 
 interface TaxReserveChecklistCardProps {
@@ -33,6 +34,7 @@ export function TaxReserveChecklistCard({
   sourcesById,
   today,
 }: TaxReserveChecklistCardProps) {
+  const { fmt } = useMoney();
   const router = useRouter();
   const { toast, errorToast } = useDialogs();
   const [showOlder, setShowOlder] = useState(false);

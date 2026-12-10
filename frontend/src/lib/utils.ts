@@ -4,16 +4,49 @@ import type { YearOption } from '@/components/ui/year-dropdown';
 export const cn = (...inputs: (string | false | null | undefined)[]): string =>
   inputs.filter(Boolean).join(' ');
 
-const CAD = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+export const CURRENCIES = ['CAD', 'USD', 'EUR', 'GBP', 'AUD'] as const;
+export type Currency = (typeof CURRENCIES)[number];
 
-export const fmt = (cents: number): string => CAD.format(cents / 100);
-
-export const formatDollars = (dollars: number): string => CAD.format(dollars);
-
-export const shortCurrency = (val: number | string): string => {
-  const v = Number(val);
-  return v >= 1000 ? `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `$${Math.round(v)}`;
+const CURRENCY_LOCALE: Record<Currency, string> = {
+  CAD: 'en-CA',
+  USD: 'en-US',
+  EUR: 'en-IE',
+  GBP: 'en-GB',
+  AUD: 'en-AU',
 };
+
+export interface Money {
+  fmt: (cents: number) => string;
+  formatDollars: (dollars: number) => string;
+  shortCurrency: (val: number | string) => string;
+}
+
+export const toCurrency = (value: unknown): Currency =>
+  CURRENCIES.includes(value as Currency) ? (value as Currency) : 'CAD';
+
+const moneyCache = new Map<Currency, Money>();
+
+/** Display-only formatting; stored cents are never converted. */
+export function moneyFormatter(currency: Currency = 'CAD'): Money {
+  const cached = moneyCache.get(currency);
+  if (cached) return cached;
+  const nf = new Intl.NumberFormat(CURRENCY_LOCALE[currency], { style: 'currency', currency });
+  const symbol = nf.formatToParts(0).find((p) => p.type === 'currency')?.value ?? '$';
+  const money: Money = {
+    fmt: (cents) => nf.format(cents / 100),
+    formatDollars: (dollars) => nf.format(dollars),
+    shortCurrency: (val) => {
+      const v = Number(val);
+      return v >= 1000
+        ? `${symbol}${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k`
+        : `${symbol}${Math.round(v)}`;
+    },
+  };
+  moneyCache.set(currency, money);
+  return money;
+}
+
+export const { fmt, formatDollars, shortCurrency } = moneyFormatter('CAD');
 
 export const MONTHS = [
   'Jan',

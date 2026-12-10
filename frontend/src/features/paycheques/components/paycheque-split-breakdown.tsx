@@ -5,7 +5,7 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import type { PaychequeTaxBreakdown } from '@/lib/tax-intelligence';
-import { fmt } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque } from '@/types/payday';
 
 interface PaychequeSplitBreakdownProps {
@@ -23,6 +23,7 @@ export function PaychequeSplitBreakdown({
   copiedKey,
   onCopy,
 }: PaychequeSplitBreakdownProps) {
+  const { fmt } = useMoney();
   const hasSnapshots = Boolean(paycheque.splits && paycheque.splits.length > 0);
 
   if (hasSnapshots) {

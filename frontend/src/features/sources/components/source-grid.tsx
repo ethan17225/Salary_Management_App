@@ -6,13 +6,20 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { PageHeader } from '@/components/layout/page-header';
 import { computeAggregateTaxSummary } from '@/lib/tax-intelligence';
-import { dateLabel, fmt, KIND_LABELS } from '@/lib/utils';
+import { dateLabel, KIND_LABELS, moneyFormatter, type Currency } from '@/lib/utils';
 import { SourceCardShell } from './source-card';
 import { AddSourceButton } from './source-detail-actions';
 import { SourceSparkline } from './source-sparkline';
 import type { SourceCardSummary } from '../types/source-types';
 
-export function SourceGrid({ summaries }: { summaries: SourceCardSummary[] }) {
+export function SourceGrid({
+  summaries,
+  currency = 'CAD',
+}: {
+  summaries: SourceCardSummary[];
+  currency?: Currency;
+}) {
+  const { fmt } = moneyFormatter(currency);
   return (
     <section>
       <PageHeader

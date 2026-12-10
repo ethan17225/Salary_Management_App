@@ -3,7 +3,8 @@
 import { Suspense, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
-import { cn, fmt, MONTHS, withYearQuery } from '@/lib/utils';
+import { cn, MONTHS, withYearQuery } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { SparkItem, SparkYearSpan } from '../types/source-types';
 
 function SourceSparklineInner({
@@ -19,6 +20,7 @@ function SourceSparklineInner({
   yrs: SparkYearSpan[];
   max: number;
 }) {
+  const { fmt } = useMoney();
   const router = useRouter();
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year');

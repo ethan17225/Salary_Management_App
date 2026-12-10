@@ -12,6 +12,7 @@ import { getCurrentUser } from '@/features/auth/services/get-current-user';
 import { getPaychequesData, ImportDialog, PaychequeDialog } from '@/features/paycheques';
 import { SourceDialog } from '@/features/sources';
 import { loginHrefWithNext } from '@/lib/auth-redirect';
+import { CurrencyProvider } from '@/lib/currency-context';
 import { BackendUnavailableError } from '@/lib/errors';
 import type { PublicAppStatus, UserProfile } from '@/types/payday';
 
@@ -53,6 +54,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   }
 
   return (
+    <CurrencyProvider currency={workspaceData?.currency ?? 'CAD'}>
     <DialogProvider userRole={user.role}>
       <DashboardShell
         user={user}
@@ -72,7 +74,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <ImportDialog sources={workspaceData.sources} />
         </>
       ) : null}
-      <UserMenu user={user} />
+      <UserMenu user={user} currency={workspaceData?.currency ?? null} />
     </DialogProvider>
+    </CurrencyProvider>
   );
 }

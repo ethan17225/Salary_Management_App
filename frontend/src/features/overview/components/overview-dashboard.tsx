@@ -16,7 +16,8 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { ExportButton } from '@/components/ui/export-button';
 import { YearDropdown } from '@/components/ui/year-dropdown';
 import { AddSourceButton } from '@/features/sources/components/source-detail-actions';
-import { dateLabel, fmt, monthLabel, plural, subtractDaysIso, sumCents, withYearQuery } from '@/lib/utils';
+import { dateLabel, monthLabel, plural, subtractDaysIso, sumCents, withYearQuery } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import { computeOverviewYearSlice } from '../lib/compute-overview';
 import { GoalDialogTrigger } from './goal-dialog';
 import { HeroTotalCounter } from './hero-total-counter';
@@ -30,6 +31,7 @@ import { UpcomingPaydaysList } from './upcoming-paydays-list';
 import type { OverviewData } from '../types/overview-types';
 
 export function OverviewDashboard({ data }: { data: OverviewData }) {
+  const { fmt } = useMoney();
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year') ?? undefined;
   const { openPaychequeDialog } = useDialogs();

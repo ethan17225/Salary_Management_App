@@ -11,7 +11,8 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
 import { SessionErrorBanner } from '@/components/ui/session-error-banner';
-import { fmt, plural } from '@/lib/utils';
+import { plural } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import { updateGoalAction } from '../actions/update-goal';
 
 interface GoalDialogTriggerProps {
@@ -39,6 +40,7 @@ export function GoalDialogTrigger({
   activeYear,
   curYear,
 }: GoalDialogTriggerProps) {
+  const { fmt } = useMoney();
   const [isOpen, setIsOpen] = useState(false);
   const [years, setYears] = useState<number[]>([]);
   const [drafts, setDrafts] = useState<Record<number, string>>({});

@@ -14,7 +14,8 @@ import {
   bulkCompleteSplitsAction,
   toggleSplitCompletedAction,
 } from '@/features/paycheques/actions/split-actions';
-import { copyTextToClipboard, dateLabel, fmt, plural, subtractDaysIso } from '@/lib/utils';
+import { copyTextToClipboard, dateLabel, plural, subtractDaysIso } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, PaychequeSplit, Source } from '@/types/payday';
 
 interface MoneyToMoveCardProps {
@@ -35,6 +36,7 @@ export function MoneyToMoveCard({
   sourcesById,
   today,
 }: MoneyToMoveCardProps) {
+  const { fmt } = useMoney();
   const router = useRouter();
   const { toast, errorToast } = useDialogs();
   const [showOlder, setShowOlder] = useState(false);

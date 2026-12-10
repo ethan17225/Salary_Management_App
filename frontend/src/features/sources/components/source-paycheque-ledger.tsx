@@ -10,7 +10,8 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { PaychequeSplitBreakdown } from '@/features/paycheques/components/paycheque-split-breakdown';
 import type { AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { copyTextToClipboard, dateLabel, fmt, monthLabel, plural, sumCents } from '@/lib/utils';
+import { copyTextToClipboard, dateLabel, monthLabel, plural, sumCents } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface SourcePaychequeLedgerProps {
@@ -32,6 +33,7 @@ export function SourcePaychequeLedger({
   srcYear,
   initialSearch = '',
 }: SourcePaychequeLedgerProps) {
+  const { fmt } = useMoney();
   const [srcSearch, setSrcSearch] = useState(initialSearch);
   const [expandedSplitId, setExpandedSplitId] = useState<number | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);

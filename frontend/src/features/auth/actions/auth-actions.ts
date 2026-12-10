@@ -6,7 +6,26 @@ import { actionError } from '@/lib/action-error';
 import { db, SESSION_COOKIE_MAX_AGE_SECONDS, SESSION_COOKIE_NAME } from '@/lib/db';
 import { env } from '@/lib/env';
 import type { ActionState, UserProfile } from '@/types/payday';
-import { loginSchema, registerSchema, updateProfileSchema } from '../schemas/auth-schema';
+import {
+  currencySchema,
+  loginSchema,
+  registerSchema,
+  updateProfileSchema,
+} from '../schemas/auth-schema';
+
+export async function saveCurrencyAction(rawInput: unknown): Promise<ActionState> {
+  const parsed = currencySchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || 'Pick a currency' };
+  }
+  try {
+    await db.request('PUT', 'settings/currency', { currency: parsed.data });
+    revalidatePath('/', 'layout');
+    return { success: true };
+  } catch (err) {
+    return actionError(err, "Couldn't save your currency. Try again.");
+  }
+}
 
 async function setSessionCookie(token: string, rememberMe = false): Promise<void> {
   const cookieStore = await cookies();
