@@ -4481,5 +4481,73 @@ async def test_paycheque_split_completion_and_cross_user_isolation(
     ).status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_allocations_batch_rebalance_reorder_and_restore(client: AsyncClient) -> None:
+    preset = await client.post("/api/allocations/presets", json={"preset": "50-30-20"})
+    assert preset.status_code == 200
+    initial = (await client.get("/api/allocations")).json()
+    rules = initial["allocations"]
+    assert initial["total_active_bps"] == 10000
+    assert len(rules) == 3
+
+    # L20: at 100%, rebalancing 50/20/30 -> 55/15/30 AND reversing sort order succeeds atomically
+    rebalanced = await client.put(
+        "/api/allocations/batch",
+        json={
+            "rules": [
+                {"id": rules[2]["id"], "weight_bps": 3000, "active": 1, "sort_order": 1},
+                {"id": rules[0]["id"], "weight_bps": 5500, "active": 1, "sort_order": 2},
+                {"id": rules[1]["id"], "weight_bps": 1500, "active": 1, "sort_order": 3},
+            ]
+        },
+    )
+    assert rebalanced.status_code == 200
+    rebalanced_rules = rebalanced.json()["allocations"]
+    assert [r["id"] for r in rebalanced_rules] == [rules[2]["id"], rules[0]["id"], rules[1]["id"]]
+    assert rebalanced.json()["total_active_bps"] == 10000
+
+    # Over-100% batch must fail 400 and leave DB untouched
+    over = await client.put(
+        "/api/allocations/batch",
+        json={
+            "rules": [
+                {"id": rules[0]["id"], "weight_bps": 6000, "active": 1, "sort_order": 2},
+                {"id": rules[1]["id"], "weight_bps": 2000, "active": 1, "sort_order": 3},
+            ]
+        },
+    )
+    assert over.status_code == 400
+    after_over = (await client.get("/api/allocations")).json()
+    assert next(r for r in after_over["allocations"] if r["id"] == rules[0]["id"])[
+        "weight_bps"
+    ] == 5500
+
+    # Applying another preset and calling POST /api/allocations/restore brings back custom rules
+    assert (
+        await client.post("/api/allocations/presets", json={"preset": "aggressive-saver"})
+    ).status_code == 200
+    restored = await client.post(
+        "/api/allocations/restore",
+        json={
+            "rules": [
+                {
+                    "name": r["name"],
+                    "category": r["category"],
+                    "weight_bps": r["weight_bps"],
+                    "color": r["color"],
+                    "sort_order": r["sort_order"],
+                    "active": r["active"],
+                }
+                for r in rebalanced_rules
+            ]
+        },
+    )
+    assert restored.status_code == 200
+    assert [r["name"] for r in restored.json()["allocations"]] == [
+        r["name"] for r in rebalanced_rules
+    ]
+    assert restored.json()["total_active_bps"] == 10000
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

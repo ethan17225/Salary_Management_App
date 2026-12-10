@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, status
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
@@ -265,6 +265,26 @@ class AllocationPresetPayload(CustomModel):
         return p
 
 
+class BatchAllocationItem(CustomModel):
+    id: int = Field(ge=1)
+    weight_bps: int = Field(ge=1, le=10000)
+    active: int = Field(ge=0, le=1)
+    sort_order: int = 0
+
+    @field_validator("active", mode="before")
+    @classmethod
+    def validate_active(cls, value: Any) -> int:
+        return int(bool(value))
+
+
+class BatchAllocationPayload(CustomModel):
+    rules: list[BatchAllocationItem] = Field(min_length=1, max_length=100)
+
+
+class RestoreAllocationsPayload(CustomModel):
+    rules: list[AllocationRulePayload] = Field(max_length=100)
+
+
 class PresetAppliedResponse(CustomModel):
     ok: bool = True
     count: int
@@ -390,15 +410,19 @@ ValidAllocationRuleDep = Annotated[AllocationRule, Depends(valid_allocation_rule
 router = APIRouter(prefix="/api/allocations", tags=["allocations"])
 
 
-@router.get("", status_code=status.HTTP_200_OK)
-async def get_allocations(db: DBDep, current_user: CurrentUserDep) -> AllocationsListResponse:
-    rules = await list_allocations(db, current_user.id)
+def _build_allocations_response(rules: Sequence[AllocationRule]) -> AllocationsListResponse:
     total_active = sum(r.weight_bps for r in rules if r.active == 1)
     return AllocationsListResponse(
         allocations=[AllocationRuleResponse.model_validate(r) for r in rules],
         total_active_bps=total_active,
         unallocated_bps=max(0, 10000 - total_active),
     )
+
+
+@router.get("", status_code=status.HTTP_200_OK)
+async def get_allocations(db: DBDep, current_user: CurrentUserDep) -> AllocationsListResponse:
+    rules = await list_allocations(db, current_user.id)
+    return _build_allocations_response(rules)
 
 
 async def _lock_user_allocations(db: AsyncSession, user_id: int) -> None:
@@ -437,6 +461,83 @@ async def create_allocation(
         raise BadRequestError("Invalid allocation rule.") from exc
     await db.refresh(rule)
     return CreatedResponse(id=rule.id)
+
+
+@router.put("/batch", status_code=status.HTTP_200_OK)
+async def batch_update_allocations(
+    payload: BatchAllocationPayload,
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> AllocationsListResponse:
+    await _lock_user_allocations(db, current_user.id)
+    payload_by_id: dict[int, BatchAllocationItem] = {}
+    for item in payload.rules:
+        if item.id in payload_by_id:
+            raise BadRequestError("Duplicate allocation rule ID.")
+        payload_by_id[item.id] = item
+
+    existing = await list_allocations(db, current_user.id)
+    existing_by_id = {r.id: r for r in existing}
+    if any(rule_id not in existing_by_id for rule_id in payload_by_id):
+        raise NotFoundError("Allocation rule not found.")
+
+    projected_active = 0
+    for rule in existing:
+        upd = payload_by_id.get(rule.id)
+        if upd is not None:
+            if upd.active == 1:
+                projected_active += upd.weight_bps
+        elif rule.active == 1:
+            projected_active += rule.weight_bps
+
+    if projected_active > 10000:
+        raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
+
+    for rule_id, upd in payload_by_id.items():
+        rule = existing_by_id[rule_id]
+        rule.weight_bps = upd.weight_bps
+        rule.active = upd.active
+        rule.sort_order = upd.sort_order
+
+    await db.commit()
+    return _build_allocations_response(await list_allocations(db, current_user.id))
+
+
+@router.post("/restore", status_code=status.HTTP_200_OK)
+async def restore_allocations(
+    payload: RestoreAllocationsPayload,
+    db: DBDep,
+    current_user: CurrentUserDep,
+) -> AllocationsListResponse:
+    await _lock_user_allocations(db, current_user.id)
+    seen_names: set[str] = set()
+    active_total = 0
+    for item in payload.rules:
+        key = item.name.strip().lower()
+        if key in seen_names:
+            raise BadRequestError("Duplicate allocation bucket name.")
+        seen_names.add(key)
+        if item.active == 1:
+            active_total += item.weight_bps or 0
+
+    if active_total > 10000:
+        raise BadRequestError("Total active allocations cannot exceed 100% (10000 bps).")
+
+    await db.execute(delete(AllocationRule).where(AllocationRule.user_id == current_user.id))
+    for item in payload.rules:
+        db.add(
+            AllocationRule(
+                user_id=current_user.id,
+                name=item.name,
+                category=item.category,
+                weight_bps=item.weight_bps or 0,
+                color=item.color,
+                sort_order=item.sort_order,
+                active=item.active,
+            )
+        )
+    await db.commit()
+    return _build_allocations_response(await list_allocations(db, current_user.id))
 
 
 @router.put("/{rule_id}", status_code=status.HTTP_200_OK)
