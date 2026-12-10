@@ -6,6 +6,7 @@ import type { AuthProviders } from '@/types/payday';
 
 export const DEFAULT_AUTH_PROVIDERS: AuthProviders = {
   google: false,
+  password_reset: false,
   demo_login: false,
   allow_registration: true,
   maintenance_mode: false,

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 const SESSION_COOKIE_NAME = 'payday_session';
-const PUBLIC_PATHS = new Set(['/login', '/register', '/icon.svg', '/apple-icon.png', '/favicon.ico']);
+const PUBLIC_PATHS = new Set(['/login', '/register', '/forgot-password', '/reset-password', '/icon.svg', '/apple-icon.png', '/favicon.ico']);
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

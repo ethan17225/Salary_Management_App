@@ -79,6 +79,7 @@ export interface UserProfile {
 
 export interface AuthProviders {
   google: boolean;
+  password_reset?: boolean;
   demo_login: boolean;
   allow_registration: boolean;
   maintenance_mode: boolean;

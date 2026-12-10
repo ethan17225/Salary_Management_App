@@ -182,6 +182,12 @@ Salary_Management_App/
 | `OCR_RUNTIME` | `docker` | `"local"` routes Vision OCR to host Ollama/OpenAI API; `"docker"` uses RapidOCR + CPU LLM |
 | `VISION_API_BASE_URL` | `None` | Vision endpoint override (defaults to `http://host.docker.internal:11434/v1` when `OCR_RUNTIME=local`) |
 | `VISION_MODEL_NAME` | `qwen3-vl:4b-instruct` | Local Vision model name for paystubs, cheques, and deposit screenshots |
+| `PUBLIC_APP_URL` | `http://localhost:8080` | Public origin used for OAuth callbacks and password-reset links |
+| `SMTP_HOST` | unset | Turns on "Forgot password?" when set; reset emails go out over SMTP |
+| `SMTP_PORT` | `587` | SMTP port |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | unset | SMTP login (skipped when the username is empty) |
+| `SMTP_FROM` | `SMTP_USERNAME` | From address on reset emails |
+| `SMTP_STARTTLS` | `true` | Upgrade the SMTP connection with STARTTLS |
 
 ### Frontend (`frontend/src/lib/env.ts`)
 

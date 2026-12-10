@@ -9,8 +9,10 @@ import type { ActionState, UserProfile } from '@/types/payday';
 import {
   currencySchema,
   deleteAccountSchema,
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
   updateProfileSchema,
 } from '../schemas/auth-schema';
 
@@ -95,6 +97,35 @@ export async function demoLoginAction(): Promise<ActionState<UserProfile>> {
     return { success: true, data: res.user };
   } catch (err) {
     return actionError(err, 'Could not open demo account.');
+  }
+}
+
+export async function forgotPasswordAction(rawInput: unknown): Promise<ActionState> {
+  const parsed = forgotPasswordSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || 'Enter your email' };
+  }
+  try {
+    await db.request('POST', 'auth/forgot-password', parsed.data);
+    return { success: true };
+  } catch (err) {
+    return actionError(err, "Couldn't send the reset email. Try again.");
+  }
+}
+
+export async function resetPasswordAction(rawInput: unknown): Promise<ActionState> {
+  const parsed = resetPasswordSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || 'Check your new password' };
+  }
+  try {
+    await db.request('POST', 'auth/reset-password', {
+      token: parsed.data.token,
+      new_password: parsed.data.new_password,
+    });
+    return { success: true };
+  } catch (err) {
+    return actionError(err, "Couldn't reset your password. Try again.");
   }
 }
 

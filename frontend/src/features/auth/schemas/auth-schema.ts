@@ -52,6 +52,19 @@ export const updateProfileSchema = z
     }
   });
 
+export const forgotPasswordSchema = registerSchema.pick({ email: true });
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(16, 'This reset link is incomplete. Request a new one.'),
+    new_password: registerSchema.shape.password,
+    confirm_password: z.string(),
+  })
+  .refine((d) => d.new_password === d.confirm_password, {
+    path: ['confirm_password'],
+    message: "The passwords don't match",
+  });
+
 export const deleteAccountSchema = z
   .object({ password: z.string().optional(), confirm: z.string().optional() })
   .refine((d) => Boolean(d.password) || d.confirm?.trim() === 'DELETE', {

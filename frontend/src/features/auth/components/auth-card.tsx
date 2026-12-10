@@ -273,7 +273,15 @@ export function AuthCard({
                       status={passwordError ? { type: 'error', message: passwordError } : undefined}
                       isRequired
                     />
-                    <div className="flex justify-end">
+                    <div className="flex items-center justify-end gap-2">
+                      {!isRegister && providers.password_reset ? (
+                        <Link
+                          href="/forgot-password"
+                          className="mr-auto text-[13px] font-medium text-[var(--color-text-accent)] hover:underline"
+                        >
+                          Forgot password?
+                        </Link>
+                      ) : null}
                       <Button
                         type="button"
                         variant="ghost"
