@@ -35,7 +35,14 @@ import {
   type AllocationRule,
 } from '@/lib/allocation-engine';
 import { computeAggregateTaxSummary } from '@/lib/tax-intelligence';
-import { cn, plural, resolveYearFilter, SOURCE_COLORS } from '@/lib/utils';
+import {
+  cn,
+  plural,
+  previousYearSlice,
+  ratePointsDelta,
+  resolveYearFilter,
+  SOURCE_COLORS,
+} from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
 import {
   applyAllocationPresetAction,
@@ -121,6 +128,16 @@ export function AllocationsDashboard({
     () => computeAggregateAllocations(inY, rules, sourcesById),
     [inY, rules, sourcesById]
   );
+  const allocatedShareDelta = useMemo(() => {
+    if (activeYear === 'all' || report.totalDistributableCents === 0) return null;
+    const prev = previousYearSlice(paycheques, activeYear, today);
+    if (prev.length === 0) return null;
+    const prevReport = computeAggregateAllocations(prev, rules, sourcesById);
+    if (prevReport.totalDistributableCents === 0) return null;
+    const share = (r: typeof report) =>
+      Math.round((r.totalAllocatedCents * 10000) / r.totalDistributableCents);
+    return ratePointsDelta(share(report), share(prevReport), activeYear - 1);
+  }, [activeYear, paycheques, today, rules, sourcesById, report]);
 
   const overallReport = useMemo(
     () => computeAggregateAllocations(paycheques, rules, sourcesById),
@@ -594,6 +611,9 @@ export function AllocationsDashboard({
                 variant="success"
                 label={`${(report.totalActiveBps / 100).toFixed(1)}% configured`}
               />
+              {allocatedShareDelta ? (
+                <Badge label={`Share allocated ${allocatedShareDelta}`} />
+              ) : null}
               <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                 {fmt(report.totalUnallocatedCents)} unallocated cash buffer across{' '}
                 {plural(report.paychequeCount, 'paycheque')}

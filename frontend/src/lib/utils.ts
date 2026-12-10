@@ -396,3 +396,20 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
+/** Last year's paycheques to compare with: same date range when `year` is the current year. */
+export function previousYearSlice<T extends { paid_on: string }>(
+  paycheques: T[],
+  year: number,
+  today: string
+): T[] {
+  const isCurrent = +today.slice(0, 4) === year;
+  const cutoff = isCurrent ? `${year - 1}-${today.slice(5)}` : `${year - 1}-12-31`;
+  return paycheques.filter((p) => p.paid_on.startsWith(`${year - 1}-`) && p.paid_on <= cutoff);
+}
+
+/** "▲ 2.1 pts vs 2025" for basis-point rates; null when there's nothing to compare. */
+export function ratePointsDelta(curBps: number, prevBps: number | null, prevYear: number) {
+  if (prevBps === null) return null;
+  const pts = (curBps - prevBps) / 100;
+  return `${pts >= 0 ? '▲' : '▼'} ${Math.abs(pts).toFixed(1)} pts vs ${prevYear}`;
+}

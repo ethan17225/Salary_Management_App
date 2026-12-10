@@ -17,7 +17,14 @@ import {
   computeAggregateTaxSummary,
   computePaychequeBreakdown,
 } from '@/lib/tax-intelligence';
-import { dateLabel, KIND_LABELS, plural, resolveYearFilter } from '@/lib/utils';
+import {
+  dateLabel,
+  KIND_LABELS,
+  plural,
+  previousYearSlice,
+  ratePointsDelta,
+  resolveYearFilter,
+} from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
 import { TaxReserveChecklistCard } from './tax-reserve-checklist-card';
 import type { Paycheque, Source } from '@/types/payday';
@@ -54,6 +61,17 @@ export function TaxesDashboard({
     () => computeAggregateTaxSummary(inY, sourcesById),
     [inY, sourcesById]
   );
+  const retentionDelta = useMemo(() => {
+    if (activeYear === 'all') return null;
+    const prev = previousYearSlice(paycheques, activeYear, today);
+    if (prev.length === 0 || inY.length === 0) return null;
+    const prevSummary = computeAggregateTaxSummary(prev, sourcesById);
+    return ratePointsDelta(
+      taxSummary.netRetentionRateBps,
+      prevSummary.netRetentionRateBps,
+      activeYear - 1
+    );
+  }, [activeYear, paycheques, today, inY.length, sourcesById, taxSummary.netRetentionRateBps]);
 
   const partialCoverage =
     taxSummary.coveredPaychequeCount > 0 &&
@@ -210,6 +228,7 @@ export function TaxesDashboard({
             <p className="num text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] mt-1.5 mb-0.5 truncate">
               {(taxSummary.netRetentionRateBps / 100).toFixed(1)}%
             </p>
+            {retentionDelta ? <Badge label={retentionDelta} /> : null}
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
               {taxSummary.breakdownCoverageCount > 0
                 ? `${(taxSummary.effectiveDeductionRateBps / 100).toFixed(1)}% average deduction rate`

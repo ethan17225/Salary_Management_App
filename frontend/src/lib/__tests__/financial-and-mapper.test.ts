@@ -11,6 +11,8 @@ import { computeAggregateTaxSummary, computePaychequeBreakdown } from '@/lib/tax
 import {
   iso,
   matchesPaychequeSearch,
+  previousYearSlice,
+  ratePointsDelta,
   resolveYearFilter,
   roleBadge,
   todayIso,
@@ -741,4 +743,25 @@ test('resolveYearFilter lands on the latest year with pay when the current year 
     resolveYearFilter(withCurrent as Paycheque[], undefined, false, '2026-01-05').activeYear,
     2026
   );
+});
+
+test('previousYearSlice uses same-date YTD cutoff for current year and full year for past years', () => {
+  const rows = [
+    { paid_on: '2025-01-15' },
+    { paid_on: '2025-06-10' },
+    { paid_on: '2025-06-11' },
+    { paid_on: '2025-12-20' },
+    { paid_on: '2024-11-30' },
+  ];
+  assert.deepEqual(
+    previousYearSlice(rows, 2026, '2026-06-10').map((r) => r.paid_on),
+    ['2025-01-15', '2025-06-10']
+  );
+  assert.deepEqual(
+    previousYearSlice(rows, 2025, '2026-06-10').map((r) => r.paid_on),
+    ['2024-11-30']
+  );
+  assert.equal(ratePointsDelta(7500, 7290, 2025), '▲ 2.1 pts vs 2025');
+  assert.equal(ratePointsDelta(7000, 7250, 2025), '▼ 2.5 pts vs 2025');
+  assert.equal(ratePointsDelta(7000, null, 2025), null);
 });

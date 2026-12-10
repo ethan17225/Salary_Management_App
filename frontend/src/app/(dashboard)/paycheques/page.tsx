@@ -21,6 +21,7 @@ export default async function PaychequesPage({ searchParams }: PageProps) {
         month: typeof filters.month === 'string' ? filters.month : undefined,
         source: typeof filters.source === 'string' ? filters.source : undefined,
         q: typeof filters.q === 'string' ? filters.q : undefined,
+        sort: typeof filters.sort === 'string' ? filters.sort : undefined,
       }}
     />
   );

@@ -16,5 +16,6 @@ export interface PaychequeFilterParams {
   month?: string;
   source?: string;
   q?: string;
+  sort?: string;
 }
 

@@ -636,7 +636,12 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3.5 shrink-0">
                     Where it came from
                   </Heading>
-                  <SourceSplitChart sources={sources} bySrcEntries={bySrcEntries} sumY={sumY} />
+                  <SourceSplitChart
+                    sources={sources}
+                    bySrcEntries={bySrcEntries}
+                    sumY={sumY}
+                    yearParam={yearParam}
+                  />
                 </div>
               </Card>
             </div>
@@ -736,7 +741,13 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                                 <li key={label}>
                                   <div className="flex items-center justify-between gap-2 text-[13px]">
                                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-text-primary)]">
-                                      <span className="num">{label}</span>
+                                      <Link
+                                        href={withYearQuery('/', label)}
+                                        className="num payday-link"
+                                        aria-label={`Show ${label}`}
+                                      >
+                                        {label}
+                                      </Link>
                                       {isBestYear ? (
                                         <span className="text-[12px] font-medium px-1.5 py-0.5 rounded-[5px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] leading-none">
                                           Best

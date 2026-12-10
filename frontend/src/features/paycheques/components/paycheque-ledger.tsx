@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import Link from 'next/link';
 import { ArrowUpTrayIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -25,6 +26,7 @@ import {
   pad,
   plural,
   sumCents,
+  withYearQuery,
 } from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
 import { bulkPaychequesAction } from '../actions/bulk-paycheques';
@@ -55,6 +57,24 @@ const MONTH_OPTIONS = [
   { value: '12', label: 'December' },
 ];
 
+const SORTS = ['date_desc', 'date_asc', 'amount_desc', 'amount_asc', 'source_asc', 'source_desc'] as const;
+type LedgerSort = (typeof SORTS)[number];
+const SORT_OPTIONS: { value: LedgerSort; label: string }[] = [
+  { value: 'date_desc', label: 'Newest first' },
+  { value: 'date_asc', label: 'Oldest first' },
+  { value: 'amount_desc', label: 'Highest amount' },
+  { value: 'amount_asc', label: 'Lowest amount' },
+  { value: 'source_asc', label: 'Source A–Z' },
+  { value: 'source_desc', label: 'Source Z–A' },
+];
+const DEFAULT_DIR: Record<string, LedgerSort> = {
+  date: 'date_desc',
+  amount: 'amount_desc',
+  source: 'source_asc',
+};
+const toSort = (v?: string): LedgerSort =>
+  SORTS.includes(v as LedgerSort) ? (v as LedgerSort) : 'date_desc';
+
 function normalizeYearFilter(year?: string): string {
   if (year === 'all') return 'all';
   return year && /^\d{4}$/.test(year) ? year : 'all';
@@ -79,6 +99,7 @@ export function PaychequeLedger({
   const [fMonth, setFMonth] = useState(() => normalizeMonthFilter(initialFilters?.month));
   const [fSource, setFSource] = useState(initialFilters?.source || '');
   const [fSearch, setFSearch] = useState(initialFilters?.q || '');
+  const [fSort, setFSort] = useState<LedgerSort>(() => toSort(initialFilters?.sort));
   const [expandedSplitId, setExpandedSplitId] = useState<number | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyAnnouncement, setCopyAnnouncement] = useState('');
@@ -118,12 +139,13 @@ export function PaychequeLedger({
     if (fMonth) params.set('month', fMonth);
     if (fSource) params.set('source', fSource);
     if (fSearch.trim()) params.set('q', fSearch.trim());
+    if (fSort !== 'date_desc') params.set('sort', fSort);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [fYear, fMonth, fSource, fSearch]);
+  }, [fYear, fMonth, fSource, fSearch, fSort]);
 
   const hasActiveAllocations = useMemo(
     () => allocations.some((r) => Boolean(r.active) && ((r.weight_bps ?? 0) > 0 || (r.fixed_cents ?? 0) > 0)),
@@ -204,16 +226,49 @@ export function PaychequeLedger({
     }
   }
 
+  // Month groups stay intact so monthly totals hold; the sort applies within each month.
+  const sortedRows = useMemo(() => {
+    const [key, dirName] = fSort.split('_');
+    const dir = dirName === 'asc' ? 1 : -1;
+    const monthDir = key === 'date' ? dir : -1;
+    return [...filteredRows].sort((a, b) => {
+      const byMonth = a.paid_on.slice(0, 7).localeCompare(b.paid_on.slice(0, 7)) * monthDir;
+      if (byMonth) return byMonth;
+      if (key === 'amount') return (a.amount_cents - b.amount_cents) * dir;
+      if (key === 'source') {
+        return srcById(a.source_id).name.localeCompare(srcById(b.source_id).name) * dir;
+      }
+      return (a.paid_on.localeCompare(b.paid_on) || a.id - b.id) * dir;
+    });
+  }, [filteredRows, fSort, srcById]);
+
+  function toggleSort(key: 'date' | 'amount' | 'source') {
+    setFSort((cur) => {
+      if (!cur.startsWith(`${key}_`)) return DEFAULT_DIR[key];
+      return (cur.endsWith('_asc') ? `${key}_desc` : `${key}_asc`) as LedgerSort;
+    });
+  }
+
+  function ariaSort(key: string): 'ascending' | 'descending' | 'none' {
+    if (!fSort.startsWith(`${key}_`)) return 'none';
+    return fSort.endsWith('_asc') ? 'ascending' : 'descending';
+  }
+
+  function sortGlyph(key: string): string {
+    if (!fSort.startsWith(`${key}_`)) return '';
+    return fSort.endsWith('_asc') ? ' ↑' : ' ↓';
+  }
+
   const monthGroups = useMemo(() => {
     const g = new Map<string, Paycheque[]>();
-    filteredRows.forEach((p) => {
+    sortedRows.forEach((p) => {
       const k = p.paid_on.slice(0, 7);
       const list = g.get(k);
       if (list) list.push(p);
       else g.set(k, [p]);
     });
     return [...g];
-  }, [filteredRows]);
+  }, [sortedRows]);
 
   const isFiltered = Boolean((fYear && fYear !== 'all') || fMonth || fSource || fSearch.trim());
   const exportParams = new URLSearchParams();
@@ -378,161 +433,371 @@ export function PaychequeLedger({
       <div className="mt-4">
         <Card padding={0}>
           {monthGroups.length ? (
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Paycheques grouped by month"
-              className="overflow-x-auto payday-scroll"
-            >
-              <table className="payday-table">
-                <caption className="sr-only">Paycheques grouped by month</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className="w-10">
-                      <CheckboxInput
-                        label={allVisibleSelected ? 'Clear selection' : 'Select all shown paycheques'}
-                        isLabelHidden
-                        value={
-                          allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false
-                        }
-                        onChange={(checked) =>
-                          setSelected(
-                            checked ? new Set(filteredRows.map((p) => p.id)) : new Set()
-                          )
-                        }
-                      />
-                    </th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Source</th>
-                    <th scope="col">Note</th>
-                    <th scope="col" className="text-right whitespace-nowrap">
-                      Hours
-                    </th>
-                    <th scope="col" className="text-right whitespace-nowrap">
-                      Amount
-                    </th>
-                  </tr>
-                </thead>
+            <>
+              <div className="md:hidden">
+                <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-border-subtle)]">
+                  <CheckboxInput
+                    label={allVisibleSelected ? 'Clear selection' : 'Select all shown'}
+                    value={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
+                    onChange={(checked) =>
+                      setSelected(checked ? new Set(filteredRows.map((p) => p.id)) : new Set())
+                    }
+                  />
+                  <div className="w-[168px] shrink-0">
+                    <Selector
+                      size="sm"
+                      width="100%"
+                      label="Sort paycheques"
+                      isLabelHidden
+                      options={SORT_OPTIONS}
+                      value={fSort}
+                      onChange={(val) => setFSort(toSort(val ?? undefined))}
+                    />
+                  </div>
+                </div>
+
                 {monthGroups.map(([ym, ps]) => (
-                  <tbody key={ym}>
-                    <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
-                      <th scope="rowgroup" colSpan={5} className="align-middle">
+                  <div key={ym}>
+                    <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[var(--color-background-muted)] border-y border-[var(--color-border-subtle)]">
+                      <span className="text-[14px] font-medium text-[var(--color-text-primary)]">
                         {monthLabel(ym)}{' '}
                         <span className="text-[var(--color-text-secondary)] font-normal">
                           · {plural(ps.length, 'paycheque')}
                         </span>
-                      </th>
-                      <td className="num text-right align-middle">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] text-[17px] font-semibold leading-tight tracking-[-0.01em]">
-                          {fmt(sumCents(ps))}
-                        </span>
-                      </td>
-                    </tr>
-                    {ps.map((p) => {
-                      const s = srcById(p.source_id);
-                      const b = computePaychequeBreakdown(p, 'id' in s ? s : undefined);
-                      const hasSnapshots = Boolean(p.splits && p.splits.length > 0);
-                      const canShowSplit =
-                        hasSnapshots || hasActiveAllocations || b.contractorTaxReserveCents > 0;
-                      return (
-                        <tr
-                          key={p.id}
-                          className={`transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60 ${
-                            selected.has(p.id) ? 'bg-[var(--color-accent-soft)]' : ''
-                          }`}
-                        >
-                          <td>
-                            <CheckboxInput
-                              label={`Select ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
-                              isLabelHidden
-                              value={selected.has(p.id)}
-                              onChange={(checked) => toggleSelected(p.id, checked)}
-                            />
-                          </td>
-                          <td className="whitespace-nowrap">
-                            <button
-                              className="payday-link"
-                              type="button"
-                              onClick={() => openPaychequeDialog(p)}
-                              aria-label={`Edit ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
-                            >
-                              {dateLabel(p.paid_on, {
-                                weekday: 'short',
-                                month: 'short',
-                                day: 'numeric',
-                              })}
-                            </button>
-                          </td>
-                          <td>
-                            <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                              <span
-                                className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
-                                style={{ '--c': s.color } as CSSProperties}
-                              />
-                              {s.name}
-                            </span>
-                          </td>
-                          <td className="text-[var(--color-text-secondary)]">{p.note}</td>
-                          <td className="num text-right text-[var(--color-text-secondary)]">
-                            {p.hours ? `${p.hours} h` : ''}
-                          </td>
-                          <td className="num text-right">
-                            {canShowSplit ? (
-                              <button
-                                type="button"
-                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${expandedSplitId === p.id
-                                    ? '!text-[var(--color-text-accent)]'
-                                    : 'hover:!text-[var(--color-text-accent)]'
-                                  }`}
-                                aria-expanded={expandedSplitId === p.id}
-                                aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
-                                title={expandedSplitId === p.id ? 'Hide split' : 'Show split'}
-                                onClick={() =>
-                                  setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
-                                }
-                              >
-                                {fmt(p.amount_cents)}
-                              </button>
-                            ) : (
-                              <span className="font-medium">{fmt(p.amount_cents)}</span>
-                            )}
-                            {b.hasGrossBreakdown ? (
-                              <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
-                                Gross {fmt(b.effectiveGrossCents)} · -
-                                {((10000 - b.netRetentionBps) / 100).toFixed(1)}% withheld
-                              </span>
-                            ) : null}
-                            {b.contractorTaxReserveCents > 0 ? (
-                              <div className="mt-1 flex justify-end">
-                                <Badge
-                                  variant="warning"
-                                  label={`Reserve ${fmt(b.contractorTaxReserveCents)}`}
+                      </span>
+                      <span className="num inline-flex items-center px-2 py-0.5 rounded-[7px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] text-[15px] font-semibold">
+                        {fmt(sumCents(ps))}
+                      </span>
+                    </div>
+
+                    <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border-subtle)]">
+                      {ps.map((p) => {
+                        const s = srcById(p.source_id);
+                        const b = computePaychequeBreakdown(p, 'id' in s ? s : undefined);
+                        const hasSnapshots = Boolean(p.splits && p.splits.length > 0);
+                        const canShowSplit =
+                          hasSnapshots || hasActiveAllocations || b.contractorTaxReserveCents > 0;
+                        return (
+                          <li
+                            key={p.id}
+                            className={`px-4 py-3.5 ${
+                              selected.has(p.id) ? 'bg-[var(--color-accent-soft)]' : ''
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className="pt-0.5">
+                                <CheckboxInput
+                                  label={`Select ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
+                                  isLabelHidden
+                                  value={selected.has(p.id)}
+                                  onChange={(checked) => toggleSelected(p.id, checked)}
                                 />
                               </div>
-                            ) : null}
-                            {canShowSplit && expandedSplitId === p.id ? (
-                              <PaychequeSplitBreakdown
-                                paycheque={p}
-                                breakdown={b}
-                                allocations={allocations}
-                                copiedKey={copiedKey}
-                                onCopy={copyCents}
-                              />
-                            ) : null}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    {'id' in s ? (
+                                      <Link
+                                        href={withYearQuery(`/sources/${s.id}`, fYear)}
+                                        className="payday-link inline-flex items-center gap-2 font-medium max-w-full"
+                                      >
+                                        <span
+                                          className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
+                                          style={{ '--c': s.color } as CSSProperties}
+                                        />
+                                        <span className="truncate">{s.name}</span>
+                                      </Link>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-2 font-medium max-w-full">
+                                        <span
+                                          className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
+                                          style={{ '--c': s.color } as CSSProperties}
+                                        />
+                                        <span className="truncate">{s.name}</span>
+                                      </span>
+                                    )}
+                                    <div className="text-[13px] text-[var(--color-text-secondary)] mt-0.5">
+                                      {dateLabel(p.paid_on, {
+                                        weekday: 'short',
+                                        month: 'short',
+                                        day: 'numeric',
+                                      })}
+                                      {p.hours ? ` · ${p.hours} h` : ''}
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <div className="num text-[16px] font-semibold text-[var(--color-text-primary)]">
+                                      {fmt(p.amount_cents)}
+                                    </div>
+                                    {b.hasGrossBreakdown ? (
+                                      <div className="num text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                                        Gross {fmt(b.effectiveGrossCents)} · -
+                                        {((10000 - b.netRetentionBps) / 100).toFixed(1)}%
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                </div>
+
+                                {p.note ? (
+                                  <p className="text-[13px] text-[var(--color-text-secondary)] mt-1.5 mb-0 break-words">
+                                    {p.note}
+                                  </p>
+                                ) : null}
+
+                                {b.contractorTaxReserveCents > 0 ? (
+                                  <div className="mt-2">
+                                    <Badge
+                                      variant="warning"
+                                      label={`Reserve ${fmt(b.contractorTaxReserveCents)}`}
+                                    />
+                                  </div>
+                                ) : null}
+
+                                <div className="mt-3 flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => openPaychequeDialog(p)}
+                                    className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-[8px] border border-[var(--color-border-subtle)] bg-[var(--color-background-surface)] text-[14px] font-medium text-[var(--color-text-primary)] active:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2"
+                                    aria-label={`Edit ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
+                                  >
+                                    Edit
+                                  </button>
+                                  {canShowSplit ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
+                                      }
+                                      aria-expanded={expandedSplitId === p.id}
+                                      aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
+                                      className={`inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-[8px] border text-[14px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 ${
+                                        expandedSplitId === p.id
+                                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)]'
+                                          : 'border-[var(--color-border-subtle)] bg-[var(--color-background-surface)] text-[var(--color-text-primary)] active:bg-[var(--color-background-muted)]'
+                                      }`}
+                                    >
+                                      {expandedSplitId === p.id ? 'Hide split' : 'Split'}
+                                    </button>
+                                  ) : null}
+                                </div>
+
+                                {canShowSplit && expandedSplitId === p.id ? (
+                                  <div className="mt-2">
+                                    <PaychequeSplitBreakdown
+                                      paycheque={p}
+                                      breakdown={b}
+                                      allocations={allocations}
+                                      copiedKey={copiedKey}
+                                      onCopy={copyCents}
+                                    />
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
                 ))}
-                <tfoot>
-                  <tr>
-                    <th colSpan={5}>{plural(filteredRows.length, 'paycheque')}</th>
-                    <td className="num text-right">{fmt(sumCents(filteredRows))}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+
+                <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--color-border-subtle)] bg-[var(--color-background-muted)]/60 font-semibold text-[14px]">
+                  <span>{plural(filteredRows.length, 'paycheque')}</span>
+                  <span className="num">{fmt(sumCents(filteredRows))}</span>
+                </div>
+              </div>
+
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Paycheques grouped by month"
+                className="hidden md:block overflow-x-auto payday-scroll"
+              >
+                <table className="payday-table">
+                  <caption className="sr-only">Paycheques grouped by month</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className="w-10">
+                        <CheckboxInput
+                          label={allVisibleSelected ? 'Clear selection' : 'Select all shown paycheques'}
+                          isLabelHidden
+                          value={
+                            allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false
+                          }
+                          onChange={(checked) =>
+                            setSelected(
+                              checked ? new Set(filteredRows.map((p) => p.id)) : new Set()
+                            )
+                          }
+                        />
+                      </th>
+                      <th scope="col" aria-sort={ariaSort('date')}>
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('date')}
+                          className="inline-flex items-center gap-1 font-inherit text-inherit hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 rounded-[4px]"
+                        >
+                          Date<span aria-hidden="true">{sortGlyph('date')}</span>
+                        </button>
+                      </th>
+                      <th scope="col" aria-sort={ariaSort('source')}>
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('source')}
+                          className="inline-flex items-center gap-1 font-inherit text-inherit hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 rounded-[4px]"
+                        >
+                          Source<span aria-hidden="true">{sortGlyph('source')}</span>
+                        </button>
+                      </th>
+                      <th scope="col">Note</th>
+                      <th scope="col" className="text-right whitespace-nowrap">
+                        Hours
+                      </th>
+                      <th scope="col" className="text-right whitespace-nowrap" aria-sort={ariaSort('amount')}>
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('amount')}
+                          className="inline-flex items-center justify-end gap-1 font-inherit text-inherit hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 rounded-[4px]"
+                        >
+                          Amount<span aria-hidden="true">{sortGlyph('amount')}</span>
+                        </button>
+                      </th>
+                    </tr>
+                  </thead>
+                  {monthGroups.map(([ym, ps]) => (
+                    <tbody key={ym}>
+                      <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
+                        <th scope="rowgroup" colSpan={5} className="align-middle">
+                          {monthLabel(ym)}{' '}
+                          <span className="text-[var(--color-text-secondary)] font-normal">
+                            · {plural(ps.length, 'paycheque')}
+                          </span>
+                        </th>
+                        <td className="num text-right align-middle">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] text-[17px] font-semibold leading-tight tracking-[-0.01em]">
+                            {fmt(sumCents(ps))}
+                          </span>
+                        </td>
+                      </tr>
+                      {ps.map((p) => {
+                        const s = srcById(p.source_id);
+                        const b = computePaychequeBreakdown(p, 'id' in s ? s : undefined);
+                        const hasSnapshots = Boolean(p.splits && p.splits.length > 0);
+                        const canShowSplit =
+                          hasSnapshots || hasActiveAllocations || b.contractorTaxReserveCents > 0;
+                        return (
+                          <tr
+                            key={p.id}
+                            className={`transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60 ${
+                              selected.has(p.id) ? 'bg-[var(--color-accent-soft)]' : ''
+                            }`}
+                          >
+                            <td>
+                              <CheckboxInput
+                                label={`Select ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
+                                isLabelHidden
+                                value={selected.has(p.id)}
+                                onChange={(checked) => toggleSelected(p.id, checked)}
+                              />
+                            </td>
+                            <td className="whitespace-nowrap">
+                              <button
+                                className="payday-link"
+                                type="button"
+                                onClick={() => openPaychequeDialog(p)}
+                                aria-label={`Edit ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
+                              >
+                                {dateLabel(p.paid_on, {
+                                  weekday: 'short',
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </button>
+                            </td>
+                            <td>
+                              {'id' in s ? (
+                                <Link
+                                  href={withYearQuery(`/sources/${s.id}`, fYear)}
+                                  className="payday-link inline-flex items-center gap-2 whitespace-nowrap"
+                                >
+                                  <span
+                                    className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
+                                    style={{ '--c': s.color } as CSSProperties}
+                                  />
+                                  {s.name}
+                                </Link>
+                              ) : (
+                                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                                  <span
+                                    className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
+                                    style={{ '--c': s.color } as CSSProperties}
+                                  />
+                                  {s.name}
+                                </span>
+                              )}
+                            </td>
+                            <td className="text-[var(--color-text-secondary)]">{p.note}</td>
+                            <td className="num text-right text-[var(--color-text-secondary)]">
+                              {p.hours ? `${p.hours} h` : ''}
+                            </td>
+                            <td className="num text-right">
+                              {canShowSplit ? (
+                                <button
+                                  type="button"
+                                  className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${expandedSplitId === p.id
+                                      ? '!text-[var(--color-text-accent)]'
+                                      : 'hover:!text-[var(--color-text-accent)]'
+                                    }`}
+                                  aria-expanded={expandedSplitId === p.id}
+                                  aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
+                                  title={expandedSplitId === p.id ? 'Hide split' : 'Show split'}
+                                  onClick={() =>
+                                    setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
+                                  }
+                                >
+                                  {fmt(p.amount_cents)}
+                                </button>
+                              ) : (
+                                <span className="font-medium">{fmt(p.amount_cents)}</span>
+                              )}
+                              {b.hasGrossBreakdown ? (
+                                <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
+                                  Gross {fmt(b.effectiveGrossCents)} · -
+                                  {((10000 - b.netRetentionBps) / 100).toFixed(1)}% withheld
+                                </span>
+                              ) : null}
+                              {b.contractorTaxReserveCents > 0 ? (
+                                <div className="mt-1 flex justify-end">
+                                  <Badge
+                                    variant="warning"
+                                    label={`Reserve ${fmt(b.contractorTaxReserveCents)}`}
+                                  />
+                                </div>
+                              ) : null}
+                              {canShowSplit && expandedSplitId === p.id ? (
+                                <PaychequeSplitBreakdown
+                                  paycheque={p}
+                                  breakdown={b}
+                                  allocations={allocations}
+                                  copiedKey={copiedKey}
+                                  onCopy={copyCents}
+                                />
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  ))}
+                  <tfoot>
+                    <tr>
+                      <th colSpan={5}>{plural(filteredRows.length, 'paycheque')}</th>
+                      <td className="num text-right">{fmt(sumCents(filteredRows))}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </>
           ) : (
             <div className="p-8">
               <EmptyState
