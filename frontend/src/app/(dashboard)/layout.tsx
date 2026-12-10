@@ -9,7 +9,7 @@ import { MaintenanceScreen } from '@/features/admin/components/maintenance-scree
 import { stopImpersonationAction, UserMenu } from '@/features/auth';
 import { getPublicAppStatus } from '@/features/auth/services/get-app-status';
 import { getCurrentUser } from '@/features/auth/services/get-current-user';
-import { getPaychequesData, PaychequeDialog } from '@/features/paycheques';
+import { getPaychequesData, ImportDialog, PaychequeDialog } from '@/features/paycheques';
 import { SourceDialog } from '@/features/sources';
 import { loginHrefWithNext } from '@/lib/auth-redirect';
 import { BackendUnavailableError } from '@/lib/errors';
@@ -65,6 +65,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             allocations={workspaceData.allocations}
           />
           <SourceDialog sources={workspaceData.sources} />
+          <ImportDialog sources={workspaceData.sources} />
         </>
       ) : null}
       <UserMenu user={user} />

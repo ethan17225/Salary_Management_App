@@ -38,7 +38,27 @@ function warningBelongsToPatchedField(warning: string, patch: Partial<ParsedRow>
   if ('gross' in patch && w.includes('gross')) return true;
   if ('tax' in patch && w.includes('tax')) return true;
   if ('deductions' in patch && w.includes('deduction')) return true;
+  if ('hours' in patch && w.includes('hour')) return true;
+  if ('note' in patch && w.includes('note')) return true;
   return false;
+}
+
+/** Same tuple the backend dedups on, keyed by source name instead of id. */
+export function importRowKey(row: ParsedRow): string | null {
+  const src = row.source_name?.trim().toLowerCase();
+  const cents = parseMoneyCents(row.amount);
+  return src && row.paid_on && cents !== null ? `${src}|${row.paid_on}|${cents}` : null;
+}
+
+/** Rows the server would skip: already saved (`duplicate_of`) or repeated earlier in this batch. */
+export function flagImportDuplicates(rows: ParsedRow[]): boolean[] {
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    const key = importRowKey(row);
+    const repeated = key !== null && seen.has(key);
+    if (key) seen.add(key);
+    return row.duplicate_of != null || repeated;
+  });
 }
 
 export function reconcileEditedImportRow<T extends ParsedRow>(

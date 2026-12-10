@@ -39,6 +39,7 @@ interface DialogContextValue {
   paychequeRequest: PaychequeDialogRequest | null;
   sourceRequest: SourceDialogRequest | null;
   accountDialogOpen: boolean;
+  importDialogOpen: boolean;
   openPaychequeDialog: (
     paycheque?: Paycheque | null,
     forceSourceId?: number | null,
@@ -49,6 +50,8 @@ interface DialogContextValue {
   closeSourceDialog: () => void;
   openAccountDialog: () => void;
   closeAccountDialog: () => void;
+  openImportDialog: () => void;
+  closeImportDialog: () => void;
   toast: (msg: string, undo?: () => Promise<void>) => void;
   errorToast: (msg: string, sessionExpired?: boolean) => void;
 }
@@ -66,6 +69,7 @@ export function DialogProvider({
   const [paychequeRequest, setPaychequeRequest] = useState<PaychequeDialogRequest | null>(null);
   const [sourceRequest, setSourceRequest] = useState<SourceDialogRequest | null>(null);
   const [accountDialogOpen, setAccountDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
 
   const toast = useCallback(
     (msg: string, undo?: () => Promise<void>) => {
@@ -152,6 +156,9 @@ export function DialogProvider({
     setAccountDialogOpen(false);
   }, []);
 
+  const openImportDialog = useCallback(() => setImportDialogOpen(true), []);
+  const closeImportDialog = useCallback(() => setImportDialogOpen(false), []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -179,12 +186,15 @@ export function DialogProvider({
         paychequeRequest,
         sourceRequest,
         accountDialogOpen,
+        importDialogOpen,
         openPaychequeDialog,
         closePaychequeDialog,
         openSourceDialog,
         closeSourceDialog,
         openAccountDialog,
         closeAccountDialog,
+        openImportDialog,
+        closeImportDialog,
         toast,
         errorToast,
       }}

@@ -20,7 +20,12 @@ import {
   buildRowsFromSheetOverride,
   initialSheetOverride,
 } from '@/features/paycheques/lib/sheet-mapper';
-import { reconcileEditedImportRow } from '@/features/paycheques/lib/import-row-reconcile';
+import {
+  flagImportDuplicates,
+  reconcileEditedImportRow,
+} from '@/features/paycheques/lib/import-row-reconcile';
+import { importRowSchema, type ParsedRow } from '@/features/paycheques/schemas/import-schema';
+import { bulkPaychequesSchema } from '@/features/paycheques/schemas/paycheque-schema';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
 import { sanitizeNextPath } from '@/lib/auth-redirect';
 import { batchAllocationRulesSchema } from '@/features/allocations/schemas';
@@ -550,6 +555,45 @@ test('batchAllocationRulesSchema allows 100% rebalance, rejects >100% active, an
     ],
   });
   assert.equal(overLimit.success, false);
+});
+
+test('bulkPaychequesSchema requires ids and a target source for reassign', () => {
+  assert.equal(bulkPaychequesSchema.safeParse({ action: 'delete', ids: [1, 2] }).success, true);
+  assert.equal(bulkPaychequesSchema.safeParse({ action: 'delete', ids: [] }).success, false);
+  assert.equal(bulkPaychequesSchema.safeParse({ action: 'reassign', ids: [1] }).success, false);
+  assert.equal(
+    bulkPaychequesSchema.safeParse({ action: 'reassign', ids: [1], source_id: 3 }).success,
+    true
+  );
+  assert.equal(bulkPaychequesSchema.safeParse({ action: 'merge', ids: [1] }).success, false);
+});
+
+test('importRowSchema validates hours, note, and allow_duplicate; flagImportDuplicates matches the backend tuple', () => {
+  const base: ParsedRow = {
+    source_name: 'Acme',
+    raw_source_name: 'Acme',
+    paid_on: '2026-11-13',
+    amount: '1500.00',
+    gross: null,
+    tax: null,
+    deductions: null,
+    hours: 80,
+    note: 'Biweekly',
+    confidence: 1,
+    warnings: [],
+  };
+  assert.equal(importRowSchema.safeParse({ ...base, allow_duplicate: true }).success, true);
+  assert.equal(importRowSchema.safeParse({ ...base, hours: 1000 }).success, false);
+  assert.equal(importRowSchema.safeParse({ ...base, note: 'x'.repeat(201) }).success, false);
+  assert.equal(importRowSchema.parse({ ...base, allow_duplicate: true }).allow_duplicate, true);
+
+  const flags = flagImportDuplicates([
+    base,
+    { ...base, source_name: ' acme ', amount: '$1,500' },
+    { ...base, amount: '1500.01' },
+    { ...base, paid_on: '2026-11-27', duplicate_of: 42 },
+  ]);
+  assert.deepEqual(flags, [false, true, false, true]);
 });
 
 

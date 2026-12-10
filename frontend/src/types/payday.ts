@@ -45,6 +45,7 @@ export interface Paycheque {
   deductions_cents?: number | null;
   hours?: number | null;
   note?: string;
+  import_log_id?: number | null;
   splits?: PaychequeSplit[];
 }
 

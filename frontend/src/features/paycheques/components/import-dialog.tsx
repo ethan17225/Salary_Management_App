@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { ArrowUpTrayIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
@@ -18,9 +19,14 @@ import { useDialogs } from '@/components/ui/dialog-provider';
 import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SESSION_EXPIRED_MESSAGE } from '@/lib/auth-redirect';
+import { plural } from '@/lib/utils';
 import type { Source } from '@/types/payday';
-import { importPaychequesAction } from '../actions/import-paycheques';
-import { reconcileEditedImportRow } from '../lib/import-row-reconcile';
+import { importPaychequesAction, undoImportBatchAction } from '../actions/import-paycheques';
+import {
+  flagImportDuplicates,
+  importRowKey,
+  reconcileEditedImportRow,
+} from '../lib/import-row-reconcile';
 import {
   buildRowsFromSheetOverride,
   colLetter,
@@ -36,9 +42,18 @@ import {
   type ParseResponse,
 } from '../schemas/import-schema';
 
-type Row = ParsedRow & { _id: number };
-type Status = { tone: 'down' | 'warn' | 'up'; text: string };
-type ParsingFile = { name: string; size: number; kind: 'table' | 'pdf' | 'image' };
+type Row = ParsedRow & { _id: number; _file: string };
+type Status = { tone: 'down' | 'warn' | 'up' | 'skip'; text: string; fields?: Set<string> };
+type FileKind = 'table' | 'pdf' | 'image';
+type FileEntry = {
+  key: string;
+  file: File;
+  status: 'queued' | 'reading' | 'done' | 'failed';
+  error?: string;
+  meta?: Omit<ParseResponse, 'rows'>;
+};
+type SheetEntry = ParsedSheetPreview & { key: string; fileKey: string; label: string };
+type ImportBatch = { logId: number; count: number };
 
 const ACCEPT = '.csv,.tsv,.xlsx,.xlsm,.ods,.pdf,.png,.jpg,.jpeg,.webp';
 const MONEY_FIELDS = [
@@ -53,15 +68,28 @@ const READ_AS: Record<ParseResponse['parser_used'], string> = {
   vision: 'local vision AI',
   ocr: 'scan (OCR)',
 };
+const KIND_HINT: Record<FileKind, string> = {
+  table: 'Reading spreadsheet rows…',
+  pdf: 'Reading PDF text and tables. Scanned pages can take up to a minute.',
+  image: 'Scanning the photo with local OCR. This can take up to a minute.',
+};
+const FILE_STATUS_LABEL: Record<FileEntry['status'], string> = {
+  queued: 'Waiting',
+  reading: 'Reading…',
+  done: 'Done',
+  failed: 'Failed',
+};
 const TONE_CLASS = {
   down: 'text-[var(--down)]',
   warn: 'text-[var(--color-text-primary)]',
   up: 'text-[var(--up)]',
+  skip: 'text-[var(--color-text-secondary)]',
 } as const;
 const DOT_CLASS = {
   down: 'bg-[var(--down)]',
   warn: 'bg-[var(--warn)]',
   up: 'bg-[var(--up)]',
+  skip: 'bg-[var(--color-border-emphasized)]',
 } as const;
 const SAMPLE_CSV_HREF =
   'data:text/csv;charset=utf-8,' +
@@ -88,11 +116,12 @@ const OPTIONAL_MAPPING_FIELDS: ReadonlyArray<{ key: SheetColumnField; label: str
 ];
 
 const CONTROL_CLASS =
-  'h-[36px] px-2.5 rounded-[8px] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] text-[13px] text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]';
+  'h-[36px] px-2.5 rounded-[8px] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] text-[13px] text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] aria-[invalid=true]:border-[var(--down)]';
 
 let nextRowId = 0;
+let nextFileId = 0;
 
-function fileKind(name: string): ParsingFile['kind'] {
+function fileKind(name: string): FileKind {
   const lower = name.toLowerCase();
   if (lower.endsWith('.pdf')) return 'pdf';
   if (/\.(png|jpe?g|webp)$/.test(lower)) return 'image';
@@ -105,33 +134,33 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function parseStageLabel(kind: ParsingFile['kind'], elapsedSec: number): string {
-  if (kind === 'table') return 'Reading spreadsheet rows…';
-  if (kind === 'pdf') {
-    if (elapsedSec < 1) return 'Reading PDF text and tables…';
-    if (elapsedSec < 4) return 'Checking layout and scanned pages…';
-    return 'Matching fields with local AI…';
-  }
-  if (elapsedSec < 1) return 'Uploading image…';
-  if (elapsedSec < 4) return 'Scanning paystub text with local OCR…';
-  return 'Matching fields with local AI…';
-}
+const sheetKey = (fileKey: string, name: string | null | undefined) => `${fileKey}/${name ?? ''}`;
+const rowSheetKey = (row: Row) => (row.sheet_name ? sheetKey(row._file, row.sheet_name) : null);
 
-function rowStatus(row: Row): Status {
+function rowStatus(row: Row, isDuplicate: boolean): Status {
+  if (isDuplicate && !row.allow_duplicate) return { tone: 'skip', text: 'Duplicate — skipping' };
   const check = importRowSchema.safeParse(row);
-  if (!check.success) return { tone: 'down', text: check.error.issues[0].message };
+  if (!check.success) {
+    return {
+      tone: 'down',
+      text: check.error.issues[0].message,
+      fields: new Set(check.error.issues.map((issue) => String(issue.path[0] ?? ''))),
+    };
+  }
+  if (isDuplicate) return { tone: 'warn', text: 'Importing anyway as a second copy' };
   if (row.warnings.length > 0) return { tone: 'warn', text: row.warnings[0] };
   if (row.confidence < 0.85) return { tone: 'warn', text: 'Check against your paystub' };
   return { tone: 'up', text: 'Ready' };
 }
 
 export function ImportDialog({ sources }: { sources: Source[] }) {
-  const [isOpen, setIsOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const { toast, userRole } = useDialogs();
+  const remapAbortRef = useRef<AbortController | null>(null);
+  const remapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { toast, errorToast, userRole, importDialogOpen, closeImportDialog } = useDialogs();
 
-  const [meta, setMeta] = useState<Omit<ParseResponse, 'rows'> | null>(null);
+  const [files, setFiles] = useState<FileEntry[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [activeSheet, setActiveSheet] = useState<string>('__all__');
   const [showMapper, setShowMapper] = useState(false);
@@ -143,38 +172,50 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   const [err, setErr] = useState('');
   const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'' | 'parse' | 'import'>('');
-  const [parsingFile, setParsingFile] = useState<ParsingFile | null>(null);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [remapping, setRemapping] = useState(false);
+  const [lastImport, setLastImport] = useState<ImportBatch | null>(null);
+  const [undoConfirm, setUndoConfirm] = useState<(ImportBatch & { completed: number }) | null>(
+    null
+  );
+  const [undoPending, setUndoPending] = useState(false);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const [tableScroll, setTableScroll] = useState({ canLeft: false, canRight: false });
 
-  const statuses = rows.map(rowStatus);
-  const blocked = statuses.filter((s) => s.tone === 'down').length;
+  const doneFiles = files.filter((f) => f.status === 'done');
+  const reviewing = pending !== 'parse' && doneFiles.length > 0;
+  const multiFile = doneFiles.length > 1;
+  const duplicateFlags = flagImportDuplicates(rows);
+  const skipFlags = rows.map((r, i) => duplicateFlags[i] && !r.allow_duplicate);
+  const statuses = rows.map((r, i) => rowStatus(r, duplicateFlags[i]));
+  const rowsToImport = rows.filter((_, i) => !skipFlags[i]);
+  const skippedCount = rows.length - rowsToImport.length;
+  const blocked = statuses.filter((s, i) => !skipFlags[i] && s.tone === 'down').length;
   const missingSource = rows.some((r) => !r.source_name?.trim());
-  const sheets = meta?.sheets ?? [];
+  const fileNameByKey = new Map(files.map((f) => [f.key, f.file.name]));
+  const sheets: SheetEntry[] = doneFiles.flatMap((f) =>
+    (f.meta?.sheets ?? []).map((s) => ({
+      ...s,
+      key: sheetKey(f.key, s.name),
+      fileKey: f.key,
+      label: multiFile ? `${f.file.name} · ${s.name}` : s.name,
+    }))
+  );
   const sheetTabs = sheets.map((s) => ({
-    name: s.name,
-    count: rows.filter((r) => r.sheet_name === s.name).length,
+    key: s.key,
+    label: s.label,
+    count: rows.filter((r) => rowSheetKey(r) === s.key).length,
   }));
   const visibleRowEntries = rows
-    .map((row, idx) => ({ row, idx, status: statuses[idx] }))
-    .filter(({ row }) => activeSheet === '__all__' || row.sheet_name === activeSheet);
-  const activeMapperSheet: ParsedSheetPreview | undefined =
-    sheets.find((s) => s.name === mapperSheet) ?? sheets[0];
+    .map((row, idx) => ({ row, idx, status: statuses[idx], isDuplicate: duplicateFlags[idx] }))
+    .filter(({ row }) => activeSheet === '__all__' || rowSheetKey(row) === activeSheet);
+  const activeMapperSheet: SheetEntry | undefined =
+    sheets.find((s) => s.key === mapperSheet) ?? sheets[0];
   const activeOverride: SheetOverride | undefined = activeMapperSheet
-    ? sheetOverrides[activeMapperSheet.name]
+    ? sheetOverrides[activeMapperSheet.key]
     : undefined;
-
-  useEffect(() => {
-    if (pending !== 'parse') return;
-    const started = Date.now();
-    setElapsedSec(0);
-    const id = window.setInterval(() => {
-      setElapsedSec(Math.floor((Date.now() - started) / 1000));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [pending]);
+  const readingIdx = files.findIndex((f) => f.status === 'reading');
+  const finishedCount = files.filter((f) => f.status === 'done' || f.status === 'failed').length;
 
   useEffect(() => {
     const el = tableScrollRef.current;
@@ -218,15 +259,18 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
       el.removeEventListener('wheel', onWheel);
       observer.disconnect();
     };
-  }, [meta, visibleRowEntries.length, showMapper]);
+  }, [reviewing, visibleRowEntries.length, showMapper]);
 
   function reset() {
     abortRef.current?.abort();
     abortRef.current = null;
+    remapAbortRef.current?.abort();
+    remapAbortRef.current = null;
+    if (remapTimerRef.current) clearTimeout(remapTimerRef.current);
+    remapTimerRef.current = null;
+    setRemapping(false);
     setPending('');
-    setParsingFile(null);
-    setElapsedSec(0);
-    setMeta(null);
+    setFiles([]);
     setRows([]);
     setActiveSheet('__all__');
     setShowMapper(false);
@@ -236,22 +280,172 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     setDragOver(false);
     setErr('');
     setSessionExpired(false);
+    setLastImport(null);
     if (fileRef.current) fileRef.current.value = '';
   }
 
-  async function handleFile(file: File | undefined) {
-    if (!file) return;
+  function close() {
+    if (pending === 'import') return;
+    reset();
+    closeImportDialog();
+  }
+
+  async function handleFiles(list: FileList | null | undefined) {
+    const picked = Array.from(list ?? []);
+    if (picked.length === 0) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const entries: FileEntry[] = picked.map((file) => ({
+      key: `f${nextFileId++}`,
+      file,
+      status: 'queued',
+    }));
     setErr('');
     setSessionExpired(false);
-    setParsingFile({ name: file.name, size: file.size, kind: fileKind(file.name) });
+    setLastImport(null);
+    setFiles(entries);
+    setRows([]);
+    setSheetOverrides({});
+    setActiveSheet('__all__');
     setPending('parse');
+
+    const setEntry = (key: string, patch: Partial<FileEntry>) =>
+      setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+    const parsedRows: Row[] = [];
+    const overrides: Record<string, SheetOverride> = {};
+    const failures: string[] = [];
+    let firstSheet = '';
+    let emptySheet = '';
+    let expired = false;
+
+    try {
+      for (const entry of entries) {
+        if (controller.signal.aborted) return;
+        if (expired) {
+          setEntry(entry.key, { status: 'failed', error: SESSION_EXPIRED_MESSAGE });
+          continue;
+        }
+        setEntry(entry.key, { status: 'reading' });
+        try {
+          const body = new FormData();
+          body.append('file', entry.file);
+          const res = await fetch('/api/paycheques/parse', {
+            method: 'POST',
+            body,
+            signal: controller.signal,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.status === 401) {
+            expired = true;
+            setSessionExpired(true);
+            throw new Error(data.error ?? SESSION_EXPIRED_MESSAGE);
+          }
+          if (!res.ok) throw new Error(data.error ?? `Couldn't read this file (${res.status}).`);
+          const { rows: parsed, ...meta } = data as ParseResponse;
+          if (parsed.length === 0 && !meta.sheets?.length) {
+            throw new Error('No paycheques found in this file.');
+          }
+          for (const sheet of meta.sheets ?? []) {
+            const key = sheetKey(entry.key, sheet.name);
+            overrides[key] = initialSheetOverride(sheet);
+            firstSheet ||= key;
+            if (parsed.length === 0) emptySheet ||= key;
+          }
+          parsedRows.push(
+            ...parsed.map((r) => ({
+              ...r,
+              raw_source_name: r.raw_source_name ?? r.source_name ?? null,
+              _id: nextRowId++,
+              _file: entry.key,
+            }))
+          );
+          setEntry(entry.key, { status: 'done', meta });
+        } catch (e) {
+          if (e instanceof Error && e.name === 'AbortError') return;
+          const message = e instanceof Error ? e.message : "Couldn't read this file.";
+          failures.push(entries.length > 1 ? `${entry.file.name}: ${message}` : message);
+          setEntry(entry.key, { status: 'failed', error: message });
+        }
+      }
+
+      if (failures.length === entries.length) {
+        setFiles([]);
+        setErr(failures.join(' '));
+        if (fileRef.current) fileRef.current.value = '';
+        return;
+      }
+      setSheetOverrides(overrides);
+      setMapperSheet(emptySheet || firstSheet);
+      setShowMapper(Boolean(emptySheet));
+      setRows(parsedRows);
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setPending('');
+      }
+    }
+  }
+
+  function updateRow(id: number, patch: Partial<ParsedRow>) {
+    const touchesKey = 'source_name' in patch || 'paid_on' in patch || 'amount' in patch;
+    setRows((prev) =>
+      prev.map((r) =>
+        r._id === id
+          ? {
+              ...reconcileEditedImportRow(r, patch),
+              duplicate_of: touchesKey ? null : r.duplicate_of,
+            }
+          : r
+      )
+    );
+  }
+
+  function fillMissingSource(name: string) {
+    setRows((prev) =>
+      prev.map((r) =>
+        (activeSheet === '__all__' || rowSheetKey(r) === activeSheet) && !r.source_name?.trim()
+          ? { ...r, source_name: name }
+          : r
+      )
+    );
+  }
+
+  function replaceSheetRows(sheet: SheetEntry, nextRows: ParsedRow[]) {
+    setRows((prev) => {
+      const inSheet = (r: Row) => rowSheetKey(r) === sheet.key;
+      // Client rebuilds don't know about saved paycheques, so keep the server's duplicate matches.
+      const savedMatches = new Map(
+        prev.filter(inSheet).flatMap((r) => {
+          const key = importRowKey(r);
+          return key && r.duplicate_of != null ? [[key, r.duplicate_of] as const] : [];
+        })
+      );
+      const rebuilt: Row[] = nextRows.map((r) => ({
+        ...r,
+        duplicate_of: r.duplicate_of ?? savedMatches.get(importRowKey(r) ?? '') ?? null,
+        _id: nextRowId++,
+        _file: sheet.fileKey,
+      }));
+      const firstIdx = prev.findIndex(inSheet);
+      const remaining = prev.filter((r) => !inSheet(r));
+      if (firstIdx === -1) return [...remaining, ...rebuilt];
+      return [...remaining.slice(0, firstIdx), ...rebuilt, ...remaining.slice(firstIdx)];
+    });
+  }
+
+  async function remapOnServer(sheet: SheetEntry, override: SheetOverride) {
+    const entry = files.find((f) => f.key === sheet.fileKey);
+    if (!entry) return;
+    remapAbortRef.current?.abort();
+    const controller = new AbortController();
+    remapAbortRef.current = controller;
     try {
       const body = new FormData();
-      body.append('file', file);
-      const res = await fetch('/api/paycheques/parse', {
+      body.append('file', entry.file);
+      body.append('sheet_name', sheet.name);
+      body.append('override_json', JSON.stringify(override));
+      const res = await fetch('/api/paycheques/parse/remap', {
         method: 'POST',
         body,
         signal: controller.signal,
@@ -261,79 +455,66 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
         setSessionExpired(true);
         throw new Error(data.error ?? SESSION_EXPIRED_MESSAGE);
       }
-      if (!res.ok) throw new Error(data.error ?? `Couldn't read this file (${res.status}).`);
-      const { rows: parsed, ...rest } = data as ParseResponse;
-      if (parsed.length === 0 && (!rest.sheets || rest.sheets.length === 0)) {
-        throw new Error('No paycheques found in this file.');
-      }
-      setMeta(rest);
-      const initialOverrides: Record<string, SheetOverride> = {};
-      for (const sheet of rest.sheets ?? []) {
-        initialOverrides[sheet.name] = initialSheetOverride(sheet);
-      }
-      setSheetOverrides(initialOverrides);
-      setActiveSheet('__all__');
-      setMapperSheet(rest.sheets?.[0]?.name ?? '');
-      setShowMapper(parsed.length === 0 && (rest.sheets?.length ?? 0) > 0);
-      setRows(
-        parsed.map((r) => ({
-          ...r,
-          raw_source_name: r.raw_source_name ?? r.source_name ?? null,
-          _id: nextRowId++,
-        }))
-      );
+      if (!res.ok) throw new Error(data.error ?? `Couldn't update the rows (${res.status}).`);
+      setErr('');
+      replaceSheetRows(sheet, (data as { rows: ParsedRow[] }).rows);
     } catch (e) {
       if (e instanceof Error && e.name === 'AbortError') return;
-      setErr(e instanceof Error ? e.message : "Couldn't read this file.");
-      if (fileRef.current) fileRef.current.value = '';
+      setErr(e instanceof Error ? e.message : "Couldn't update the rows.");
     } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-        setParsingFile(null);
-        setPending('');
+      if (remapAbortRef.current === controller) {
+        remapAbortRef.current = null;
+        setRemapping(false);
       }
     }
   }
 
-  function updateRow(id: number, patch: Partial<ParsedRow>) {
-    setRows((prev) => prev.map((r) => (r._id === id ? reconcileEditedImportRow(r, patch) : r)));
+  function applySheetOverride(sheet: SheetEntry, nextOverride: SheetOverride) {
+    setSheetOverrides((prev) => ({ ...prev, [sheet.key]: nextOverride }));
+    if ((sheet.total_rows ?? 0) > sheet.raw_rows.length) {
+      // The preview holds only the first rows, so the server rebuilds the whole sheet.
+      setRemapping(true);
+      if (remapTimerRef.current) clearTimeout(remapTimerRef.current);
+      remapTimerRef.current = setTimeout(() => void remapOnServer(sheet, nextOverride), 400);
+      return;
+    }
+    replaceSheetRows(sheet, buildRowsFromSheetOverride(sheet, nextOverride));
   }
 
-  function fillMissingSource(name: string) {
-    setRows((prev) =>
-      prev.map((r) =>
-        (activeSheet === '__all__' || r.sheet_name === activeSheet) && !r.source_name?.trim()
-          ? { ...r, source_name: name }
-          : r
-      )
-    );
-  }
-
-  function applySheetOverride(sheet: ParsedSheetPreview, nextOverride: SheetOverride) {
-    setSheetOverrides((prev) => ({ ...prev, [sheet.name]: nextOverride }));
-    const rebuilt = buildRowsFromSheetOverride(sheet, nextOverride).map((r) => ({
-      ...r,
-      _id: nextRowId++,
-    }));
-    setRows((prev) => {
-      const firstIdx = prev.findIndex((r) => r.sheet_name === sheet.name);
-      const remaining = prev.filter((r) => r.sheet_name !== sheet.name);
-      if (firstIdx === -1) return [...remaining, ...rebuilt];
-      const insertAt = prev.slice(0, firstIdx).filter((r) => r.sheet_name !== sheet.name).length;
-      return [...remaining.slice(0, insertAt), ...rebuilt, ...remaining.slice(insertAt)];
-    });
+  async function undoImport(batch: ImportBatch, force = false): Promise<void> {
+    setUndoPending(true);
+    try {
+      const res = await undoImportBatchAction(batch.logId, force);
+      if (res.success) {
+        setUndoConfirm(null);
+        setLastImport((cur) => (cur?.logId === batch.logId ? null : cur));
+        toast(`Removed ${plural(res.data?.deleted_count ?? 0, 'imported paycheque')}`);
+        return;
+      }
+      if ('completedSplitCount' in res) {
+        setUndoConfirm({ ...batch, completed: res.completedSplitCount });
+        return;
+      }
+      setUndoConfirm(null);
+      errorToast(res.error, Boolean(res.sessionExpired));
+    } catch (e) {
+      errorToast(e instanceof Error ? e.message : "Couldn't undo the import. Try again.");
+    } finally {
+      setUndoPending(false);
+    }
   }
 
   async function handleImport() {
-    if (pending) return;
+    if (pending || remapping) return;
     setErr('');
     setSessionExpired(false);
     setPending('import');
+    const submitted = rowsToImport;
     try {
       const res = await importPaychequesAction({
-        rows,
+        rows: submitted,
         auto_create_sources: autoCreate,
-        parse_log_id: meta?.parse_log_id ?? null,
+        parse_log_id: doneFiles.length === 1 ? (doneFiles[0].meta?.parse_log_id ?? null) : null,
       });
       if (!res.success) {
         setErr(res.error);
@@ -341,23 +522,29 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
         return;
       }
       const data = res.data!;
+      const skipped = data.skipped_duplicates + skippedCount;
       const parts = [
         `Imported ${data.imported_count}`,
-        `skipped ${data.skipped_duplicates} duplicate${data.skipped_duplicates === 1 ? '' : 's'}`,
+        `skipped ${plural(skipped, 'duplicate')}`,
       ];
       if (data.created_sources > 0) {
-        parts.push(`created ${data.created_sources} source${data.created_sources === 1 ? '' : 's'}`);
+        parts.push(`created ${plural(data.created_sources, 'source')}`);
       }
-      if (data.imported_count > 0 || data.skipped_duplicates > 0 || data.error_count === 0) {
-        toast(parts.join(' · '));
+      const batch =
+        data.import_log_id && data.imported_count > 0
+          ? { logId: data.import_log_id, count: data.imported_count }
+          : null;
+      if (data.imported_count > 0 || skipped > 0 || data.error_count === 0) {
+        toast(parts.join(' · '), batch ? () => undoImport(batch) : undefined);
       }
       if (data.error_count === 0) {
         reset();
-        setIsOpen(false);
+        closeImportDialog();
         return;
       }
+      setLastImport(batch);
       const failed = new Map(data.errors.map((e) => [e.row, e.error]));
-      const failedRows = rows.flatMap((r, i) => {
+      const failedRows = submitted.flatMap((r, i) => {
         const error = failed.get(i + 1);
         return error ? [{ ...r, warnings: [error] }] : [];
       });
@@ -365,9 +552,9 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
       if (
         activeSheet !== '__all__' &&
         failedRows.length > 0 &&
-        !failedRows.some((r) => r.sheet_name === activeSheet)
+        !failedRows.some((r) => rowSheetKey(r) === activeSheet)
       ) {
-        setActiveSheet(failedRows[0].sheet_name ?? '__all__');
+        setActiveSheet(rowSheetKey(failedRows[0]) ?? '__all__');
       }
       setErr(
         `${data.error_count} row${data.error_count === 1 ? '' : 's'} couldn't be imported. Fix ${
@@ -383,25 +570,12 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
 
   return (
     <>
-      <Button
-        type="button"
-        variant="secondary"
-        icon={<ArrowUpTrayIcon className="size-4" aria-hidden="true" />}
-        label="Import"
-        onClick={() => {
-          reset();
-          setIsOpen(true);
-        }}
-      />
       <Dialog
-        isOpen={isOpen}
+        isOpen={importDialogOpen}
         onOpenChange={(open) => {
-          if (!open && pending !== 'import') {
-            reset();
-            setIsOpen(false);
-          }
+          if (!open) close();
         }}
-        width={meta ? 'min(1120px, calc(100vw - 24px))' : 560}
+        width={reviewing ? 'min(1120px, calc(100vw - 24px))' : 560}
         maxHeight="88dvh"
         purpose="form"
         padding={5}
@@ -410,15 +584,12 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
           <DialogHeader
             title="Import paycheques"
             subtitle={
-              meta
+              reviewing
                 ? 'Check each row and fix anything flagged. Rows already saved are skipped.'
-                : 'Upload a spreadsheet (CSV, TSV, XLSX), paystub PDF, or photo. Processed locally.'
+                : 'Upload spreadsheets (CSV, TSV, XLSX), paystub PDFs, or photos. Processed locally.'
             }
             onOpenChange={(open) => {
-              if (!open && pending !== 'import') {
-                reset();
-                setIsOpen(false);
-              }
+              if (!open) close();
             }}
           />
 
@@ -428,8 +599,8 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
           >
             <VStack gap={4} className="min-w-0 w-full">
 
-          {!meta ? (
-            pending === 'parse' && parsingFile ? (
+          {!reviewing ? (
+            pending === 'parse' && files.length > 0 ? (
               <VStack
                 gap={3}
                 padding={4}
@@ -437,23 +608,50 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 role="status"
                 aria-busy="true"
               >
-                <HStack gap={3} hAlign="between" vAlign="center">
-                  <Text type="label" weight="semibold" maxLines={1}>
-                    {parsingFile.name} ({formatSize(parsingFile.size)})
-                  </Text>
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {elapsedSec}s
-                  </Text>
-                </HStack>
-
                 <ProgressBar
-                  label={parseStageLabel(parsingFile.kind, elapsedSec)}
-                  isIndeterminate
+                  label={
+                    readingIdx === -1
+                      ? 'Finishing up…'
+                      : files.length > 1
+                        ? `Reading ${readingIdx + 1} of ${files.length}: ${files[readingIdx].file.name}`
+                        : `Reading ${files[readingIdx].file.name}`
+                  }
+                  value={finishedCount}
+                  max={files.length}
+                  isIndeterminate={files.length === 1}
                 />
 
-                <Text as="p" type="supporting" color="secondary">
-                  {parseStageLabel(parsingFile.kind, elapsedSec)}
-                </Text>
+                {readingIdx !== -1 ? (
+                  <Text as="p" type="supporting" color="secondary">
+                    {KIND_HINT[fileKind(files[readingIdx].file.name)]}
+                  </Text>
+                ) : null}
+
+                {files.length > 1 ? (
+                  <ul className="grid gap-1.5 text-[13px]">
+                    {files.map((f) => (
+                      <li key={f.key} className="flex items-center justify-between gap-3 min-w-0">
+                        <span className="truncate">
+                          {f.file.name}{' '}
+                          <span className="text-[var(--color-text-secondary)] num">
+                            ({formatSize(f.file.size)})
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 font-medium ${
+                            f.status === 'failed'
+                              ? 'text-[var(--down)]'
+                              : f.status === 'done'
+                                ? 'text-[var(--up)]'
+                                : 'text-[var(--color-text-secondary)]'
+                          }`}
+                        >
+                          {FILE_STATUS_LABEL[f.status]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
 
                 <div className="grid gap-2 pt-1" aria-hidden="true">
                   <div className="grid grid-cols-4 gap-2">
@@ -482,7 +680,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragOver(false);
-                  void handleFile(e.dataTransfer.files?.[0]);
+                  void handleFiles(e.dataTransfer.files);
                 }}
                 className={`grid gap-2 text-[14px] font-medium rounded-[var(--radius-container,12px)] border border-dashed p-5 transition-colors duration-150 ${
                   dragOver
@@ -491,18 +689,20 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 }`}
               >
                 <label htmlFor="importFileInput" className="text-[var(--color-text-primary)]">
-                  Choose a paystub, cheque, or spreadsheet
+                  Choose paystubs, cheques, or spreadsheets
                 </label>
                 <input
                   id="importFileInput"
                   ref={fileRef}
                   type="file"
+                  multiple
                   accept={ACCEPT}
                   className="py-2 px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-surface)] text-[14px] cursor-pointer"
-                  onChange={(e) => void handleFile(e.target.files?.[0])}
+                  onChange={(e) => void handleFiles(e.target.files)}
                 />
                 <Text as="p" type="supporting" color="secondary">
-                  Drop a file here or browse (up to 10 MB). Review every parsed row before saving.
+                  Drop one or more files here or browse (up to 10 MB each). Review every parsed row
+                  before saving.
                 </Text>
                 <div>
                   <a
@@ -518,38 +718,55 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
           ) : (
             <>
               <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="text-[13px] text-[var(--color-text-secondary)]">
-                  <span className="font-semibold text-[var(--color-text-primary)]">
-                    {meta.filename}
-                  </span>{' '}
-                  · <span className="num">{rows.length}</span> row{rows.length === 1 ? '' : 's'} ·
-                  read as {READ_AS[meta.parser_used]}
-                  {meta.used_llm_fallback ? ' with local AI' : ''}
-                  {meta.parse_log_id && (userRole === 'DEVELOPER' || userRole === 'ADMIN') ? (
-                    <>
-                      {' '}
-                      ·{' '}
-                      <Link
-                        href={`/paycheques/logs/${meta.parse_log_id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[var(--color-text-accent)] font-medium hover:underline"
-                      >
-                        Inspect log #{meta.parse_log_id}
-                      </Link>
-                    </>
-                  ) : null}
-                  {meta.unmapped_columns.length > 0 ? (
-                    <span className="block mt-0.5">
-                      Ignored columns: {meta.unmapped_columns.join(', ')}
-                    </span>
-                  ) : null}
-                  {meta.warnings?.length ? (
-                    <span className="block mt-0.5 text-[var(--warn)] font-medium">
-                      {meta.warnings.join(' · ')}
-                    </span>
-                  ) : null}
-                </div>
+                <ul className="grid gap-1.5 text-[13px] text-[var(--color-text-secondary)] min-w-0">
+                  {files.map((f) => {
+                    if (f.status === 'failed') {
+                      return (
+                        <li key={f.key} className="text-[var(--down)]">
+                          <span className="font-semibold">{f.file.name}</span> · couldn&apos;t
+                          read: {f.error}
+                        </li>
+                      );
+                    }
+                    const meta = f.meta;
+                    if (!meta) return null;
+                    const count = rows.filter((r) => r._file === f.key).length;
+                    return (
+                      <li key={f.key}>
+                        <span className="font-semibold text-[var(--color-text-primary)]">
+                          {meta.filename}
+                        </span>{' '}
+                        · <span className="num">{count}</span> row{count === 1 ? '' : 's'} · read
+                        as {READ_AS[meta.parser_used]}
+                        {meta.used_llm_fallback ? ' with local AI' : ''}
+                        {meta.parse_log_id && (userRole === 'DEVELOPER' || userRole === 'ADMIN') ? (
+                          <>
+                            {' '}
+                            ·{' '}
+                            <Link
+                              href={`/paycheques/logs/${meta.parse_log_id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[var(--color-text-accent)] font-medium hover:underline"
+                            >
+                              Inspect log #{meta.parse_log_id}
+                            </Link>
+                          </>
+                        ) : null}
+                        {meta.unmapped_columns.length > 0 ? (
+                          <span className="block mt-0.5">
+                            Ignored columns: {meta.unmapped_columns.join(', ')}
+                          </span>
+                        ) : null}
+                        {meta.warnings?.length ? (
+                          <span className="block mt-0.5 text-[var(--warn)] font-medium">
+                            {meta.warnings.join(' · ')}
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
                 <HStack gap={2} vAlign="end" wrap="wrap">
                   {sheets.length > 0 ? (
                     <Button
@@ -596,16 +813,16 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                       All (<span className="num">{rows.length}</span>)
                     </button>
                     {sheetTabs.map((tab) => {
-                      const selected = activeSheet === tab.name;
+                      const selected = activeSheet === tab.key;
                       return (
                         <button
-                          key={tab.name}
+                          key={tab.key}
                           type="button"
                           role="tab"
                           aria-selected={selected}
                           onClick={() => {
-                            setActiveSheet(tab.name);
-                            setMapperSheet(tab.name);
+                            setActiveSheet(tab.key);
+                            setMapperSheet(tab.key);
                             setOptionalFieldsOpen(null);
                           }}
                           className={`h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
@@ -614,7 +831,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                               : 'bg-[var(--color-background-surface)] text-[var(--color-text-primary)] border-[var(--color-border)] hover:bg-[var(--color-background-muted)]'
                           }`}
                         >
-                          {tab.name} (<span className="num">{tab.count}</span>)
+                          {tab.label} (<span className="num">{tab.count}</span>)
                         </button>
                       );
                     })}
@@ -624,6 +841,8 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
 
               {showMapper && activeMapperSheet && activeOverride ? (
                 (() => {
+                  const totalRows = activeMapperSheet.total_rows ?? activeMapperSheet.raw_rows.length;
+                  const isTruncated = totalRows > activeMapperSheet.raw_rows.length;
                   const headerRow =
                     activeOverride.headerRowIndex >= 0
                       ? activeMapperSheet.raw_rows[activeOverride.headerRowIndex] ?? []
@@ -751,6 +970,14 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                         />
                       </HStack>
 
+                      {isTruncated ? (
+                        <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                          Showing first {activeMapperSheet.raw_rows.length} of {totalRows} rows.
+                          Your mapping applies to every row.
+                          {remapping ? ' Updating rows…' : ''}
+                        </Text>
+                      ) : null}
+
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                         {sheets.length > 1 ? (
                           <div className="sm:col-span-6 min-w-0">
@@ -758,8 +985,8 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                               size="sm"
                               width="100%"
                               label="Sheet to configure"
-                              options={sheets.map((s) => ({ value: s.name, label: s.name }))}
-                              value={activeMapperSheet.name}
+                              options={sheets.map((s) => ({ value: s.key, label: s.label }))}
+                              value={activeMapperSheet.key}
                               onChange={(val) => {
                                 if (!val) return;
                                 setMapperSheet(val);
@@ -893,6 +1120,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 tabIndex={0}
                 role="region"
                 aria-label="Imported rows preview"
+                aria-busy={remapping}
                 style={{ '--scroll-bg': 'var(--color-background-surface)' } as CSSProperties}
                 className="w-full min-w-0 max-h-[46dvh] overflow-auto payday-scroll rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-surface)]"
               >
@@ -900,6 +1128,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                   <caption className="sr-only">Parsed paycheques ready to import</caption>
                   <thead className="sticky top-0 z-10 bg-[var(--color-background-surface)]">
                     <tr>
+                      {multiFile ? <th scope="col" className="p-2">File</th> : null}
                       <th scope="col" className="p-2">Source</th>
                       <th scope="col" className="p-2">Pay date</th>
                       {MONEY_FIELDS.map(([field, label]) => (
@@ -907,6 +1136,8 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                           {label}
                         </th>
                       ))}
+                      <th scope="col" className="p-2 text-right">Hours</th>
+                      <th scope="col" className="p-2">Note</th>
                       <th scope="col" className="p-2">Status</th>
                       <th scope="col" className="p-2">
                         <span className="sr-only">Remove</span>
@@ -914,7 +1145,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleRowEntries.map(({ row, idx: i, status }) => (
+                    {visibleRowEntries.map(({ row, idx: i, status, isDuplicate }) => (
                       <tr
                         key={row._id}
                         className={
@@ -925,10 +1156,18 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                               : undefined
                         }
                       >
+                        {multiFile ? (
+                          <td className="p-2 text-[13px] text-[var(--color-text-secondary)]">
+                            <span className="block max-w-[140px] truncate" title={fileNameByKey.get(row._file)}>
+                              {fileNameByKey.get(row._file)}
+                            </span>
+                          </td>
+                        ) : null}
                         <td className="p-1.5">
                           <input
                             list="importSourceNames"
                             aria-label={`Source, row ${i + 1}`}
+                            aria-invalid={status.fields?.has('source_name') || undefined}
                             value={row.source_name ?? ''}
                             onChange={(e) => updateRow(row._id, { source_name: e.target.value })}
                             className={`min-w-[155px] w-full ${CONTROL_CLASS}`}
@@ -938,6 +1177,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                           <input
                             type="date"
                             aria-label={`Pay date, row ${i + 1}`}
+                            aria-invalid={status.fields?.has('paid_on') || undefined}
                             value={row.paid_on ?? ''}
                             onChange={(e) =>
                               updateRow(row._id, { paid_on: e.target.value || null })
@@ -950,6 +1190,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                             <input
                               inputMode="decimal"
                               aria-label={`${label}, row ${i + 1}`}
+                              aria-invalid={status.fields?.has(field) || undefined}
                               value={row[field] ?? ''}
                               placeholder={
                                 (row.document_type === 'cheque' ||
@@ -965,6 +1206,32 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                             />
                           </td>
                         ))}
+                        <td className="p-1.5">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="0.01"
+                            aria-label={`Hours, row ${i + 1}`}
+                            aria-invalid={status.fields?.has('hours') || undefined}
+                            value={row.hours ?? ''}
+                            onChange={(e) =>
+                              updateRow(row._id, {
+                                hours: e.target.value === '' ? null : Number(e.target.value),
+                              })
+                            }
+                            className={`num min-w-[72px] w-[76px] text-right ${CONTROL_CLASS}`}
+                          />
+                        </td>
+                        <td className="p-1.5">
+                          <input
+                            aria-label={`Note, row ${i + 1}`}
+                            aria-invalid={status.fields?.has('note') || undefined}
+                            value={row.note ?? ''}
+                            onChange={(e) => updateRow(row._id, { note: e.target.value || null })}
+                            className={`min-w-[160px] w-full ${CONTROL_CLASS}`}
+                          />
+                        </td>
                         <td className={`p-2 text-[13px] ${TONE_CLASS[status.tone]}`}>
                           <span className="inline-flex items-center gap-1.5 min-w-[155px] whitespace-normal leading-snug">
                             <i
@@ -973,6 +1240,22 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                             />
                             {status.text}
                           </span>
+                          {isDuplicate ? (
+                            <div className="mt-1">
+                              <CheckboxInput
+                                size="sm"
+                                label="Import anyway"
+                                value={Boolean(row.allow_duplicate)}
+                                onChange={(checked) =>
+                                  setRows((prev) =>
+                                    prev.map((r) =>
+                                      r._id === row._id ? { ...r, allow_duplicate: checked } : r
+                                    )
+                                  )
+                                }
+                              />
+                            </div>
+                          ) : null}
                         </td>
                         <td className="p-1.5">
                           <Button
@@ -1002,25 +1285,43 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                   value={autoCreate}
                   onChange={setAutoCreate}
                 />
-                {blocked > 0 ? (
-                  <Badge variant="error" label={`${blocked} need attention`} />
-                ) : null}
+                <HStack gap={2} wrap="wrap">
+                  {skippedCount > 0 ? (
+                    <Badge label={`${plural(skippedCount, 'duplicate')} will be skipped`} />
+                  ) : null}
+                  {blocked > 0 ? (
+                    <Badge variant="error" label={`${blocked} need attention`} />
+                  ) : null}
+                </HStack>
               </HStack>
             </>
           )}
 
           <SessionErrorBanner error={err} sessionExpired={sessionExpired} />
+          {lastImport ? (
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                label={`Undo this import (${plural(lastImport.count, 'row')})`}
+                isLoading={undoPending}
+                isDisabled={undoPending || Boolean(pending)}
+                onClick={() => void undoImport(lastImport)}
+              />
+            </div>
+          ) : null}
             </VStack>
           </div>
 
           <Divider />
 
           <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
-            {meta ? (
+            {reviewing ? (
               <Button
                 type="button"
                 variant="secondary"
-                label="Choose another file"
+                label="Choose other files"
                 isDisabled={Boolean(pending)}
                 onClick={reset}
               />
@@ -1033,22 +1334,21 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 variant="secondary"
                 label="Cancel"
                 isDisabled={pending === 'import'}
-                onClick={() => {
-                  reset();
-                  setIsOpen(false);
-                }}
+                onClick={close}
               />
-              {meta ? (
+              {reviewing ? (
                 <Button
                   type="button"
                   variant="primary"
                   label={
                     pending === 'import'
                       ? 'Importing…'
-                      : `Import ${rows.length} paycheque${rows.length === 1 ? '' : 's'}`
+                      : `Import ${plural(rowsToImport.length, 'paycheque')}`
                   }
                   isLoading={pending === 'import'}
-                  isDisabled={Boolean(pending) || rows.length === 0 || blocked > 0}
+                  isDisabled={
+                    Boolean(pending) || remapping || rowsToImport.length === 0 || blocked > 0
+                  }
                   onClick={() => void handleImport()}
                 />
               ) : null}
@@ -1056,6 +1356,31 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
           </HStack>
         </div>
       </Dialog>
+
+      <AlertDialog
+        isOpen={undoConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open && !undoPending) setUndoConfirm(null);
+        }}
+        title="Undo this import?"
+        description={
+          undoConfirm
+            ? `${plural(undoConfirm.completed, 'transfer')} from these paycheques ${
+                undoConfirm.completed === 1 ? 'is' : 'are'
+              } already marked moved. Undoing deletes all ${plural(
+                undoConfirm.count,
+                'imported paycheque'
+              )} and their splits anyway.`
+            : ''
+        }
+        cancelLabel="Keep them"
+        actionLabel={undoPending ? 'Undoing…' : 'Delete anyway'}
+        actionVariant="destructive"
+        isActionLoading={undoPending}
+        onAction={() => {
+          if (undoConfirm) void undoImport(undoConfirm, true);
+        }}
+      />
     </>
   );
 }

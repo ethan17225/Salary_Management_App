@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowUpTrayIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Selector } from '@astryxdesign/core/Selector';
+import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
@@ -24,7 +27,7 @@ import {
   plural,
   sumCents,
 } from '@/lib/utils';
-import { ImportDialog } from './import-dialog';
+import { bulkPaychequesAction } from '../actions/bulk-paycheques';
 import type { Paycheque, Source } from '@/types/payday';
 import type { PaychequeFilterParams } from '../types/paycheque-types';
 
@@ -80,7 +83,11 @@ export function PaychequeLedger({
   const [copyAnnouncement, setCopyAnnouncement] = useState('');
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCopyAnnouncementRef = useRef('');
-  const { openPaychequeDialog, toast } = useDialogs();
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [bulkSource, setBulkSource] = useState('');
+  const [bulkPending, setBulkPending] = useState<'' | 'delete' | 'reassign'>('');
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const { openPaychequeDialog, openImportDialog, toast, errorToast } = useDialogs();
 
   useEffect(() => {
     return () => {
@@ -127,6 +134,65 @@ export function PaychequeLedger({
         matchesPaychequeSearch(p, srcById(p.source_id).name, fSearch)
     );
   }, [paycheques, fYear, fMonth, fSource, fSearch, srcById]);
+
+  // Bulk actions only ever touch rows the user can see.
+  useEffect(() => {
+    setSelected((prev) => {
+      if (prev.size === 0) return prev;
+      const visible = new Set(filteredRows.map((p) => p.id));
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [filteredRows]);
+
+  const selectedCount = selected.size;
+  const allVisibleSelected = filteredRows.length > 0 && selectedCount === filteredRows.length;
+
+  function toggleSelected(id: number, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function runBulk(action: 'delete' | 'reassign') {
+    if (bulkPending) return;
+    const ids = [...selected];
+    const target = sources.find((s) => s.id === Number(bulkSource));
+    setBulkPending(action);
+    try {
+      const res = await bulkPaychequesAction({
+        action,
+        ids,
+        source_id: action === 'reassign' ? (target?.id ?? null) : null,
+      });
+      if (!res.success) {
+        errorToast(res.error, Boolean(res.sessionExpired));
+        return;
+      }
+      const n = res.data?.affected_count ?? ids.length;
+      const stale = res.data?.splits_stale_count ?? 0;
+      if (action === 'delete') {
+        toast(`Deleted ${plural(n, 'paycheque')}`);
+      } else {
+        toast(
+          `Moved ${plural(n, 'paycheque')} to ${target?.name ?? 'the new source'}` +
+            (stale > 0
+              ? `. ${plural(stale, 'paycheque')} kept ${stale === 1 ? 'its' : 'their'} split because transfers were already marked moved.`
+              : '')
+        );
+      }
+      setSelected(new Set());
+      setBulkSource('');
+      setConfirmBulkDelete(false);
+    } catch (err) {
+      errorToast(err instanceof Error ? err.message : 'Bulk update failed. Try again.');
+    } finally {
+      setBulkPending('');
+    }
+  }
 
   const monthGroups = useMemo(() => {
     const g = new Map<string, Paycheque[]>();
@@ -198,7 +264,13 @@ export function PaychequeLedger({
         subtitle={`Every deposit grouped by month · ${plural(filteredRows.length, 'paycheque')}`}
         actions={
           <>
-            <ImportDialog sources={sources} />
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<ArrowUpTrayIcon className="size-4" aria-hidden="true" />}
+              label="Import"
+              onClick={openImportDialog}
+            />
             <ExportButton
               href={exportHref}
               label={isFiltered ? `Export (${filteredRows.length})` : 'Export'}
@@ -306,6 +378,20 @@ export function PaychequeLedger({
                 <caption className="sr-only">Paycheques grouped by month</caption>
                 <thead>
                   <tr>
+                    <th scope="col" className="w-10">
+                      <CheckboxInput
+                        label={allVisibleSelected ? 'Clear selection' : 'Select all shown paycheques'}
+                        isLabelHidden
+                        value={
+                          allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false
+                        }
+                        onChange={(checked) =>
+                          setSelected(
+                            checked ? new Set(filteredRows.map((p) => p.id)) : new Set()
+                          )
+                        }
+                      />
+                    </th>
                     <th scope="col">Date</th>
                     <th scope="col">Source</th>
                     <th scope="col">Note</th>
@@ -320,7 +406,7 @@ export function PaychequeLedger({
                 {monthGroups.map(([ym, ps]) => (
                   <tbody key={ym}>
                     <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
-                      <th scope="rowgroup" colSpan={4} className="align-middle">
+                      <th scope="rowgroup" colSpan={5} className="align-middle">
                         {monthLabel(ym)}{' '}
                         <span className="text-[var(--color-text-secondary)] font-normal">
                           · {plural(ps.length, 'paycheque')}
@@ -341,8 +427,18 @@ export function PaychequeLedger({
                       return (
                         <tr
                           key={p.id}
-                          className="transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60"
+                          className={`transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60 ${
+                            selected.has(p.id) ? 'bg-[var(--color-accent-soft)]' : ''
+                          }`}
                         >
+                          <td>
+                            <CheckboxInput
+                              label={`Select ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
+                              isLabelHidden
+                              value={selected.has(p.id)}
+                              onChange={(checked) => toggleSelected(p.id, checked)}
+                            />
+                          </td>
                           <td className="whitespace-nowrap">
                             <button
                               className="payday-link"
@@ -421,7 +517,7 @@ export function PaychequeLedger({
                 ))}
                 <tfoot>
                   <tr>
-                    <th colSpan={4}>{plural(filteredRows.length, 'paycheque')}</th>
+                    <th colSpan={5}>{plural(filteredRows.length, 'paycheque')}</th>
                     <td className="num text-right">{fmt(sumCents(filteredRows))}</td>
                   </tr>
                 </tfoot>
@@ -457,6 +553,74 @@ export function PaychequeLedger({
           )}
         </Card>
       </div>
+
+      {selectedCount > 0 ? (
+        <div
+          role="region"
+          aria-label="Bulk actions"
+          className="sticky bottom-3 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-container,12px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] p-3 shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        >
+          <Text type="label" weight="semibold" hasTabularNumbers>
+            {plural(selectedCount, 'paycheque')} selected
+          </Text>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            label="Clear"
+            isDisabled={Boolean(bulkPending)}
+            onClick={() => setSelected(new Set())}
+          />
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="min-w-[190px]">
+              <Selector
+                size="sm"
+                width="100%"
+                label="Move to source"
+                isLabelHidden
+                placeholder="Move to source…"
+                options={sources
+                  .filter((s) => !s.archived)
+                  .map((s) => ({ value: String(s.id), label: s.name }))}
+                hasClear
+                value={bulkSource || null}
+                onChange={(val) => setBulkSource(val ?? '')}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              label="Reassign source"
+              isLoading={bulkPending === 'reassign'}
+              isDisabled={!bulkSource || Boolean(bulkPending)}
+              onClick={() => void runBulk('reassign')}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              label="Delete selected"
+              isDisabled={Boolean(bulkPending)}
+              onClick={() => setConfirmBulkDelete(true)}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      <AlertDialog
+        isOpen={confirmBulkDelete}
+        onOpenChange={(open) => {
+          if (!open && !bulkPending) setConfirmBulkDelete(false);
+        }}
+        title={`Delete ${plural(selectedCount, 'paycheque')}?`}
+        description="This removes them and their splits for good. It can't be undone."
+        cancelLabel="Cancel"
+        actionLabel={bulkPending === 'delete' ? 'Deleting…' : 'Delete'}
+        actionVariant="destructive"
+        isActionLoading={bulkPending === 'delete'}
+        onAction={() => void runBulk('delete')}
+      />
     </section>
   );
 }

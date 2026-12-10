@@ -78,5 +78,19 @@ export const deletePaychequeSchema = z.object({
   id: z.coerce.number().int().positive('Invalid paycheque ID'),
 });
 
+export const bulkPaychequesSchema = z
+  .object({
+    action: z.enum(['delete', 'reassign']),
+    ids: z
+      .array(z.number().int().positive())
+      .min(1, 'Select at least one paycheque')
+      .max(500, 'Select 500 paycheques or fewer'),
+    source_id: z.number().int().positive().nullable().optional(),
+  })
+  .refine((d) => d.action !== 'reassign' || d.source_id != null, {
+    path: ['source_id'],
+    message: 'Pick a source to move them to',
+  });
+
 export type SavePaychequeInput = z.input<typeof savePaychequeSchema>;
 

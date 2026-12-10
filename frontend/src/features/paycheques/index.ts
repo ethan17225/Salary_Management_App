@@ -5,6 +5,7 @@ export { ImportLogsView } from './components/import-logs-view';
 export { ImportLogDetailView } from './components/import-log-detail-view';
 export { PruneImportLogsDialog } from './components/import-log-dialogs';
 export { PaychequeDialog } from './components/paycheque-dialog';
+export { ImportDialog } from './components/import-dialog';
 export { savePaychequeAction } from './actions/save-paycheque';
 export { deletePaychequeAction } from './actions/delete-paycheque';
 export {
