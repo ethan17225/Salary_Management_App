@@ -408,7 +408,7 @@ export function UserMenu({
 
             {currency ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 grid gap-0.5">
                   <Text as="p" type="label" weight="semibold" color="secondary">
                     Your data
                   </Text>
@@ -423,7 +423,7 @@ export function UserMenu({
             <div className="flex flex-col gap-3 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4">
               {canEditAccount ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
+                  <div className="min-w-0 grid gap-0.5">
                     <Text as="p" type="label" weight="semibold" color="secondary">
                       Active sessions
                     </Text>
@@ -449,7 +449,7 @@ export function UserMenu({
                     : 'flex flex-wrap items-center justify-between gap-3'
                 }
               >
-                <div className="min-w-0">
+                <div className="min-w-0 grid gap-0.5">
                   <Text as="p" type="label" weight="semibold" color="secondary">
                     Sign out
                   </Text>
@@ -470,7 +470,7 @@ export function UserMenu({
               {canEditAccount ? (
                 <div className="flex flex-col gap-3 pt-3 border-t border-[var(--color-border)]">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
+                    <div className="min-w-0 grid gap-0.5">
                       <Text as="p" type="label" weight="semibold" color="secondary">
                         Delete account
                       </Text>
@@ -494,7 +494,7 @@ export function UserMenu({
                         Download a backup first if you might want your data later.
                       </Text>
                       <TextInput
-                        label={hasPassword ? 'Current password' : 'Type DELETE to confirm'}
+                        label={hasPassword ? 'Your password, to confirm' : 'Type DELETE to confirm'}
                         type={hasPassword ? 'password' : 'text'}
                         autoComplete={hasPassword ? 'current-password' : 'off'}
                         value={deleteConfirm}
