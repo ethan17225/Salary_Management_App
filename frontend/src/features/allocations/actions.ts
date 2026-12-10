@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import { allocationPresetSchema, allocationRuleFormSchema } from './schemas';
 import type { ActionState } from '@/types/payday';
@@ -39,10 +40,7 @@ export async function saveAllocationRuleAction(
     revalidatePath('/', 'layout');
     return { success: true, data: { id: res.id ?? id } };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Failed to save allocation rule',
-    };
+    return actionError(err, 'Failed to save allocation rule');
   }
 }
 
@@ -56,10 +54,7 @@ export async function deleteAllocationRuleAction(id: number): Promise<ActionStat
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Failed to delete allocation rule',
-    };
+    return actionError(err, 'Failed to delete allocation rule');
   }
 }
 
@@ -82,10 +77,7 @@ export async function applyAllocationPresetAction(
     revalidatePath('/', 'layout');
     return { success: true, data: { count: res.count } };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Failed to apply preset',
-    };
+    return actionError(err, 'Failed to apply preset');
   }
 }
 

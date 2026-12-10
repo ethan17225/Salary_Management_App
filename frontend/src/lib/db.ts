@@ -1,9 +1,20 @@
 import 'server-only';
 import { cache } from 'react';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { loginHrefWithNext, SESSION_EXPIRED_MESSAGE } from '@/lib/auth-redirect';
 import { env } from '@/lib/env';
+import { SessionExpiredError } from '@/lib/errors';
 import type { PaydayState } from '@/types/payday';
+
+async function getLoginRedirectTarget(): Promise<string> {
+  try {
+    const hdrs = await headers();
+    return loginHrefWithNext(hdrs.get('x-pathname'));
+  } catch {
+    return '/login';
+  }
+}
 
 export const SESSION_COOKIE_NAME = 'payday_session';
 export const SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
@@ -53,7 +64,7 @@ export const db = {
   getState: cache(async (): Promise<PaydayState> => {
     const res = await fetchBackend('state');
     if (res.status === 401) {
-      redirect('/login');
+      redirect(await getLoginRedirectTarget());
     }
     if (!res.ok) {
       throw new Error(`Failed to fetch ChequeMate state (${res.status})`);
@@ -64,7 +75,7 @@ export const db = {
   async get<T>(path: string): Promise<T> {
     const res = await fetchBackend(path);
     if (res.status === 401) {
-      redirect('/login');
+      redirect(await getLoginRedirectTarget());
     }
     if (res.status === 403) {
       redirect('/');
@@ -78,7 +89,7 @@ export const db = {
   async getOptional<T>(path: string): Promise<T | null> {
     const res = await fetchBackend(path);
     if (res.status === 401) {
-      redirect('/login');
+      redirect(await getLoginRedirectTarget());
     }
     if (res.status === 403) {
       redirect('/');
@@ -101,6 +112,9 @@ export const db = {
       body: body ? JSON.stringify(body) : undefined,
     });
     const payload = (await res.json().catch(() => ({}))) as T & { error?: string };
+    if (res.status === 401) {
+      throw new SessionExpiredError(payload.error || SESSION_EXPIRED_MESSAGE);
+    }
     if (!res.ok) {
       throw new Error(payload.error || `Request failed (${res.status})`);
     }

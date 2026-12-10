@@ -16,6 +16,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useThemeMode, type ThemeMode } from '@/app/providers';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { roleBadge } from '@/lib/utils';
 import type { UserProfile } from '@/types/payday';
 import {
@@ -35,6 +36,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   const [newPassword, setNewPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [error, setError] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'save' | 'logout' | 'logout_all' | 'stop' | null>(null);
   const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
   const currentPasswordRef = useRef<HTMLInputElement | null>(null);
@@ -46,6 +48,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
     setNewPassword('');
     setShowPasswords(false);
     setError('');
+    setSessionExpired(false);
     setPending(null);
     setConfirmLogoutAllOpen(false);
   }, [accountDialogOpen, user]);
@@ -53,6 +56,8 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
   if (!user) return null;
 
   const isImpersonating = Boolean(user.impersonated_by);
+  const isDemoUser = Boolean(user.is_demo);
+  const canEditAccount = !isImpersonating && !isDemoUser;
   const hasPassword = user.has_password !== false;
   const connectedProviders = (user.auth_providers ?? []).map((p) =>
     p === 'google' ? 'Google' : p
@@ -61,72 +66,107 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (pending || isImpersonating) return;
+    if (pending || !canEditAccount) return;
 
     if (hasPassword && newPassword && !currentPassword) {
       setError('Enter your current password to set a new password.');
+      setSessionExpired(false);
       currentPasswordRef.current?.focus();
       return;
     }
 
     setError('');
+    setSessionExpired(false);
     setPending('save');
-    const result = await updateProfileAction({
-      name,
-      current_password: hasPassword ? currentPassword : '',
-      new_password: newPassword,
-    });
-    if (!result.success) {
-      setError(result.error);
-      setPending(null);
-      return;
-    }
+    try {
+      const result = await updateProfileAction({
+        name,
+        current_password: hasPassword ? currentPassword : '',
+        new_password: newPassword,
+      });
+      if (!result.success) {
+        setError(result.error);
+        setSessionExpired(Boolean(result.sessionExpired));
+        return;
+      }
 
-    setPending(null);
-    closeAccountDialog();
-    toast('Account updated');
-    router.refresh();
+      closeAccountDialog();
+      toast('Account updated');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update account.');
+    } finally {
+      setPending(null);
+    }
   }
 
   async function handleStopImpersonation() {
     if (pending) return;
+    setError('');
+    setSessionExpired(false);
     setPending('stop');
-    const result = await stopImpersonationAction();
-    if (!result.success) {
-      setError(result.error);
+    try {
+      const result = await stopImpersonationAction();
+      if (!result.success) {
+        setError(result.error);
+        setSessionExpired(Boolean(result.sessionExpired));
+        return;
+      }
+      closeAccountDialog();
+      toast('Returned to your account');
+      router.push(result.data?.role === 'ADMIN' ? '/admin' : '/system/users');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not restore your session.');
+    } finally {
       setPending(null);
-      return;
     }
-    closeAccountDialog();
-    toast('Returned to your account');
-    router.push(result.data?.role === 'ADMIN' ? '/admin' : '/system/users');
-    router.refresh();
   }
 
   async function handleLogout() {
     if (pending) return;
+    setError('');
+    setSessionExpired(false);
     setPending('logout');
-    await logoutAction();
-    closeAccountDialog();
-    router.push('/login');
-    router.refresh();
+    try {
+      const result = await logoutAction();
+      if (!result.success) {
+        setError(result.error);
+        setSessionExpired(Boolean(result.sessionExpired));
+        return;
+      }
+      closeAccountDialog();
+      router.push('/login');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign out.');
+    } finally {
+      setPending(null);
+    }
   }
 
   async function handleLogoutAll() {
-    if (pending || isImpersonating) return;
+    if (pending || !canEditAccount) return;
     setError('');
+    setSessionExpired(false);
     setPending('logout_all');
-    const result = await logoutAllDevicesAction();
-    if (!result.success) {
-      setError(result.error);
+    try {
+      const result = await logoutAllDevicesAction();
+      if (!result.success) {
+        setError(result.error);
+        setSessionExpired(Boolean(result.sessionExpired));
+        return;
+      }
+      setConfirmLogoutAllOpen(false);
+      closeAccountDialog();
+      toast('Signed out of all devices');
+      router.push('/login');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign out all devices.');
+    } finally {
       setPending(null);
-      return;
     }
-    setConfirmLogoutAllOpen(false);
-    closeAccountDialog();
-    toast('Signed out of all devices');
-    router.push('/login');
-    router.refresh();
   }
 
   return (
@@ -200,16 +240,25 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
 
             <Divider />
 
-            <TextInput
-              label="Display name"
-              htmlName="name"
-              autoComplete="name"
-              enterKeyHint="next"
-              value={name}
-              onChange={setName}
-              isDisabled={isImpersonating}
-              isRequired
-            />
+            {isDemoUser ? (
+              <Banner
+                status="info"
+                collapsible={false}
+                title="Shared demo account"
+                description="This shared demo account is read-only. Create your own account to change profile details or passwords."
+              />
+            ) : (
+              <TextInput
+                label="Display name"
+                htmlName="name"
+                autoComplete="name"
+                enterKeyHint="next"
+                value={name}
+                onChange={setName}
+                isDisabled={isImpersonating}
+                isRequired
+              />
+            )}
 
             {connectedProviders.length > 0 ? (
               <HStack gap={2} hAlign="between" vAlign="center">
@@ -222,7 +271,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               </HStack>
             ) : null}
 
-            {!isImpersonating ? (
+            {canEditAccount ? (
               <VStack
                 gap={3}
                 padding={4}
@@ -276,7 +325,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
             ) : null}
 
             <div className="flex flex-col gap-3 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4">
-              {!isImpersonating ? (
+              {canEditAccount ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <Text as="p" type="label" weight="semibold" color="secondary">
@@ -299,7 +348,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               ) : null}
               <div
                 className={
-                  !isImpersonating
+                  canEditAccount
                     ? 'flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--color-border)]'
                     : 'flex flex-wrap items-center justify-between gap-3'
                 }
@@ -324,7 +373,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
               </div>
             </div>
 
-            {error ? <Banner status="error" title={error} /> : null}
+            <SessionErrorBanner error={error} sessionExpired={sessionExpired} />
           </VStack>
         </div>
 
@@ -338,7 +387,7 @@ export function UserMenu({ user }: { user: UserProfile | null }) {
             isDisabled={pending !== null}
             onClick={closeAccountDialog}
           />
-          {!isImpersonating ? (
+          {canEditAccount ? (
             <Button
               type="submit"
               variant="primary"

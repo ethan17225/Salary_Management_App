@@ -1,9 +1,10 @@
 import 'server-only';
 import { cache } from 'react';
 import { db } from '@/lib/db';
+import { BackendUnavailableError } from '@/lib/errors';
 import type { AuthProviders } from '@/types/payday';
 
-const DEFAULT_PROVIDERS: AuthProviders = {
+export const DEFAULT_AUTH_PROVIDERS: AuthProviders = {
   google: false,
   demo_login: false,
   allow_registration: true,
@@ -12,18 +13,23 @@ const DEFAULT_PROVIDERS: AuthProviders = {
 };
 
 export const getAuthProviders = cache(async (): Promise<AuthProviders> => {
+  let res: Response;
   try {
-    const res = await db.fetchRaw('auth/providers');
-    if (!res.ok) return DEFAULT_PROVIDERS;
-    const data = (await res.json()) as Partial<AuthProviders>;
-    return {
-      google: Boolean(data.google),
-      demo_login: Boolean(data.demo_login),
-      allow_registration: data.allow_registration !== false,
-      maintenance_mode: Boolean(data.maintenance_mode),
-      maintenance_message: String(data.maintenance_message ?? ''),
-    };
-  } catch {
-    return DEFAULT_PROVIDERS;
+    res = await db.fetchRaw('auth/providers');
+  } catch (err) {
+    throw new BackendUnavailableError(
+      err instanceof Error ? err.message : "ChequeMate can't reach its server. Try again."
+    );
   }
+  if (!res.ok) {
+    throw new BackendUnavailableError(`ChequeMate server returned ${res.status}. Try again.`);
+  }
+  const data = (await res.json()) as Partial<AuthProviders>;
+  return {
+    google: Boolean(data.google),
+    demo_login: Boolean(data.demo_login),
+    allow_registration: data.allow_registration !== false,
+    maintenance_mode: Boolean(data.maintenance_mode),
+    maintenance_message: String(data.maintenance_message ?? ''),
+  };
 });

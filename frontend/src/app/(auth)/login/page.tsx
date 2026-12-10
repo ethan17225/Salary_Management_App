@@ -1,8 +1,13 @@
 import { redirect } from 'next/navigation';
 import { AuthCard } from '@/features/auth';
-import { getAuthProviders } from '@/features/auth/services/get-auth-providers';
+import {
+  DEFAULT_AUTH_PROVIDERS,
+  getAuthProviders,
+} from '@/features/auth/services/get-auth-providers';
 import { getCurrentUser } from '@/features/auth/services/get-current-user';
-import { env } from '@/lib/env';
+import { sanitizeNextPath } from '@/lib/auth-redirect';
+import { BackendUnavailableError } from '@/lib/errors';
+import type { AuthProviders, UserProfile } from '@/types/payday';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,23 +24,43 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ oauth_error?: string }>;
+  searchParams: Promise<{ oauth_error?: string; next?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const params = await searchParams;
+  const nextPath = sanitizeNextPath(params.next);
+
+  let user: UserProfile | null = null;
+  let providers: AuthProviders = DEFAULT_AUTH_PROVIDERS;
+  let serverError = '';
+
+  try {
+    [user, providers] = await Promise.all([getCurrentUser(), getAuthProviders()]);
+  } catch (err) {
+    if (err instanceof BackendUnavailableError) {
+      serverError = "ChequeMate can't reach its server. Try again.";
+    } else {
+      throw err;
+    }
+  }
+
   if (user) {
+    if (nextPath !== '/') redirect(nextPath);
     redirect(user.role === 'ADMIN' && !user.impersonated_by ? '/admin' : '/');
   }
-  const [providers, params] = await Promise.all([getAuthProviders(), searchParams]);
-  const initialError = params.oauth_error
-    ? (OAUTH_ERROR_MESSAGES[params.oauth_error] ?? OAUTH_ERROR_MESSAGES.failed)
-    : undefined;
+
+  const initialError =
+    serverError ||
+    (params.oauth_error
+      ? (OAUTH_ERROR_MESSAGES[params.oauth_error] ?? OAUTH_ERROR_MESSAGES.failed)
+      : undefined);
 
   return (
     <AuthCard
       mode="login"
-      demoEnabled={env.ENABLE_DEMO_LOGIN === 'true' || providers.demo_login}
+      demoEnabled={providers.demo_login}
       providers={providers}
       initialError={initialError}
+      nextPath={nextPath}
     />
   );
 }

@@ -15,6 +15,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { BrandLogo } from '@/components/BrandLogo';
+import { sanitizeNextPath } from '@/lib/auth-redirect';
 import type { AuthProviders } from '@/types/payday';
 import { demoLoginAction, loginAction, registerAction } from '../actions/auth-actions';
 
@@ -23,6 +24,7 @@ interface AuthCardProps {
   demoEnabled?: boolean;
   providers?: AuthProviders;
   initialError?: string;
+  nextPath?: string;
 }
 
 function GoogleIcon() {
@@ -59,10 +61,12 @@ export function AuthCard({
     maintenance_message: '',
   },
   initialError = '',
+  nextPath = '/',
 }: AuthCardProps) {
   const router = useRouter();
   const isRegister = mode === 'register';
   const showDemoLogin = Boolean(demoEnabled || providers.demo_login);
+  const safeNext = sanitizeNextPath(nextPath);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -92,28 +96,35 @@ export function AuthCard({
     setFieldErrors({});
     setPending('submit');
 
-    const result = isRegister
-      ? await registerAction({ name, email, password })
-      : await loginAction({ email, password, remember_me: rememberMe });
+    try {
+      const result = isRegister
+        ? await registerAction({ name, email, password })
+        : await loginAction({ email, password, remember_me: rememberMe });
 
-    if (!result.success) {
-      setError(result.error);
-      const nextErrors = result.fieldErrors ?? {};
-      setFieldErrors(nextErrors);
-      setPending(null);
-      if (nextErrors.name?.length) {
-        nameRef.current?.focus();
-      } else if (nextErrors.email?.length) {
-        emailRef.current?.focus();
-      } else if (nextErrors.password?.length) {
-        passwordRef.current?.focus();
+      if (!result.success) {
+        setError(result.error);
+        const nextErrors = result.fieldErrors ?? {};
+        setFieldErrors(nextErrors);
+        if (nextErrors.name?.length) {
+          nameRef.current?.focus();
+        } else if (nextErrors.email?.length) {
+          emailRef.current?.focus();
+        } else if (nextErrors.password?.length) {
+          passwordRef.current?.focus();
+        }
+        return;
       }
-      return;
-    }
 
-    const dest = result.data?.role === 'ADMIN' && !result.data?.impersonated_by ? '/admin' : '/';
-    router.push(dest);
-    router.refresh();
+      const defaultDest =
+        result.data?.role === 'ADMIN' && !result.data?.impersonated_by ? '/admin' : '/';
+      const dest = safeNext !== '/' ? safeNext : defaultDest;
+      router.push(dest);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign in failed. Try again.');
+    } finally {
+      setPending(null);
+    }
   }
 
   async function handleDemoLogin() {
@@ -122,16 +133,23 @@ export function AuthCard({
     setFieldErrors({});
     setPending('demo');
 
-    const result = await demoLoginAction();
-    if (!result.success) {
-      setError(result.error);
-      setPending(null);
-      return;
-    }
+    try {
+      const result = await demoLoginAction();
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
 
-    const dest = result.data?.role === 'ADMIN' && !result.data?.impersonated_by ? '/admin' : '/';
-    router.push(dest);
-    router.refresh();
+      const defaultDest =
+        result.data?.role === 'ADMIN' && !result.data?.impersonated_by ? '/admin' : '/';
+      const dest = safeNext !== '/' ? safeNext : defaultDest;
+      router.push(dest);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open demo account.');
+    } finally {
+      setPending(null);
+    }
   }
 
   const nameError = fieldErrors.name?.[0];
@@ -178,37 +196,34 @@ export function AuthCard({
             />
           ) : (
             <>
-              <VStack gap={2}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  width="100%"
-                  icon={<GoogleIcon />}
-                  label={
-                    pending === 'google'
-                      ? 'Redirecting to Google…'
-                      : isRegister
-                        ? 'Continue with Google'
-                        : 'Sign in with Google'
-                  }
-                  isLoading={pending === 'google'}
-                  isDisabled={!providers.google || (pending !== null && pending !== 'google')}
-                  onClick={handleGoogleStart}
-                />
-                {!providers.google ? (
-                  <Text as="p" type="supporting" color="secondary" className="text-center">
-                    Configure Google OAuth in .env to enable Google sign-in.
-                  </Text>
-                ) : null}
-              </VStack>
+              {providers.google ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    width="100%"
+                    icon={<GoogleIcon />}
+                    label={
+                      pending === 'google'
+                        ? 'Redirecting to Google…'
+                        : isRegister
+                          ? 'Continue with Google'
+                          : 'Sign in with Google'
+                    }
+                    isLoading={pending === 'google'}
+                    isDisabled={pending !== null && pending !== 'google'}
+                    onClick={handleGoogleStart}
+                  />
 
-              <div className="flex items-center gap-3" aria-hidden="true">
-                <div className="h-px flex-1 bg-[var(--color-border)]" />
-                <Text as="span" type="supporting" color="secondary">
-                  or
-                </Text>
-                <div className="h-px flex-1 bg-[var(--color-border)]" />
-              </div>
+                  <div className="flex items-center gap-3" aria-hidden="true">
+                    <div className="h-px flex-1 bg-[var(--color-border)]" />
+                    <Text as="span" type="supporting" color="secondary">
+                      or
+                    </Text>
+                    <div className="h-px flex-1 bg-[var(--color-border)]" />
+                  </div>
+                </>
+              ) : null}
 
               <form onSubmit={handleSubmit} noValidate>
                 <VStack gap={4}>

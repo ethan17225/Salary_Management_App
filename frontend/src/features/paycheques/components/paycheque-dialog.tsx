@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -11,6 +10,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
 import { advancePayDate, computeUpcomingPaydays, fmt, formatDollars, iso } from '@/lib/utils';
@@ -55,6 +55,7 @@ export function PaychequeDialog({
   const [showDrawer, setShowDrawer] = useState(false);
   const [netAutoSynced, setNetAutoSynced] = useState(true);
   const [payErr, setPayErr] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'save' | 'save-another' | 'delete' | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -94,6 +95,7 @@ export function PaychequeDialog({
       initGrossCents - (initTaxCents ?? 0) - (initDedCents ?? 0) === initAmountCents;
 
     setPayErr('');
+    setSessionExpired(false);
     setPending(null);
     setShowDrawer(initGrossCents != null);
     setNetAutoSynced(initGrossCents != null ? hasExactBreakdown : true);
@@ -204,11 +206,14 @@ export function PaychequeDialog({
 
   async function handleSave(addAnother: boolean) {
     if (pending || chipSources.length === 0) return;
+    setPayErr('');
+    setSessionExpired(false);
     setPending(addAnother ? 'save-another' : 'save');
     try {
       const res = await savePaychequeAction(payForm);
       if (!res.success) {
         setPayErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
       toast(buildSavedToast());
@@ -254,11 +259,14 @@ export function PaychequeDialog({
     if (pending) return;
     const p = paycheques.find((x) => x.id === payForm.id);
     if (!p) return;
+    setPayErr('');
+    setSessionExpired(false);
     setPending('delete');
     try {
       const res = await deletePaychequeAction({ id: p.id });
       if (!res.success) {
         setPayErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
       closePaychequeDialog();
@@ -528,7 +536,7 @@ export function PaychequeDialog({
             isOptional
           />
 
-          {payErr ? <Banner status="error" title={payErr} /> : null}
+          <SessionErrorBanner error={payErr} sessionExpired={sessionExpired} />
           </VStack>
         </div>
 

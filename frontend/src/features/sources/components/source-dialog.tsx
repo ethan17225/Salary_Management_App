@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -13,6 +12,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { SOURCE_COLORS } from '@/lib/utils';
 import { deleteSourceAction } from '../actions/delete-source';
 import { saveSourceAction } from '../actions/save-source';
@@ -65,6 +65,7 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
     pay_schedule: 'auto',
   });
   const [srcErr, setSrcErr] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'save' | 'delete' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -77,6 +78,7 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
       SOURCE_COLORS[0];
 
     setSrcErr('');
+    setSessionExpired(false);
     setPending(null);
     setConfirmDelete(false);
     const isWithheld = s?.is_tax_withheld === undefined ? true : Boolean(s.is_tax_withheld);
@@ -100,11 +102,14 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
   async function submitSrc(e: FormEvent) {
     e.preventDefault();
     if (pending) return;
+    setSrcErr('');
+    setSessionExpired(false);
     setPending('save');
     try {
       const res = await saveSourceAction(srcForm);
       if (!res.success) {
         setSrcErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
       const onCreated = sourceRequest?.onCreated;
@@ -127,11 +132,14 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
       return;
     }
     const deletedId = srcForm.id;
+    setSrcErr('');
+    setSessionExpired(false);
     setPending('delete');
     try {
       const res = await deleteSourceAction({ id: deletedId });
       if (!res.success) {
         setSrcErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
         setConfirmDelete(false);
         return;
       }
@@ -286,7 +294,7 @@ export function SourceDialog({ sources }: { sources: Source[] }) {
             onChange={(checked) => setSrcForm((f) => ({ ...f, archived: checked }))}
           />
 
-          {srcErr ? <Banner status="error" title={srcErr} /> : null}
+          <SessionErrorBanner error={srcErr} sessionExpired={sessionExpired} />
           </VStack>
         </div>
 

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import { updateGoalSchema } from '../schemas/goal-schema';
 import type { ActionState } from '@/types/payday';
@@ -20,10 +21,7 @@ export async function updateGoalAction(rawInput: unknown): Promise<ActionState> 
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Failed to save goal',
-    };
+    return actionError(err, 'Failed to save goal');
   }
 }
 

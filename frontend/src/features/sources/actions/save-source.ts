@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import { saveSourceSchema } from '../schemas/source-schema';
 import type { ActionState } from '@/types/payday';
@@ -46,10 +47,7 @@ export async function saveSourceAction(
     revalidatePath('/', 'layout');
     return { success: true, data: { id: result.id ?? id ?? undefined } };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Failed to save source',
-    };
+    return actionError(err, 'Failed to save source');
   }
 }
 

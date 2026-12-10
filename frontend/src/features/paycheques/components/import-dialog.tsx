@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { ArrowUpTrayIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@astryxdesign/core/Badge';
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -16,7 +15,9 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SESSION_EXPIRED_MESSAGE } from '@/lib/auth-redirect';
 import type { Source } from '@/types/payday';
 import { importPaychequesAction } from '../actions/import-paycheques';
 import { reconcileEditedImportRow } from '../lib/import-row-reconcile';
@@ -140,6 +141,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   const [autoCreate, setAutoCreate] = useState(true);
   const [dragOver, setDragOver] = useState(false);
   const [err, setErr] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'' | 'parse' | 'import'>('');
   const [parsingFile, setParsingFile] = useState<ParsingFile | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -233,6 +235,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     setSheetOverrides({});
     setDragOver(false);
     setErr('');
+    setSessionExpired(false);
     if (fileRef.current) fileRef.current.value = '';
   }
 
@@ -242,6 +245,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
     const controller = new AbortController();
     abortRef.current = controller;
     setErr('');
+    setSessionExpired(false);
     setParsingFile({ name: file.name, size: file.size, kind: fileKind(file.name) });
     setPending('parse');
     try {
@@ -253,6 +257,10 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setSessionExpired(true);
+        throw new Error(data.error ?? SESSION_EXPIRED_MESSAGE);
+      }
       if (!res.ok) throw new Error(data.error ?? `Couldn't read this file (${res.status}).`);
       const { rows: parsed, ...rest } = data as ParseResponse;
       if (parsed.length === 0 && (!rest.sheets || rest.sheets.length === 0)) {
@@ -319,6 +327,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
   async function handleImport() {
     if (pending) return;
     setErr('');
+    setSessionExpired(false);
     setPending('import');
     try {
       const res = await importPaychequesAction({
@@ -328,6 +337,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
       });
       if (!res.success) {
         setErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
       const data = res.data!;
@@ -994,7 +1004,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
             </>
           )}
 
-          {err ? <Banner status="error" title={err} /> : null}
+          <SessionErrorBanner error={err} sessionExpired={sessionExpired} />
             </VStack>
           </div>
 

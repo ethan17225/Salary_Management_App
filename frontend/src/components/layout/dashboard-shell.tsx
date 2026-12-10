@@ -335,7 +335,7 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { openAccountDialog, toast } = useDialogs();
+  const { openAccountDialog, toast, errorToast } = useDialogs();
   const [stoppingImp, setStoppingImp] = useState(false);
 
   const sourceMatch = pathname.match(/^\/sources\/(\d+)/);
@@ -356,15 +356,20 @@ export function DashboardShell({
   async function handleStopImpersonation() {
     if (stoppingImp || !onStopImpersonation) return;
     setStoppingImp(true);
-    const result = await onStopImpersonation();
-    setStoppingImp(false);
-    if (!result.success) {
-      toast(result.error);
-      return;
+    try {
+      const result = await onStopImpersonation();
+      if (!result.success) {
+        errorToast(result.error, result.sessionExpired);
+        return;
+      }
+      toast('Returned to your account');
+      router.push(result.data?.role === 'ADMIN' ? '/admin' : '/system/users');
+      router.refresh();
+    } catch (err) {
+      errorToast(err instanceof Error ? err.message : 'Could not restore your session.');
+    } finally {
+      setStoppingImp(false);
     }
-    toast('Returned to your account');
-    router.push(result.data?.role === 'ADMIN' ? '/admin' : '/system/users');
-    router.refresh();
   }
 
   const showImpersonationBanner = Boolean(user?.impersonated_by);

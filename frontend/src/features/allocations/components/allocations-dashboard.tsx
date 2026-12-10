@@ -11,7 +11,6 @@ import { useSearchParams } from 'next/navigation';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
@@ -26,6 +25,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { PageHeader } from '@/components/layout/page-header';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { YearDropdown } from '@/components/ui/year-dropdown';
 import {
   allocateCentsLargestRemainder,
@@ -95,7 +95,7 @@ export function AllocationsDashboard({
   initialYear,
   today,
 }: AllocationsDashboardProps) {
-  const { toast } = useDialogs();
+  const { toast, errorToast } = useDialogs();
   const searchParams = useSearchParams();
   const yearParam = searchParams.get('year') ?? initialYear;
 
@@ -132,6 +132,7 @@ export function AllocationsDashboard({
     active: true,
   });
   const [formErr, setFormErr] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'save' | 'preset' | number | null>(null);
   const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
 
@@ -236,6 +237,7 @@ export function AllocationsDashboard({
 
   function openRuleModal(rule?: AllocationRule) {
     setFormErr('');
+    setSessionExpired(false);
     if (rule) {
       setFormState({
         id: rule.id,
@@ -267,6 +269,8 @@ export function AllocationsDashboard({
   async function handleSaveRule(e: FormEvent) {
     e.preventDefault();
     if (pending !== null) return;
+    setFormErr('');
+    setSessionExpired(false);
     setPending('save');
     try {
       const res = await saveAllocationRuleAction({
@@ -275,6 +279,7 @@ export function AllocationsDashboard({
       });
       if (!res.success) {
         setFormErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
       setIsRuleModalOpen(false);
@@ -301,12 +306,12 @@ export function AllocationsDashboard({
         active: nextActive,
       });
       if (!res.success) {
-        toast(res.error);
+        errorToast(res.error, res.sessionExpired);
         return;
       }
       toast(nextActive ? `Activated ${rule.name}` : `Paused ${rule.name}`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to update bucket');
+      errorToast(err instanceof Error ? err.message : 'Failed to update bucket');
     } finally {
       setPending(null);
     }
@@ -318,7 +323,7 @@ export function AllocationsDashboard({
     try {
       const res = await deleteAllocationRuleAction(rule.id);
       if (!res.success) {
-        toast(res.error);
+        errorToast(res.error, res.sessionExpired);
         return;
       }
       toast(`Deleted ${rule.name}`, async () => {
@@ -336,7 +341,7 @@ export function AllocationsDashboard({
         toast('Bucket restored');
       });
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to delete bucket');
+      errorToast(err instanceof Error ? err.message : 'Failed to delete bucket');
     } finally {
       setPending(null);
     }
@@ -348,13 +353,13 @@ export function AllocationsDashboard({
     try {
       const res = await applyAllocationPresetAction(presetId);
       if (!res.success) {
-        toast(res.error);
+        errorToast(res.error, res.sessionExpired);
         return;
       }
       setConfirmPresetId(null);
       toast('Applied allocation preset');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to apply preset');
+      errorToast(err instanceof Error ? err.message : 'Failed to apply preset');
     } finally {
       setPending(null);
     }
@@ -833,7 +838,7 @@ export function AllocationsDashboard({
               </div>
             ) : null}
 
-            {formErr ? <Banner status="error" title={formErr} /> : null}
+            <SessionErrorBanner error={formErr} sessionExpired={sessionExpired} />
             </VStack>
           </div>
 

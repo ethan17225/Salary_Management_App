@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
+import { actionError } from '@/lib/action-error';
 import { db, SESSION_COOKIE_MAX_AGE_SECONDS, SESSION_COOKIE_NAME } from '@/lib/db';
 import { env } from '@/lib/env';
 import type { ActionState, UserProfile } from '@/types/payday';
@@ -38,10 +39,7 @@ export async function loginAction(rawInput: unknown): Promise<ActionState<UserPr
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Sign in failed.',
-    };
+    return actionError(err, 'Sign in failed.');
   }
 }
 
@@ -65,10 +63,7 @@ export async function registerAction(rawInput: unknown): Promise<ActionState<Use
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not create account.',
-    };
+    return actionError(err, 'Could not create account.');
   }
 }
 
@@ -79,10 +74,7 @@ export async function demoLoginAction(): Promise<ActionState<UserProfile>> {
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not open demo account.',
-    };
+    return actionError(err, 'Could not open demo account.');
   }
 }
 
@@ -93,10 +85,7 @@ export async function logoutAction(): Promise<ActionState> {
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not sign out.',
-    };
+    return actionError(err, 'Could not sign out.');
   }
 }
 
@@ -108,10 +97,7 @@ export async function logoutAllDevicesAction(): Promise<ActionState> {
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not sign out all devices.',
-    };
+    return actionError(err, 'Could not sign out all devices.');
   }
 }
 
@@ -125,10 +111,7 @@ export async function stopImpersonationAction(): Promise<ActionState<UserProfile
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not restore your session.',
-    };
+    return actionError(err, 'Could not restore your session.');
   }
 }
 
@@ -156,9 +139,6 @@ export async function updateProfileAction(rawInput: unknown): Promise<ActionStat
     revalidatePath('/', 'layout');
     return { success: true, data: res.user };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Could not update account.',
-    };
+    return actionError(err, 'Could not update account.');
   }
 }

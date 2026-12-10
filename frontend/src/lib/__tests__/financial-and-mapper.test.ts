@@ -13,6 +13,7 @@ import {
 } from '@/features/paycheques/lib/sheet-mapper';
 import { reconcileEditedImportRow } from '@/features/paycheques/lib/import-row-reconcile';
 import { computeOverviewYearSlice } from '@/features/overview/lib/compute-overview';
+import { sanitizeNextPath } from '@/lib/auth-redirect';
 import type { Paycheque, Source } from '@/types/payday';
 
 const SAMPLE_RULES: AllocationRule[] = [
@@ -358,6 +359,18 @@ test('reconcileEditedImportRow keeps unrelated warnings and re-checks gross-to-n
     "Gross minus tax and deductions doesn't equal take-home",
   ]);
 });
+
+test('sanitizeNextPath permits only safe same-origin relative paths', () => {
+  assert.equal(sanitizeNextPath('/paycheques?year=2025'), '/paycheques?year=2025');
+  assert.equal(sanitizeNextPath('/sources/12?year=all'), '/sources/12?year=all');
+  assert.equal(sanitizeNextPath('//evil.example/phish'), '/');
+  assert.equal(sanitizeNextPath('/\\evil.example'), '/');
+  assert.equal(sanitizeNextPath('https://evil.example/'), '/');
+  assert.equal(sanitizeNextPath('/login?next=/'), '/');
+  assert.equal(sanitizeNextPath('/register'), '/');
+  assert.equal(sanitizeNextPath(undefined), '/');
+});
+
 
 
 

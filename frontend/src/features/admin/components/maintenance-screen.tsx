@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -20,13 +21,25 @@ export function MaintenanceScreen({
 }) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutErr, setSignOutErr] = useState('');
 
   async function handleLogout() {
     if (signingOut) return;
+    setSignOutErr('');
     setSigningOut(true);
-    await logoutAction();
-    router.push('/login');
-    router.refresh();
+    try {
+      const result = await logoutAction();
+      if (!result.success) {
+        setSignOutErr(result.error);
+        return;
+      }
+      router.push('/login');
+      router.refresh();
+    } catch (err) {
+      setSignOutErr(err instanceof Error ? err.message : 'Could not sign out. Try again.');
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -52,6 +65,7 @@ export function MaintenanceScreen({
             <Text as="p" type="supporting" color="secondary">
               Signed in as {user.email}
             </Text>
+            {signOutErr ? <Banner status="error" title={signOutErr} /> : null}
             <div>
               <Button
                 type="button"

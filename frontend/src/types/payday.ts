@@ -55,6 +55,7 @@ export interface UserProfile {
   last_login_at?: string | null;
   created_at: string;
   has_password?: boolean;
+  is_demo?: boolean;
   auth_providers?: ('google')[];
   impersonated_by?: ImpersonatorInfo | null;
 }
@@ -94,5 +95,10 @@ export interface UpcomingPayday {
 
 export type ActionState<T = undefined> =
   | { success: true; data?: T }
-  | { success: false; error: string; fieldErrors?: Record<string, string[]> };
+  | {
+      success: false;
+      error: string;
+      fieldErrors?: Record<string, string[]>;
+      sessionExpired?: boolean;
+    };
 

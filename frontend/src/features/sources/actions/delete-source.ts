@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import { deleteSourceSchema } from '../schemas/source-schema';
 import type { ActionState } from '@/types/payday';
@@ -20,10 +21,7 @@ export async function deleteSourceAction(rawInput: unknown): Promise<ActionState
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Failed to delete source',
-    };
+    return actionError(err, 'Failed to delete source');
   }
 }
 

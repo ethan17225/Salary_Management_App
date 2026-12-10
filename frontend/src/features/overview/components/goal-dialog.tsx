@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Divider } from '@astryxdesign/core/Divider';
@@ -11,6 +10,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { SessionErrorBanner } from '@/components/ui/session-error-banner';
 import { fmt, plural } from '@/lib/utils';
 import { updateGoalAction } from '../actions/update-goal';
 
@@ -44,6 +44,7 @@ export function GoalDialogTrigger({
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [newYearVal, setNewYearVal] = useState('');
   const [goalErr, setGoalErr] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState<'save' | 'remove' | null>(null);
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [isCoarsePointer, setIsCoarsePointer] = useState(false);
@@ -79,6 +80,7 @@ export function GoalDialogTrigger({
     setDrafts(nextDrafts);
     setNewYearVal('');
     setGoalErr('');
+    setSessionExpired(false);
     setPending(null);
     setConfirmRemoveOpen(false);
     setIsCoarsePointer(window.matchMedia('(pointer: coarse)').matches);
@@ -116,6 +118,7 @@ export function GoalDialogTrigger({
   const saveGoals = async (kind: 'save' | 'remove') => {
     if (pending) return;
     setGoalErr('');
+    setSessionExpired(false);
     setPending(kind);
     try {
       const targetYears = new Set<number>([...years, ...Object.keys(goalsByYear).map(Number)]);
@@ -126,6 +129,8 @@ export function GoalDialogTrigger({
       const res = await updateGoalAction({ goals: payload });
       if (!res.success) {
         setGoalErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
+        setConfirmRemoveOpen(false);
         return;
       }
       setConfirmRemoveOpen(false);
@@ -255,7 +260,7 @@ export function GoalDialogTrigger({
                 </div>
               ) : null}
 
-              {goalErr ? <Banner status="error" title={goalErr} /> : null}
+              <SessionErrorBanner error={goalErr} sessionExpired={sessionExpired} />
             </VStack>
           </div>
 

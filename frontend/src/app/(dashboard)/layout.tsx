@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { DashboardShell } from '@/components/layout/dashboard-shell';
+import { BackendUnavailableScreen } from '@/components/ui/backend-unavailable-screen';
 import { DialogProvider } from '@/components/ui/dialog-provider';
 import { isPureAdmin } from '@/features/admin/services/guards';
 import { MaintenanceScreen } from '@/features/admin/components/maintenance-screen';
@@ -9,13 +11,33 @@ import { getPublicAppStatus } from '@/features/auth/services/get-app-status';
 import { getCurrentUser } from '@/features/auth/services/get-current-user';
 import { getPaychequesData, PaychequeDialog } from '@/features/paycheques';
 import { SourceDialog } from '@/features/sources';
+import { loginHrefWithNext } from '@/lib/auth-redirect';
+import { BackendUnavailableError } from '@/lib/errors';
+import type { PublicAppStatus, UserProfile } from '@/types/payday';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const [user, appStatus] = await Promise.all([getCurrentUser(), getPublicAppStatus()]);
+  let user: UserProfile | null;
+  let appStatus: PublicAppStatus;
+  try {
+    [user, appStatus] = await Promise.all([getCurrentUser(), getPublicAppStatus()]);
+  } catch (err) {
+    if (err instanceof BackendUnavailableError) {
+      return <BackendUnavailableScreen message={err.message} />;
+    }
+    throw err;
+  }
+
   if (!user) {
-    redirect('/login');
+    let target = '/login';
+    try {
+      const hdrs = await headers();
+      target = loginHrefWithNext(hdrs.get('x-pathname'));
+    } catch {
+      // fallback
+    }
+    redirect(target);
   }
 
   const isAdminActor = user.role === 'ADMIN' || user.impersonated_by?.role === 'ADMIN';

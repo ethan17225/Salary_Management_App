@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { actionError } from '@/lib/action-error';
 import { db } from '@/lib/db';
 import type { ActionState } from '@/types/payday';
 import { importRowsSchema, type ParsedRow } from '../schemas/import-schema';
@@ -33,9 +34,6 @@ export async function importPaychequesAction(input: {
     revalidatePath('/', 'layout');
     return { success: true, data: result };
   } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Import failed. Try again.',
-    };
+    return actionError(err, 'Import failed. Try again.');
   }
 }

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { useToast } from '@astryxdesign/core/Toast';
+import { loginHrefWithNext } from '@/lib/auth-redirect';
 import type { Paycheque, Source, UserRole } from '@/types/payday';
 
 export interface PaychequePrefill {
@@ -49,6 +50,7 @@ interface DialogContextValue {
   openAccountDialog: () => void;
   closeAccountDialog: () => void;
   toast: (msg: string, undo?: () => Promise<void>) => void;
+  errorToast: (msg: string, sessionExpired?: boolean) => void;
 }
 
 const DialogContext = createContext<DialogContextValue | null>(null);
@@ -81,6 +83,33 @@ export function DialogProvider({
               undo().catch((err: Error) => {
                 showToast({ body: err.message, type: 'error' });
               });
+            }}
+          />
+        ) : undefined,
+      });
+    },
+    [showToast]
+  );
+
+  const errorToast = useCallback(
+    (msg: string, sessionExpired = false) => {
+      let dismiss: (() => void) | undefined;
+      const loginHref =
+        typeof window !== 'undefined'
+          ? loginHrefWithNext(`${window.location.pathname}${window.location.search}`)
+          : '/login';
+      dismiss = showToast({
+        body: msg,
+        type: 'error',
+        autoHideDuration: sessionExpired ? 8000 : 4500,
+        endContent: sessionExpired ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            label="Sign in again"
+            onClick={() => {
+              dismiss?.();
+              window.location.assign(loginHref);
             }}
           />
         ) : undefined,
@@ -157,6 +186,7 @@ export function DialogProvider({
         openAccountDialog,
         closeAccountDialog,
         toast,
+        errorToast,
       }}
     >
       {children}
