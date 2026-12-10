@@ -144,4 +144,4 @@ If the rebuild or healthcheck fails, check `docker compose logs <service>`, fix 
   4. Docs, specs, captured solutions/decisions (`docs/`), and `graphify-out/` updates
 - **Keep every commit self-contained and working** — don't leave broken imports or half-migrated state in an intermediate commit.
 - **Match repo commit style:** use Conventional Commits (`feat:`, `fix:`, `refactor:`, `perf:`, `docs:`, `test:`, `chore:`) with a concise imperative summary explaining *what* and *why*.
-- **Stage intentionally** (`git add <paths>` or `git add -p`), never blind `git add -A` when unrelated or generated files are present. Only commit and push when asked by the user.
+- **Stage intentionally** (`git add <paths>` or `git add -p`), never blind `git add -A` when unrelated or generated files are present. Commit incrementally at reasonable, self-contained milestones during development without asking permission or waiting until everything is done; only run `git push` when asked by the user.
