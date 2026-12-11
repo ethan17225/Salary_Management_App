@@ -80,7 +80,7 @@ export function MoneyToMoveCard({
       anyBucket = true;
       const src = sourcesById.get(p.source_id) ?? {
         name: 'Unknown',
-        color: '#94a3b8',
+        color: 'var(--text-muted)',
       };
       const incomplete = bucketSplits.filter((s) => !s.completed_at);
       const completed = bucketSplits.filter((s) => Boolean(s.completed_at));
@@ -245,9 +245,9 @@ export function MoneyToMoveCard({
         </div>
 
         {visibleGroups.length === 0 ? (
-          <div className="flex items-center gap-2.5 py-4 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] text-[14px] text-[var(--color-text-secondary)]">
+          <div className="flex items-center gap-2.5 py-4 px-3 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)] text-[14px] text-[var(--text-muted)]">
             <CheckCircleIcon
-              className="size-5 text-[var(--color-status-success-text,#15803d)] shrink-0"
+              className="size-5 text-[var(--success)] shrink-0"
               aria-hidden="true"
             />
             <span>
@@ -261,9 +261,9 @@ export function MoneyToMoveCard({
               return (
                 <div
                   key={group.paycheque.id}
-                  className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3.5 transition-opacity motion-reduce:transition-none"
+                  className="rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)] p-3.5 transition-opacity motion-reduce:transition-none"
                 >
-                  <div className="flex items-center justify-between gap-3 flex-wrap pb-2.5 mb-2.5 border-b border-[var(--color-border)]">
+                  <div className="flex items-center justify-between gap-3 flex-wrap pb-2.5 mb-2.5 border-b border-[var(--border-subtle)]">
                     <div className="flex items-center gap-2 flex-wrap min-w-0">
                       <span
                         className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
@@ -341,7 +341,7 @@ export function MoneyToMoveCard({
         )}
 
         {showCompleted && completedEntries.length > 0 ? (
-          <div className="mt-4 pt-3.5 border-t border-[var(--color-border)] grid gap-2">
+          <div className="mt-4 pt-3.5 border-t border-[var(--border-subtle)] grid gap-2">
             <Text as="p" type="supporting" weight="medium" color="secondary">
               Moved transfers
               {completedEntries.length > 30
@@ -351,9 +351,9 @@ export function MoneyToMoveCard({
             {completedEntries.slice(0, 30).map(({ paycheque, sourceName, split }) => (
               <div
                 key={split.id}
-                className="flex items-center justify-between gap-3 flex-wrap text-[13px] py-1.5 px-2.5 rounded-[var(--radius-element,8px)] bg-[var(--color-background-muted)]/60"
+                className="flex items-center justify-between gap-3 flex-wrap text-[13px] py-1.5 px-2.5 rounded-[var(--radius-element,8px)] bg-[var(--surface-2)]/60"
               >
-                <span className="inline-flex items-center gap-2 min-w-0 text-[var(--color-text-secondary)]">
+                <span className="inline-flex items-center gap-2 min-w-0 text-[var(--text-muted)]">
                   <span
                     className="size-2 rounded-full bg-(--c) shrink-0 inline-block"
                     style={{ '--c': split.color } as CSSProperties}

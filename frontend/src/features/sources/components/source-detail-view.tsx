@@ -128,7 +128,7 @@ export function SourceDetailView({
             <Text as="p" type="supporting" weight="medium" color="secondary">
               {srcIsAll ? 'All-time take-home' : `Take-home in ${srcYear}`}
             </Text>
-            <p className="num text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--color-text-primary)] mt-1 mb-2">
+            <p className="num text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--text-primary)] mt-1 mb-2">
               {fmt(srcSum)}
             </p>
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
@@ -272,7 +272,7 @@ export function SourceDetailView({
               </Heading>
               {!srcIsAll ? (
                 <Link
-                  className="text-[13px] font-medium text-[var(--color-text-accent)] hover:underline"
+                  className="text-[13px] font-medium text-[var(--accent-text)] hover:underline"
                   href={`/sources/${source.id}?year=all`}
                   scroll={false}
                   onClick={(e) => handleYearLinkClick(e, `/sources/${source.id}?year=all`)}
@@ -281,7 +281,7 @@ export function SourceDetailView({
                 </Link>
               ) : null}
             </HStack>
-            <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+            <ul className="list-none m-0 p-0 divide-y divide-[var(--border-subtle)]">
               {srcYears.map((y) => {
                 const yPs = srcAllPs.filter((p) => p.paid_on.startsWith(`${y}-`));
                 const yTot = sumCents(yPs);
@@ -296,20 +296,20 @@ export function SourceDetailView({
                       scroll={false}
                       onClick={(e) => handleYearLinkClick(e, yearHref)}
                       className={cn(
-                        'flex items-center gap-3 w-[calc(100%+16px)] -mx-2 py-2 px-2 rounded-[var(--radius-element,10px)] cursor-pointer no-underline text-inherit transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]',
+                        'flex items-center gap-3 w-[calc(100%+16px)] -mx-2 py-2 px-2 rounded-[var(--radius-element,10px)] cursor-pointer no-underline text-inherit transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)]',
                         isSel
-                          ? 'bg-[var(--color-accent-soft)]'
-                          : 'hover:bg-[var(--color-background-muted)]'
+                          ? 'bg-[var(--accent-soft)]'
+                          : 'hover:bg-[var(--surface-2)]'
                       )}
                     >
                       <span className="flex-1 min-w-0 grid">
                         <span className="font-medium text-[14px]">
                           {y}{' '}
-                          <span className="text-[13px] text-[var(--color-text-secondary)] font-normal">
+                          <span className="text-[13px] text-[var(--text-muted)] font-normal">
                             · {plural(yPs.length, 'paycheque')}
                           </span>
                         </span>
-                        <span className="block h-1.5 rounded-full bg-[var(--color-background-muted)] overflow-hidden mt-1.5">
+                        <span className="block h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden mt-1.5">
                           <i
                             className="block h-full rounded-full"
                             style={{ width: `${Math.max(4, pct)}%`, background: source.color }}
@@ -318,7 +318,7 @@ export function SourceDetailView({
                       </span>
                       <span className="grid justify-items-end gap-0.5 text-[13px]">
                         <span className="num font-semibold">{fmt(yTot)}</span>
-                        <span className="text-[12px] text-[var(--color-text-secondary)] num">
+                        <span className="text-[12px] text-[var(--text-muted)] num">
                           {pct}%
                         </span>
                       </span>
@@ -333,7 +333,7 @@ export function SourceDetailView({
             <Heading level={3} accessibilityLevel={2} weight="semibold" className="mb-3">
               Source records
             </Heading>
-            <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+            <ul className="list-none m-0 p-0 divide-y divide-[var(--border-subtle)]">
               {srcMaxP && srcMinP ? (
                 <Fragment>
                   <li className="py-2 first:pt-0">
@@ -345,7 +345,7 @@ export function SourceDetailView({
                   <li className="flex items-center gap-3 pt-2.5">
                     <span className="flex-1 min-w-0 grid">
                       <span className="font-medium text-[14px]">Median deposit</span>
-                      <span className="text-[13px] text-[var(--color-text-secondary)]">
+                      <span className="text-[13px] text-[var(--text-muted)]">
                         Middle paycheque in {srcIsAll ? 'all years' : srcYear}
                       </span>
                     </span>
@@ -353,7 +353,7 @@ export function SourceDetailView({
                   </li>
                 </Fragment>
               ) : (
-                <li className="text-[14px] text-[var(--color-text-secondary)]">
+                <li className="text-[14px] text-[var(--text-muted)]">
                   No paycheques recorded yet.
                 </li>
               )}

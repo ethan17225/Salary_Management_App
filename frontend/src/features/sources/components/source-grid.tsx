@@ -59,51 +59,51 @@ export function SourceGrid({
                   max={spark.max}
                 />
 
-                <dl className="grid grid-cols-2 gap-y-3 gap-x-4 pt-1">
+                <dl className="grid grid-cols-2 gap-y-3 gap-x-4 pt-3 border-t border-[var(--border-subtle)]">
                   <div>
-                    <dt className="text-[12px] text-[var(--color-text-secondary)]">All time</dt>
-                    <dd className="num text-[15px] font-semibold mt-0.5">{fmt(totalCents)}</dd>
+                    <dt className="text-[12px] text-[var(--text-muted)]">All time</dt>
+                    <dd className="num text-[15px] font-semibold text-[var(--text-primary)] mt-0.5">{fmt(totalCents)}</dd>
                   </div>
                   <div>
-                    <dt className="text-[12px] text-[var(--color-text-secondary)]">Paycheques</dt>
-                    <dd className="num text-[15px] font-semibold mt-0.5">{ps.length}</dd>
+                    <dt className="text-[12px] text-[var(--text-muted)]">Paycheques</dt>
+                    <dd className="num text-[15px] font-semibold text-[var(--text-primary)] mt-0.5">{ps.length}</dd>
                   </div>
                   <div>
-                    <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                    <dt className="text-[12px] text-[var(--text-muted)]">
                       Average deposit
                     </dt>
-                    <dd className="num text-[15px] font-medium mt-0.5">
+                    <dd className="num text-[15px] font-medium text-[var(--text-primary)] mt-0.5">
                       {ps.length ? fmt(totalCents / ps.length) : '—'}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[12px] text-[var(--color-text-secondary)]">Last paid</dt>
-                    <dd className="text-[15px] font-medium mt-0.5">
+                    <dt className="text-[12px] text-[var(--text-muted)]">Last paid</dt>
+                    <dd className="text-[15px] font-medium text-[var(--text-primary)] mt-0.5">
                       {ps.length ? dateLabel(ps[0].paid_on) : '—'}
                     </dd>
                   </div>
                   {timedHours ? (
                     <Fragment>
                       <div>
-                        <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                        <dt className="text-[12px] text-[var(--text-muted)]">
                           Take-home / hour
                         </dt>
-                        <dd className="num text-[15px] font-medium mt-0.5">
+                        <dd className="num text-[15px] font-medium text-[var(--text-primary)] mt-0.5">
                           {fmt(timedCents / timedHours)}/h net
                           {taxSum.effectiveGrossHourlyCents &&
                           taxSum.effectiveGrossHourlyCents >
                             Math.round(timedCents / timedHours) ? (
-                            <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
+                            <span className="block text-[12px] text-[var(--text-muted)] num mt-0.5">
                               {fmt(taxSum.effectiveGrossHourlyCents)}/h gross
                             </span>
                           ) : null}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                        <dt className="text-[12px] text-[var(--text-muted)]">
                           Hours added
                         </dt>
-                        <dd className="num text-[15px] font-medium mt-0.5">
+                        <dd className="num text-[15px] font-medium text-[var(--text-primary)] mt-0.5">
                           {+timedHours.toFixed(2)}
                         </dd>
                       </div>

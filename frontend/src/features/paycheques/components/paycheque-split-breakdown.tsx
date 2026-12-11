@@ -39,7 +39,7 @@ export function PaychequeSplitBreakdown({
           return (
             <span
               key={sp.id}
-              className="inline-flex items-center justify-end gap-2 text-[var(--color-text-secondary)]"
+              className="inline-flex items-center justify-end gap-2 text-[var(--text-muted)]"
             >
               <span>
                 {!isReserve ? (
@@ -49,7 +49,7 @@ export function PaychequeSplitBreakdown({
                   />
                 ) : null}
                 {sp.label}:{' '}
-                <strong className="num font-semibold text-[var(--color-text-primary)]">
+                <strong className="num font-semibold text-[var(--text-primary)]">
                   {fmt(sp.amount_cents)}
                 </strong>
               </span>
@@ -78,10 +78,10 @@ export function PaychequeSplitBreakdown({
   return (
     <div className="mt-2 grid gap-1.5 text-[12px] text-right">
       {breakdown.contractorTaxReserveCents > 0 ? (
-        <span className="inline-flex items-center justify-end gap-2 text-[var(--color-text-secondary)]">
+        <span className="inline-flex items-center justify-end gap-2 text-[var(--text-muted)]">
           <span>
             Tax reserve:{' '}
-            <strong className="num font-semibold text-[var(--color-text-primary)]">
+            <strong className="num font-semibold text-[var(--text-primary)]">
               {fmt(breakdown.contractorTaxReserveCents)}
             </strong>
           </span>
@@ -106,7 +106,7 @@ export function PaychequeSplitBreakdown({
         return (
           <span
             key={bucket.rule_id}
-            className="inline-flex items-center justify-end gap-2 text-[var(--color-text-secondary)]"
+            className="inline-flex items-center justify-end gap-2 text-[var(--text-muted)]"
           >
             <span>
               <span
@@ -114,7 +114,7 @@ export function PaychequeSplitBreakdown({
                 style={{ '--c': bucket.color } as CSSProperties}
               />
               {bucket.name}:{' '}
-              <strong className="num font-semibold text-[var(--color-text-primary)]">
+              <strong className="num font-semibold text-[var(--text-primary)]">
                 {fmt(bucket.allocated_cents)}
               </strong>
             </span>
@@ -129,7 +129,7 @@ export function PaychequeSplitBreakdown({
           </span>
         );
       })}
-      <span className="text-[11px] text-[var(--color-text-secondary)]">
+      <span className="text-[11px] text-[var(--text-muted)]">
         Estimated with current rules
       </span>
     </div>

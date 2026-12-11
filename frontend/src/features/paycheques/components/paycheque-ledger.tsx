@@ -164,7 +164,7 @@ export function PaychequeLedger({
 
   const srcById = useMemo(() => {
     const map = new Map(sources.map((s) => [s.id, s]));
-    return (id: number) => map.get(id) || { name: 'Unknown', color: '#94a3b8' };
+    return (id: number) => map.get(id) || { name: 'Unknown', color: 'var(--text-muted)' };
   }, [sources]);
 
   const filteredRows = useMemo(() => {
@@ -445,7 +445,7 @@ export function PaychequeLedger({
           {monthGroups.length ? (
             <>
               <div className="md:hidden">
-                <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-border-subtle)]">
+                <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--border-subtle)]">
                   <CheckboxInput
                     label={allVisibleSelected ? 'Clear selection' : 'Select all shown'}
                     value={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
@@ -468,19 +468,19 @@ export function PaychequeLedger({
 
                 {monthGroups.map(([ym, ps]) => (
                   <div key={ym}>
-                    <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[var(--color-background-muted)] border-y border-[var(--color-border-subtle)]">
-                      <span className="text-[14px] font-medium text-[var(--color-text-primary)]">
+                    <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[var(--surface-2)] border-y border-[var(--border-subtle)]">
+                      <span className="text-[14px] font-medium text-[var(--text-primary)]">
                         {monthLabel(ym)}{' '}
-                        <span className="text-[var(--color-text-secondary)] font-normal">
+                        <span className="text-[var(--text-muted)] font-normal">
                           · {plural(ps.length, 'paycheque')}
                         </span>
                       </span>
-                      <span className="num inline-flex items-center px-2 py-0.5 rounded-[7px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] text-[15px] font-semibold">
+                      <span className="num inline-block text-[15px] font-semibold leading-tight tracking-[-0.01em] text-[var(--accent-text)] border-b-2 border-[var(--accent-text)]/65 pb-0.5">
                         {fmt(sumCents(ps))}
                       </span>
                     </div>
 
-                    <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border-subtle)]">
+                    <ul className="list-none m-0 p-0 divide-y divide-[var(--border-subtle)]">
                       {ps.map((p) => {
                         const s = srcById(p.source_id);
                         const b = computePaychequeBreakdown(p, 'id' in s ? s : undefined);
@@ -491,7 +491,7 @@ export function PaychequeLedger({
                           <li
                             key={p.id}
                             className={`px-4 py-3.5 ${
-                              selected.has(p.id) ? 'bg-[var(--color-accent-soft)]' : ''
+                              selected.has(p.id) ? 'bg-[var(--accent-soft)]' : ''
                             }`}
                           >
                             <div className="flex items-start gap-3">
@@ -526,7 +526,7 @@ export function PaychequeLedger({
                                         <span className="truncate">{s.name}</span>
                                       </span>
                                     )}
-                                    <div className="text-[13px] text-[var(--color-text-secondary)] mt-0.5">
+                                    <div className="text-[13px] text-[var(--text-muted)] mt-0.5">
                                       {dateLabel(p.paid_on, {
                                         weekday: 'short',
                                         month: 'short',
@@ -536,11 +536,11 @@ export function PaychequeLedger({
                                     </div>
                                   </div>
                                   <div className="text-right shrink-0">
-                                    <div className="num text-[16px] font-semibold text-[var(--color-text-primary)]">
+                                    <div className="num text-[16px] font-semibold text-[var(--text-primary)]">
                                       {fmt(p.amount_cents)}
                                     </div>
                                     {b.hasGrossBreakdown ? (
-                                      <div className="num text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                                      <div className="num text-[12px] text-[var(--text-muted)] mt-0.5">
                                         Gross {fmt(b.effectiveGrossCents)} · -
                                         {((10000 - b.netRetentionBps) / 100).toFixed(1)}%
                                       </div>
@@ -549,7 +549,7 @@ export function PaychequeLedger({
                                 </div>
 
                                 {p.note ? (
-                                  <p className="text-[13px] text-[var(--color-text-secondary)] mt-1.5 mb-0 break-words">
+                                  <p className="text-[13px] text-[var(--text-muted)] mt-1.5 mb-0 break-words">
                                     {p.note}
                                   </p>
                                 ) : null}
@@ -567,7 +567,7 @@ export function PaychequeLedger({
                                   <button
                                     type="button"
                                     onClick={() => openPaychequeDialog(p)}
-                                    className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-[8px] border border-[var(--color-border-subtle)] bg-[var(--color-background-surface)] text-[14px] font-medium text-[var(--color-text-primary)] active:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2"
+                                    className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-1)] text-[14px] font-medium text-[var(--text-primary)] active:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
                                     aria-label={`Edit ${s.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
                                   >
                                     Edit
@@ -580,10 +580,10 @@ export function PaychequeLedger({
                                       }
                                       aria-expanded={expandedSplitId === p.id}
                                       aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
-                                      className={`inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-[8px] border text-[14px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 ${
+                                      className={`inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-[8px] border text-[14px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${
                                         expandedSplitId === p.id
-                                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)]'
-                                          : 'border-[var(--color-border-subtle)] bg-[var(--color-background-surface)] text-[var(--color-text-primary)] active:bg-[var(--color-background-muted)]'
+                                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                                          : 'border-[var(--border-subtle)] bg-[var(--surface-1)] text-[var(--text-primary)] active:bg-[var(--surface-2)]'
                                       }`}
                                     >
                                       {expandedSplitId === p.id ? 'Hide split' : 'Split'}
@@ -611,7 +611,7 @@ export function PaychequeLedger({
                   </div>
                 ))}
 
-                <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--color-border-subtle)] bg-[var(--color-background-muted)]/60 font-semibold text-[14px]">
+                <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface-2)]/60 font-semibold text-[14px]">
                   <span>{plural(filteredRows.length, 'paycheque')}</span>
                   <span className="num">{fmt(sumCents(filteredRows))}</span>
                 </div>
@@ -645,7 +645,7 @@ export function PaychequeLedger({
                         <button
                           type="button"
                           onClick={() => toggleSort('date')}
-                          className="inline-flex items-center gap-1 font-inherit text-inherit hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 rounded-[4px]"
+                          className="inline-flex items-center gap-1 font-inherit text-inherit hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 rounded-[4px]"
                         >
                           Date<span aria-hidden="true">{sortGlyph('date')}</span>
                         </button>
@@ -654,7 +654,7 @@ export function PaychequeLedger({
                         <button
                           type="button"
                           onClick={() => toggleSort('source')}
-                          className="inline-flex items-center gap-1 font-inherit text-inherit hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 rounded-[4px]"
+                          className="inline-flex items-center gap-1 font-inherit text-inherit hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 rounded-[4px]"
                         >
                           Source<span aria-hidden="true">{sortGlyph('source')}</span>
                         </button>
@@ -667,7 +667,7 @@ export function PaychequeLedger({
                         <button
                           type="button"
                           onClick={() => toggleSort('amount')}
-                          className="inline-flex items-center justify-end gap-1 font-inherit text-inherit hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 rounded-[4px]"
+                          className="inline-flex items-center justify-end gap-1 font-inherit text-inherit hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 rounded-[4px]"
                         >
                           Amount<span aria-hidden="true">{sortGlyph('amount')}</span>
                         </button>
@@ -676,15 +676,15 @@ export function PaychequeLedger({
                   </thead>
                   {monthGroups.map(([ym, ps]) => (
                     <tbody key={ym}>
-                      <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
+                      <tr className="[&>*]:bg-[var(--surface-2)] [&>*]:font-medium [&>*]:border-b-0">
                         <th scope="rowgroup" colSpan={5} className="align-middle">
                           {monthLabel(ym)}{' '}
-                          <span className="text-[var(--color-text-secondary)] font-normal">
+                          <span className="text-[var(--text-muted)] font-normal">
                             · {plural(ps.length, 'paycheque')}
                           </span>
                         </th>
                         <td className="num text-right align-middle">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] text-[17px] font-semibold leading-tight tracking-[-0.01em]">
+                          <span className="num inline-block text-[15px] font-semibold leading-tight tracking-[-0.01em] text-[var(--accent-text)] border-b-2 border-[var(--accent-text)]/65 pb-0.5">
                             {fmt(sumCents(ps))}
                           </span>
                         </td>
@@ -698,8 +698,8 @@ export function PaychequeLedger({
                         return (
                           <tr
                             key={p.id}
-                            className={`transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60 ${
-                              selected.has(p.id) ? 'bg-[var(--color-accent-soft)]' : ''
+                            className={`transition-colors duration-150 hover:bg-[var(--surface-2)]/60 ${
+                              selected.has(p.id) ? 'bg-[var(--accent-soft)]' : ''
                             }`}
                           >
                             <td>
@@ -746,17 +746,17 @@ export function PaychequeLedger({
                                 </span>
                               )}
                             </td>
-                            <td className="text-[var(--color-text-secondary)]">{p.note}</td>
-                            <td className="num text-right text-[var(--color-text-secondary)]">
+                            <td className="text-[var(--text-muted)]">{p.note}</td>
+                            <td className="num text-right text-[var(--text-muted)]">
                               {p.hours ? `${p.hours} h` : ''}
                             </td>
                             <td className="num text-right">
                               {canShowSplit ? (
                                 <button
                                   type="button"
-                                  className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${expandedSplitId === p.id
-                                      ? '!text-[var(--color-text-accent)]'
-                                      : 'hover:!text-[var(--color-text-accent)]'
+                                  className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${expandedSplitId === p.id
+                                      ? '!text-[var(--accent-text)]'
+                                      : 'hover:!text-[var(--accent-text)]'
                                     }`}
                                   aria-expanded={expandedSplitId === p.id}
                                   aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
@@ -771,7 +771,7 @@ export function PaychequeLedger({
                                 <span className="font-medium">{fmt(p.amount_cents)}</span>
                               )}
                               {b.hasGrossBreakdown ? (
-                                <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
+                                <span className="block text-[12px] text-[var(--text-muted)] num mt-0.5">
                                   Gross {fmt(b.effectiveGrossCents)} · -
                                   {((10000 - b.netRetentionBps) / 100).toFixed(1)}% withheld
                                 </span>
@@ -843,7 +843,7 @@ export function PaychequeLedger({
         <div
           role="region"
           aria-label="Bulk actions"
-          className="sticky bottom-3 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-container,12px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] p-3 shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="sticky bottom-3 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-container,12px)] border border-[var(--border)] bg-[var(--surface-popover)] p-3 shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
           <Text type="label" weight="semibold" hasTabularNumbers>
             {plural(selectedCount, 'paycheque')} selected
