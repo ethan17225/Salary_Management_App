@@ -145,13 +145,13 @@ export function AdminAuditView({ logs }: { logs: AuditLogEntry[] }) {
 
       <div className="mt-4">
         <Card padding={0}>
-          <div className="px-4 py-3 border-b border-[var(--color-border)] text-[13px] text-[var(--color-text-secondary)]">
+          <div className="px-4 py-3 border-b border-[var(--border)] text-[13px] text-[var(--text-muted)]">
             Showing{' '}
-            <span className="num text-[var(--color-text-primary)] font-medium">
+            <span className="num text-[var(--text-primary)] font-medium">
               {filteredLogs.length}
             </span>{' '}
             of{' '}
-            <span className="num text-[var(--color-text-primary)] font-medium">
+            <span className="num text-[var(--text-primary)] font-medium">
               {plural(logs.length, 'event')}
             </span>
           </div>
@@ -185,12 +185,12 @@ export function AdminAuditView({ logs }: { logs: AuditLogEntry[] }) {
                   <tbody>
                     {filteredLogs.map((e) => (
                       <tr key={e.id}>
-                        <td className="num text-[12px] text-[var(--color-text-secondary)] whitespace-nowrap align-top">
+                        <td className="num text-[12px] text-[var(--text-muted)] whitespace-nowrap align-top">
                           {formatUtcTimestamp(e.created_at)}
                         </td>
                         <td className="align-top">
                           <div className="text-sm font-medium">{e.actor_email}</div>
-                          <div className="text-[12px] text-[var(--color-text-secondary)]">
+                          <div className="text-[12px] text-[var(--text-muted)]">
                             {e.actor_role}
                           </div>
                         </td>
@@ -205,10 +205,10 @@ export function AdminAuditView({ logs }: { logs: AuditLogEntry[] }) {
                           <div className="text-sm">{e.summary}</div>
                           {Object.keys(e.details).length > 0 ? (
                             <details className="mt-1">
-                              <summary className="text-[12px] text-[var(--color-text-accent)] cursor-pointer">
+                              <summary className="text-[12px] text-[var(--accent-text)] cursor-pointer">
                                 View details
                               </summary>
-                              <pre className="num text-[12px] mt-1 p-2 rounded-[8px] bg-[var(--color-background-muted)] overflow-x-auto">
+                              <pre className="num text-[12px] mt-1 p-2 rounded-[8px] bg-[var(--surface-2)] overflow-x-auto">
                                 {JSON.stringify(e.details, null, 2)}
                               </pre>
                             </details>
@@ -220,12 +220,12 @@ export function AdminAuditView({ logs }: { logs: AuditLogEntry[] }) {
                 </table>
               </div>
 
-              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--border)]">
                 {filteredLogs.map((e) => (
                   <li key={e.id} className="p-4 grid gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <Badge variant="neutral" label={e.action} />
-                      <span className="num text-[12px] text-[var(--color-text-secondary)]">
+                      <span className="num text-[12px] text-[var(--text-muted)]">
                         {formatUtcTimestamp(e.created_at)}
                       </span>
                     </div>

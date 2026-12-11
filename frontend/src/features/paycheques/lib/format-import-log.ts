@@ -46,17 +46,20 @@ export function getLogStatusBadge(
   if (entry.status === 'error') {
     return {
       label: 'Error',
-      className: 'bg-[#fdf1f0] text-down border border-[#f2c8c4]',
+      className:
+        'bg-[var(--destructive-soft)] text-[var(--destructive)] border border-[color-mix(in_srgb,var(--destructive)_28%,transparent)]',
     };
   }
   if (entry.warning_count > 0) {
     return {
       label: `${entry.warning_count} warning${entry.warning_count === 1 ? '' : 's'}`,
-      className: 'bg-[#fef3c7] text-[#92400e] border border-[#fcd34d]',
+      className:
+        'bg-[var(--warning-soft)] text-[var(--warning)] border border-[color-mix(in_srgb,var(--warning)_28%,transparent)]',
     };
   }
   return {
     label: 'OK',
-    className: 'bg-[#f1faf5] text-up border border-[#b8e2c9]',
+    className:
+      'bg-[var(--success-soft)] text-[var(--success)] border border-[color-mix(in_srgb,var(--success)_28%,transparent)]',
   };
 }

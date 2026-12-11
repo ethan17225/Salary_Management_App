@@ -38,7 +38,7 @@ function runStatusBadge(status: BenchmarkRunStatus) {
 
 function ResultCell({ result, field }: { result: BenchmarkResult; field: string }) {
   if (!(field in result.expected)) {
-    return <span className="text-[var(--color-text-secondary)]">·</span>;
+    return <span className="text-[var(--text-muted)]">·</span>;
   }
   const miss = result.misses[field];
   if (!miss) {
@@ -46,8 +46,8 @@ function ResultCell({ result, field }: { result: BenchmarkResult; field: string 
   }
   return (
     <span className="grid">
-      <span className="num font-medium text-[var(--down)]">{formatValue(miss.actual)}</span>
-      <span className="num text-[12px] text-[var(--color-text-secondary)]">
+      <span className="num font-medium text-[var(--destructive)]">{formatValue(miss.actual)}</span>
+      <span className="num text-[12px] text-[var(--text-muted)]">
         expected {formatValue(miss.expected)}
       </span>
     </span>
@@ -153,25 +153,25 @@ export function BenchmarkRunDetailView({
       />
 
       <Card padding={0}>
-        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
-          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Fields right</dt>
+        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+          <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--text-muted)]">Fields right</dt>
             <dd className="num text-[22px] font-semibold mt-1">{formatScore(run)}</dd>
           </div>
           <div className="p-4">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Fields</dt>
+            <dt className="text-[13px] text-[var(--text-muted)]">Fields</dt>
             <dd className="num text-[22px] font-semibold mt-1">
               {run.field_correct}/{run.field_total}
             </dd>
           </div>
-          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Clean files</dt>
+          <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--text-muted)]">Clean files</dt>
             <dd className="num text-[22px] font-semibold mt-1">
               {run.docs_clean}/{run.sample_count}
             </dd>
           </div>
           <div className="p-4">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Duration</dt>
+            <dt className="text-[13px] text-[var(--text-muted)]">Duration</dt>
             <dd className="num text-[22px] font-semibold mt-1">
               {formatDuration(run.duration_ms)}
             </dd>
@@ -223,7 +223,7 @@ export function BenchmarkRunDetailView({
 
       <div className="mt-4">
         <Card padding={0}>
-          <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2 flex-wrap">
+          <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-2 flex-wrap">
             <Heading level={3} accessibilityLevel={2} weight="semibold">
               Results
             </Heading>
@@ -261,13 +261,13 @@ export function BenchmarkRunDetailView({
                     {run.results.map((r) => (
                       <tr
                         key={r.file}
-                        className="hover:bg-[var(--color-background-muted)]/60 transition-colors duration-150"
+                        className="hover:bg-[var(--surface-2)]/60 transition-colors duration-150"
                       >
                         <td className="align-top max-w-[220px]">
                           {r.log_id ? (
                             <Link
                               href={logHref(r.log_id)}
-                              className="font-medium text-[var(--color-text-accent)] hover:underline break-words block"
+                              className="font-medium text-[var(--accent-text)] hover:underline break-words block"
                               title="Open pipeline log"
                             >
                               {r.file}
@@ -275,17 +275,17 @@ export function BenchmarkRunDetailView({
                           ) : (
                             <span className="font-medium break-words block">{r.file}</span>
                           )}
-                          <span className="text-[12px] text-[var(--color-text-secondary)]">
+                          <span className="text-[12px] text-[var(--text-muted)]">
                             {r.parser_used ? PARSER_LABELS[r.parser_used] : 'No parser'} ·{' '}
                             <span className="num">{formatDuration(r.duration_ms)}</span>
                           </span>
                           {r.error ? (
-                            <span className="text-[12px] text-[var(--down)] block mt-1 break-words">
+                            <span className="text-[12px] text-[var(--destructive)] block mt-1 break-words">
                               {r.error}
                             </span>
                           ) : null}
                           {r.warnings.map((w) => (
-                            <span key={w} className="text-[12px] text-[var(--warn)] block mt-1">
+                            <span key={w} className="text-[12px] text-[var(--warning)] block mt-1">
                               {w}
                             </span>
                           ))}
@@ -294,14 +294,14 @@ export function BenchmarkRunDetailView({
                           className={cn(
                             'num align-top text-right font-semibold',
                             r.field_correct === r.field_total && !r.error
-                              ? 'text-[var(--up)]'
-                              : 'text-[var(--down)]'
+                              ? 'text-[var(--success)]'
+                              : 'text-[var(--destructive)]'
                           )}
                         >
                           {r.field_correct}/{r.field_total}
                         </td>
                         {fields.map((f) => (
-                          <td key={f} className={cn('align-top', r.misses[f] && 'bg-red-500/5')}>
+                          <td key={f} className={cn('align-top', r.misses[f] && 'bg-[var(--destructive-soft)]')}>
                             <ResultCell result={r} field={f} />
                           </td>
                         ))}
@@ -311,7 +311,7 @@ export function BenchmarkRunDetailView({
                 </table>
               </div>
 
-              <ul className="lg:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+              <ul className="lg:hidden list-none m-0 p-0 divide-y divide-[var(--border)]">
                 {run.results.map((r) => {
                   const misses = Object.entries(r.misses);
                   return (
@@ -319,7 +319,7 @@ export function BenchmarkRunDetailView({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-medium break-words">{r.file}</p>
-                          <p className="text-[13px] text-[var(--color-text-secondary)]">
+                          <p className="text-[13px] text-[var(--text-muted)]">
                             {r.parser_used ? PARSER_LABELS[r.parser_used] : 'No parser'} ·{' '}
                             <span className="num">{formatDuration(r.duration_ms)}</span>
                           </p>
@@ -328,18 +328,18 @@ export function BenchmarkRunDetailView({
                           className={cn(
                             'num font-semibold shrink-0',
                             misses.length === 0 && !r.error
-                              ? 'text-[var(--up)]'
-                              : 'text-[var(--down)]'
+                              ? 'text-[var(--success)]'
+                              : 'text-[var(--destructive)]'
                           )}
                         >
                           {r.field_correct}/{r.field_total}
                         </span>
                       </div>
                       {r.error ? (
-                        <p className="text-[13px] text-[var(--down)] break-words">{r.error}</p>
+                        <p className="text-[13px] text-[var(--destructive)] break-words">{r.error}</p>
                       ) : null}
                       {misses.length > 0 ? (
-                        <ul className="m-0 pl-4 text-[13px] text-[var(--down)]">
+                        <ul className="m-0 pl-4 text-[13px] text-[var(--destructive)]">
                           {misses.map(([field, miss]) => (
                             <li key={field}>
                               {FIELD_LABELS[field] ?? field}:{' '}
@@ -350,7 +350,7 @@ export function BenchmarkRunDetailView({
                         </ul>
                       ) : null}
                       {r.warnings.map((w) => (
-                        <p key={w} className="text-[13px] text-[var(--warn)]">
+                        <p key={w} className="text-[13px] text-[var(--warning)]">
                           {w}
                         </p>
                       ))}

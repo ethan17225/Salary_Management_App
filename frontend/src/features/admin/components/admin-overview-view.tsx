@@ -74,36 +74,36 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
       </div>
 
       <Card padding={0}>
-        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
-          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Accounts</dt>
+        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+          <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--text-muted)]">Accounts</dt>
             <dd className="num text-[22px] font-semibold mt-1">{users.total}</dd>
-            <dd className="num text-[12px] text-[var(--color-text-secondary)] mt-1">
+            <dd className="num text-[12px] text-[var(--text-muted)] mt-1">
               {users.active} active · {users.suspended} suspended
             </dd>
           </div>
           <div className="p-4">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Platform net volume</dt>
+            <dt className="text-[13px] text-[var(--text-muted)]">Platform net volume</dt>
             <dd className="num text-[22px] font-semibold mt-1">{fmt(finance.total_net_cents)}</dd>
-            <dd className="num text-[12px] text-[var(--color-text-secondary)] mt-1">
+            <dd className="num text-[12px] text-[var(--text-muted)] mt-1">
               {plural(finance.paycheques_total, 'paycheque')} ·{' '}
               {plural(finance.sources_total, 'source')}
             </dd>
           </div>
-          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Import success rate</dt>
-            <dd className="num text-[22px] font-semibold text-[var(--up)] mt-1">
+          <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--text-muted)]">Import success rate</dt>
+            <dd className="num text-[22px] font-semibold text-[var(--success)] mt-1">
               {importSuccessRate}
             </dd>
-            <dd className="num text-[12px] text-[var(--color-text-secondary)] mt-1">
+            <dd className="num text-[12px] text-[var(--text-muted)] mt-1">
               {pipeline.import_logs_ok}/{pipeline.import_logs_total} ok · avg{' '}
               {formatDuration(pipeline.avg_duration_ms)}
             </dd>
           </div>
           <div className="p-4">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Batch field accuracy</dt>
+            <dt className="text-[13px] text-[var(--text-muted)]">Batch field accuracy</dt>
             <dd className="num text-[22px] font-semibold mt-1">{batchAccuracy}</dd>
-            <dd className="num text-[12px] text-[var(--color-text-secondary)] mt-1">
+            <dd className="num text-[12px] text-[var(--text-muted)] mt-1">
               {pipeline.batch_field_correct}/{pipeline.batch_field_total} fields ·{' '}
               {plural(pipeline.batch_runs_total, 'batch')}
             </dd>
@@ -120,30 +120,30 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
             <Button variant="ghost" size="sm" label="Open Users" href="/system/users" />
           </div>
           <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">Admin</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">Admin</dt>
               <dd className="num text-[18px] font-semibold mt-0.5">{users.by_role.ADMIN ?? 0}</dd>
             </div>
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">Developer</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">Developer</dt>
               <dd className="num text-[18px] font-semibold mt-0.5">
                 {users.by_role.DEVELOPER ?? 0}
               </dd>
             </div>
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">User</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">User</dt>
               <dd className="num text-[18px] font-semibold mt-0.5">{users.by_role.USER ?? 0}</dd>
             </div>
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">New (7 days)</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">New (7 days)</dt>
               <dd className="num text-[18px] font-semibold mt-0.5">{users.recent_signups_7d}</dd>
             </div>
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">Google linked</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">Google linked</dt>
               <dd className="num text-[18px] font-semibold mt-0.5">{users.google_linked_count}</dd>
             </div>
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">Allocation rules</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">Allocation rules</dt>
               <dd className="num text-[18px] font-semibold mt-0.5">
                 {finance.allocation_rules_total}
               </dd>
@@ -159,24 +159,24 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
             <Button variant="ghost" size="sm" label="Import Logs" href="/system/import-logs" />
           </div>
           <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">Runs (24h)</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">Runs (24h)</dt>
               <dd className="num text-[18px] font-semibold mt-0.5">{pipeline.import_logs_24h}</dd>
             </div>
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">Errors</dt>
-              <dd className="num text-[18px] font-semibold text-[var(--down)] mt-0.5">
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">Errors</dt>
+              <dd className="num text-[18px] font-semibold text-[var(--destructive)] mt-0.5">
                 {pipeline.import_logs_error}
               </dd>
             </div>
-            <div className="p-3 rounded-[10px] bg-[var(--color-background-muted)]">
-              <dt className="text-[12px] text-[var(--color-text-secondary)]">Gross tracked</dt>
+            <div className="p-3 rounded-[10px] bg-[var(--surface-2)]">
+              <dt className="text-[12px] text-[var(--text-muted)]">Gross tracked</dt>
               <dd className="num text-[16px] font-semibold mt-1">
                 {fmt(finance.total_gross_cents)}
               </dd>
             </div>
           </dl>
-          <div className="mt-3 pt-3 border-t border-[var(--color-border)] flex flex-wrap gap-2">
+          <div className="mt-3 pt-3 border-t border-[var(--border)] flex flex-wrap gap-2">
             {parserEntries.length === 0 ? (
               <Text as="span" type="supporting" color="secondary" size="sm">
                 No parser executions recorded yet.
@@ -192,7 +192,7 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
         <Card padding={0}>
-          <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2">
+          <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-2">
             <Heading level={3} weight="semibold">
               Recent import errors
             </Heading>
@@ -212,13 +212,13 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
               />
             </div>
           ) : (
-            <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+            <ul className="list-none m-0 p-0 divide-y divide-[var(--border)]">
               {recent_errors.map((err) => (
                 <li key={err.id} className="px-5 py-3.5 flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <Link
                       href={`/system/import-logs/${err.id}`}
-                      className="font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-accent)] hover:underline block truncate"
+                      className="font-medium text-[var(--text-primary)] hover:text-[var(--accent-text)] hover:underline block truncate"
                     >
                       #{err.id} · {err.filename ?? err.stage}
                     </Link>
@@ -226,7 +226,7 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
                       {err.error_message || 'Pipeline error'} · {err.user_email ?? `User #${err.user_id}`}
                     </Text>
                   </div>
-                  <span className="num text-[12px] text-[var(--color-text-secondary)] shrink-0">
+                  <span className="num text-[12px] text-[var(--text-muted)] shrink-0">
                     {formatUtcTimestamp(err.created_at)}
                   </span>
                 </li>
@@ -236,7 +236,7 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
         </Card>
 
         <Card padding={0}>
-          <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2">
+          <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-2">
             <Heading level={3} weight="semibold">
               Recent audit trail
             </Heading>
@@ -251,7 +251,7 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
               />
             </div>
           ) : (
-            <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+            <ul className="list-none m-0 p-0 divide-y divide-[var(--border)]">
               {recent_audit_logs.map((a) => (
                 <li key={a.id} className="px-5 py-3.5 flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -263,7 +263,7 @@ export function AdminOverviewView({ overview }: { overview: AdminOverview }) {
                       {a.actor_email} ({a.actor_role})
                     </Text>
                   </div>
-                  <span className="num text-[12px] text-[var(--color-text-secondary)] shrink-0">
+                  <span className="num text-[12px] text-[var(--text-muted)] shrink-0">
                     {formatUtcTimestamp(a.created_at)}
                   </span>
                 </li>

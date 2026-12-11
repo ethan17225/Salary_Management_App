@@ -115,7 +115,7 @@ export function BrandLogo({ size = 36, showWordmark = false, className }: BrandL
       {showWordmark ? (
         <span
           className={cn(
-            'font-semibold tracking-tight leading-none text-[var(--color-text-primary)]',
+            'font-semibold tracking-tight leading-none text-[var(--text-primary)]',
             textSizeClass
           )}
         >

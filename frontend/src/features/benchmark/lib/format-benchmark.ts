@@ -22,9 +22,20 @@ export const FIELD_LABELS: Record<string, string> = {
 export const FIELD_ORDER = Object.keys(FIELD_LABELS);
 
 const STATUS_BADGES: Record<BenchmarkRunStatus, { label: string; className: string }> = {
-  running: { label: 'Running', className: 'bg-surface text-ink border border-line' },
-  ok: { label: 'Finished', className: 'bg-[#f1faf5] text-up border border-[#b8e2c9]' },
-  error: { label: 'Failed', className: 'bg-[#fdf1f0] text-down border border-[#f2c8c4]' },
+  running: {
+    label: 'Running',
+    className: 'bg-[var(--surface-2)] text-[var(--text-primary)] border border-[var(--border)]',
+  },
+  ok: {
+    label: 'Finished',
+    className:
+      'bg-[var(--success-soft)] text-[var(--success)] border border-[color-mix(in_srgb,var(--success)_28%,transparent)]',
+  },
+  error: {
+    label: 'Failed',
+    className:
+      'bg-[var(--destructive-soft)] text-[var(--destructive)] border border-[color-mix(in_srgb,var(--destructive)_28%,transparent)]',
+  },
 };
 
 export function getRunStatusBadge(status: BenchmarkRunStatus) {

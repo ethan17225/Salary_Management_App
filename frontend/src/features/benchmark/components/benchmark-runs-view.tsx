@@ -167,23 +167,23 @@ export function BenchmarkRunsView({
 
       <div className="mb-4">
         <Card padding={0}>
-          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
-            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Batches</dt>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+            <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--text-muted)]">Batches</dt>
               <dd className="num text-[22px] font-semibold mt-1">{metrics.total}</dd>
             </div>
             <div className="p-4">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Latest score</dt>
+              <dt className="text-[13px] text-[var(--text-muted)]">Latest score</dt>
               <dd className="num text-[22px] font-semibold mt-1">
                 {metrics.latest ? formatScore(metrics.latest) : '—'}
               </dd>
             </div>
-            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Best score</dt>
-              <dd className="num text-[22px] font-semibold text-[var(--up)] mt-1">
+            <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--text-muted)]">Best score</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--success)] mt-1">
                 {metrics.best ? formatScore(metrics.best) : '—'}
                 {metrics.best ? (
-                  <span className="text-[13px] text-[var(--color-text-secondary)] font-normal">
+                  <span className="text-[13px] text-[var(--text-muted)] font-normal">
                     {' '}
                     · #{metrics.best.id}
                   </span>
@@ -191,7 +191,7 @@ export function BenchmarkRunsView({
               </dd>
             </div>
             <div className="p-4">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Running now</dt>
+              <dt className="text-[13px] text-[var(--text-muted)]">Running now</dt>
               <dd className="num text-[22px] font-semibold mt-1">{metrics.running}</dd>
             </div>
           </dl>
@@ -250,13 +250,13 @@ export function BenchmarkRunsView({
 
       <div className="mt-4">
         <Card padding={0}>
-          <div className="px-4 py-3 border-b border-[var(--color-border)] text-[13px] text-[var(--color-text-secondary)]">
+          <div className="px-4 py-3 border-b border-[var(--border)] text-[13px] text-[var(--text-muted)]">
             Showing{' '}
-            <span className="num text-[var(--color-text-primary)] font-medium">
+            <span className="num text-[var(--text-primary)] font-medium">
               {filteredRuns.length}
             </span>{' '}
             of{' '}
-            <span className="num text-[var(--color-text-primary)] font-medium">
+            <span className="num text-[var(--text-primary)] font-medium">
               {plural(runs.length, 'batch')}
             </span>
           </div>
@@ -278,7 +278,7 @@ export function BenchmarkRunsView({
                 }
               />
               {runs.length === 0 ? (
-                <code className="num text-[13px] bg-[var(--color-background-muted)] border border-[var(--color-border)] rounded-[var(--radius-element,10px)] px-3 py-2 break-all">
+                <code className="num text-[13px] bg-[var(--surface-2)] border border-[var(--border)] rounded-[var(--radius-element,10px)] px-3 py-2 break-all">
                   {RUN_COMMAND}
                 </code>
               ) : null}
@@ -312,22 +312,22 @@ export function BenchmarkRunsView({
                       return (
                         <tr
                           key={run.id}
-                          className="hover:bg-[var(--color-background-muted)]/60 transition-colors duration-150"
+                          className="hover:bg-[var(--surface-2)]/60 transition-colors duration-150"
                         >
                           <td className="align-top max-w-[240px]">
                             <Link
                               href={href}
-                              className="num text-sm font-medium text-[var(--color-text-accent)] hover:underline"
+                              className="num text-sm font-medium text-[var(--accent-text)] hover:underline"
                             >
                               #{run.id}
                             </Link>
                             <Link
                               href={href}
-                              className="text-sm text-[var(--color-text-primary)] mt-0.5 break-words block hover:text-[var(--color-text-accent)] hover:underline"
+                              className="text-sm text-[var(--text-primary)] mt-0.5 break-words block hover:text-[var(--accent-text)] hover:underline"
                             >
                               {run.label ?? plural(run.sample_count, 'file')}
                             </Link>
-                            <div className="num text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                            <div className="num text-[12px] text-[var(--text-muted)] mt-0.5">
                               {formatUtcTimestamp(run.created_at)}
                             </div>
                           </td>
@@ -335,7 +335,7 @@ export function BenchmarkRunsView({
                             <div className="text-sm font-medium truncate">
                               {run.user_name ?? `User #${run.user_id}`}
                             </div>
-                            <div className="text-[12px] text-[var(--color-text-secondary)] truncate">
+                            <div className="text-[12px] text-[var(--text-muted)] truncate">
                               {run.user_email ?? `ID ${run.user_id}`}
                             </div>
                           </td>
@@ -344,14 +344,14 @@ export function BenchmarkRunsView({
                               {run.vision_model ?? `${run.ocr_runtime ?? 'docker'} runtime`}
                             </div>
                             {run.prompt_sha256 ? (
-                              <div className="num text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                              <div className="num text-[12px] text-[var(--text-muted)] mt-0.5">
                                 prompt {shortHash(run.prompt_sha256)}
                               </div>
                             ) : null}
                           </td>
                           <td className="num align-top text-right">
                             <div className="font-medium">{formatScore(run)}</div>
-                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                            <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
                               {run.field_correct}/{run.field_total}
                             </div>
                           </td>
@@ -401,7 +401,7 @@ export function BenchmarkRunsView({
                 </table>
               </div>
 
-              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--border)]">
                 {filteredRuns.map((run) => {
                   const href = withYearQuery(`/system/batch-logs/${run.id}`, yearParam);
                   const badge = runStatusBadge(run.status);
@@ -411,7 +411,7 @@ export function BenchmarkRunsView({
                         <div className="min-w-0">
                           <Link
                             href={href}
-                            className="num text-sm font-medium text-[var(--color-text-accent)] hover:underline"
+                            className="num text-sm font-medium text-[var(--accent-text)] hover:underline"
                           >
                             #{run.id}
                           </Link>
@@ -424,8 +424,8 @@ export function BenchmarkRunsView({
                         </div>
                         <Badge variant={badge.variant} label={badge.label} />
                       </div>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--color-text-secondary)]">
-                        <span className="num text-[var(--color-text-primary)] font-medium">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--text-muted)]">
+                        <span className="num text-[var(--text-primary)] font-medium">
                           {formatScore(run)}
                         </span>
                         <span className="num">

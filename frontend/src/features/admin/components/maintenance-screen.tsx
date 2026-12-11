@@ -45,7 +45,7 @@ export function MaintenanceScreen({
   return (
     <main
       id="main"
-      className="min-h-dvh flex items-center justify-center px-4 py-10 bg-[var(--color-background-body)]"
+      className="min-h-dvh flex items-center justify-center px-4 py-10 bg-[var(--surface-0)]"
     >
       <div className="w-full max-w-[460px]">
         <div className="flex justify-center mb-6">

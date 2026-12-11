@@ -113,7 +113,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <Theme theme={themes[defaultThemeSlug]} mode={mode}>
         <LinkProvider component={Link}>
           <LayerProvider>
-            <div className="min-h-dvh bg-[var(--color-background-body)] text-[var(--color-text-primary)]">
+            <div className="min-h-dvh bg-[var(--surface-0)] text-[var(--text-primary)]">
               {children}
             </div>
           </LayerProvider>

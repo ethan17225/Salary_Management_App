@@ -166,22 +166,22 @@ export function AdminInspectorView({
         <>
           <div className="mt-4">
             <Card padding={0}>
-              <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
-                <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-                  <dt className="text-[13px] text-[var(--color-text-secondary)]">Account</dt>
+              <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+                <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+                  <dt className="text-[13px] text-[var(--text-muted)]">Account</dt>
                   <dd className="text-[16px] font-semibold mt-1 truncate">{target.name}</dd>
-                  <dd className="text-[12px] text-[var(--color-text-secondary)] truncate mt-0.5">
+                  <dd className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
                     {target.email} · {target.role}
                   </dd>
                 </div>
                 <div className="p-4">
-                  <dt className="text-[13px] text-[var(--color-text-secondary)]">Net volume</dt>
+                  <dt className="text-[13px] text-[var(--text-muted)]">Net volume</dt>
                   <dd className="num text-[22px] font-semibold mt-1">
                     {fmt(target.total_net_cents)}
                   </dd>
                 </div>
-                <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-                  <dt className="text-[13px] text-[var(--color-text-secondary)]">
+                <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+                  <dt className="text-[13px] text-[var(--text-muted)]">
                     Sources & cheques
                   </dt>
                   <dd className="num text-[18px] font-semibold mt-1">
@@ -189,7 +189,7 @@ export function AdminInspectorView({
                   </dd>
                 </div>
                 <div className="p-4">
-                  <dt className="text-[13px] text-[var(--color-text-secondary)]">Telemetry</dt>
+                  <dt className="text-[13px] text-[var(--text-muted)]">Telemetry</dt>
                   <dd className="num text-[18px] font-semibold mt-1">
                     {target.import_logs_count} logs · {target.batch_logs_count} batches
                   </dd>
@@ -291,7 +291,7 @@ export function AdminInspectorView({
           {tab === 'paycheques' ? (
             <Card padding={0} className="mt-4">
               {workspace.paycheques_total > workspace.paycheques.length ? (
-                <div className="px-4 py-2.5 border-b border-[var(--color-border)] text-[13px] text-[var(--color-text-secondary)]">
+                <div className="px-4 py-2.5 border-b border-[var(--border)] text-[13px] text-[var(--text-muted)]">
                   Showing newest {workspace.paycheques.length} of{' '}
                   {plural(workspace.paycheques_total, 'paycheque')}.
                 </div>
@@ -325,7 +325,7 @@ export function AdminInspectorView({
                           <td className="num">#{p.id}</td>
                           <td className="num">{p.paid_on}</td>
                           <td className="num">#{p.source_id}</td>
-                          <td className="text-[var(--color-text-secondary)]">{p.note || '—'}</td>
+                          <td className="text-[var(--text-muted)]">{p.note || '—'}</td>
                           <td className="num text-right font-medium">{fmt(p.amount_cents)}</td>
                           <td className="text-right">
                             <Button
@@ -355,7 +355,7 @@ export function AdminInspectorView({
           {tab === 'allocations' ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
               <Card padding={0}>
-                <div className="px-4 py-3 border-b border-[var(--color-border)] font-semibold">
+                <div className="px-4 py-3 border-b border-[var(--border)] font-semibold">
                   Allocation rules ({workspace.allocations.length})
                 </div>
                 {workspace.allocations.length === 0 ? (
@@ -410,7 +410,7 @@ export function AdminInspectorView({
               </Card>
 
               <Card padding={0}>
-                <div className="px-4 py-3 border-b border-[var(--color-border)] font-semibold">
+                <div className="px-4 py-3 border-b border-[var(--border)] font-semibold">
                   User settings ({Object.keys(workspace.settings).length})
                 </div>
                 {Object.keys(workspace.settings).length === 0 ? (
@@ -450,7 +450,7 @@ export function AdminInspectorView({
           {tab === 'telemetry' ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
               <Card padding={0}>
-                <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
                   <span className="font-semibold">Recent import logs</span>
                   <Button
                     variant="ghost"
@@ -464,17 +464,17 @@ export function AdminInspectorView({
                     <EmptyState isCompact title="No import logs" />
                   </div>
                 ) : (
-                  <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+                  <ul className="list-none m-0 p-0 divide-y divide-[var(--border)]">
                     {workspace.recent_import_logs.map((l) => (
                       <li key={l.id} className="px-4 py-3 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <Link
                             href={`/system/import-logs/${l.id}`}
-                            className="font-medium text-[var(--color-text-accent)] hover:underline block truncate"
+                            className="font-medium text-[var(--accent-text)] hover:underline block truncate"
                           >
                             #{l.id} · {l.filename ?? l.stage}
                           </Link>
-                          <span className="num text-[12px] text-[var(--color-text-secondary)]">
+                          <span className="num text-[12px] text-[var(--text-muted)]">
                             {formatUtcTimestamp(l.created_at)} · {formatDuration(l.duration_ms)}
                           </span>
                         </div>
@@ -489,7 +489,7 @@ export function AdminInspectorView({
               </Card>
 
               <Card padding={0}>
-                <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
                   <span className="font-semibold">Recent batch logs</span>
                   <Button variant="ghost" size="sm" label="Open all" href="/system/batch-logs" />
                 </div>
@@ -498,17 +498,17 @@ export function AdminInspectorView({
                     <EmptyState isCompact title="No batch logs" />
                   </div>
                 ) : (
-                  <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+                  <ul className="list-none m-0 p-0 divide-y divide-[var(--border)]">
                     {workspace.recent_batch_logs.map((b) => (
                       <li key={b.id} className="px-4 py-3 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <Link
                             href={`/system/batch-logs/${b.id}`}
-                            className="font-medium text-[var(--color-text-accent)] hover:underline block truncate"
+                            className="font-medium text-[var(--accent-text)] hover:underline block truncate"
                           >
                             #{b.id} · {b.label ?? plural(b.sample_count, 'file')}
                           </Link>
-                          <span className="num text-[12px] text-[var(--color-text-secondary)]">
+                          <span className="num text-[12px] text-[var(--text-muted)]">
                             {b.field_correct}/{b.field_total} fields ·{' '}
                             {formatDuration(b.duration_ms)}
                           </span>
