@@ -1,14 +1,30 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Card } from '@astryxdesign/core/Card';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { useDialogs } from '@/components/ui/dialog-provider';
+import { PaychequeSplitBreakdown } from '@/features/paycheques/components/paycheque-split-breakdown';
+import { rulesForSource, type AllocationRule } from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { cn, dateLabel, fmt, monthLabel, plural, sumCents } from '@/lib/utils';
+import {
+  copyTextToClipboard,
+  dateLabel,
+  matchesPaychequeSearch,
+  monthLabel,
+  plural,
+  sumCents,
+} from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface SourcePaychequeLedgerProps {
   source: Source;
   srcPs: Paycheque[];
+  allocations?: AllocationRule[];
   srcAvg: number;
   srcIsAll: boolean;
   srcYear: 'all' | number;
@@ -18,24 +34,49 @@ interface SourcePaychequeLedgerProps {
 export function SourcePaychequeLedger({
   source,
   srcPs,
+  allocations = [],
   srcAvg,
   srcIsAll,
   srcYear,
   initialSearch = '',
 }: SourcePaychequeLedgerProps) {
+  const { fmt } = useMoney();
   const [srcSearch, setSrcSearch] = useState(initialSearch);
-  const { openPaychequeDialog } = useDialogs();
+  const [expandedSplitId, setExpandedSplitId] = useState<number | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { openPaychequeDialog, toast } = useDialogs();
+  const hasActiveAllocations = useMemo(
+    () =>
+      rulesForSource(allocations, source.id).some(
+        (r) => Boolean(r.active) && ((r.weight_bps ?? 0) > 0 || (r.fixed_cents ?? 0) > 0)
+      ),
+    [allocations, source.id]
+  );
+
+  async function copyCents(key: string, cents: number) {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    const ok = await copyTextToClipboard((cents / 100).toFixed(2));
+    if (ok) {
+      setCopiedKey(key);
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedKey((cur) => (cur === key ? null : cur));
+      }, 1600);
+    } else {
+      toast('Could not copy to clipboard');
+    }
+  }
 
   const srcFilteredRows = useMemo(() => {
-    const q = srcSearch.trim().toLowerCase();
+    const trimmed = srcSearch.trim();
+    if (!trimmed) return srcPs;
+    const q = trimmed.toLowerCase();
     return srcPs.filter(
       (p) =>
-        !q ||
-        `${p.note} ${(p.amount_cents / 100).toFixed(2)} ${p.paid_on} ${dateLabel(p.paid_on)}`
-          .toLowerCase()
-          .includes(q)
+        matchesPaychequeSearch(p, source.name, trimmed) ||
+        dateLabel(p.paid_on).toLowerCase().includes(q)
     );
-  }, [srcPs, srcSearch]);
+  }, [srcPs, srcSearch, source.name]);
 
   const srcMonthGroups = useMemo(() => {
     const g = new Map<string, Paycheque[]>();
@@ -51,160 +92,208 @@ export function SourcePaychequeLedger({
   const totalHours = srcFilteredRows.reduce((t, p) => t + (p.hours || 0), 0);
 
   return (
-    <div className="card overflow-x-auto p-0 mt-4">
-      <div className="flex items-center justify-between gap-4 flex-wrap pt-5 px-[22px] pb-4 border-b border-line">
-        <div>
-          <h2 className="text-[17px] font-medium tracking-[-0.01em]">
-            Paycheques from {source.name}
-          </h2>
-          <p className="text-sm text-muted mt-0.5">
-            {plural(srcFilteredRows.length, 'paycheque')} in {srcIsAll ? 'all years' : srcYear} ·
-            click any date to edit
-          </p>
+    <div className="mt-4">
+      <Card padding={0}>
+        <div className="flex items-center justify-between gap-4 flex-wrap p-5 border-b border-[var(--color-border)]">
+          <div>
+            <Heading level={3} accessibilityLevel={2} weight="semibold">
+              Paycheques from {source.name}
+            </Heading>
+            <Text as="p" type="supporting" color="secondary">
+              {plural(srcFilteredRows.length, 'paycheque')} in {srcIsAll ? 'all years' : srcYear} ·
+              click any date to edit
+            </Text>
+          </div>
+          <div className="w-full sm:w-[280px]">
+            <TextInput
+              type="search"
+              label={`Search ${source.name} paycheques`}
+              isLabelHidden
+              startIcon="search"
+              hasClear
+              htmlName="q"
+              autoComplete="off"
+              enterKeyHint="search"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
+              placeholder="Search notes, dates, or amounts…"
+              value={srcSearch}
+              onChange={setSrcSearch}
+              width="100%"
+            />
+          </div>
         </div>
-        <div className="flex-[0_1_320px] min-w-[220px]">
-          <input
-            type="search"
-            name="q"
-            autoComplete="off"
-            placeholder="Search notes, dates, or amounts…"
-            aria-label={`Search ${source.name} paycheques`}
-            value={srcSearch}
-            onChange={(e) => setSrcSearch(e.target.value)}
-          />
-        </div>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Note</th>
-            <th scope="col" className="num text-right">
-              Hours
-            </th>
-            <th scope="col" className="num text-right">
-              vs. Avg
-            </th>
-            <th scope="col" className="num text-right">
-              Amount
-            </th>
-          </tr>
-        </thead>
-        {srcMonthGroups.length ? (
-          srcMonthGroups.map(([ym, ps]) => {
-            const mHrs = ps.reduce((t, p) => t + (p.hours || 0), 0);
-            return (
-              <tbody key={ym}>
-                <tr className="[&>*]:bg-surface [&>*]:font-medium [&>*]:border-b-0">
-                  <th scope="rowgroup" colSpan={2}>
-                    {monthLabel(ym)}{' '}
-                    <span className="text-muted font-normal">· {plural(ps.length, 'paycheque')}</span>
-                  </th>
-                  <td className="num text-right text-muted">
-                    {mHrs ? `${+mHrs.toFixed(2)} h` : ''}
-                  </td>
-                  <td />
-                  <td className="num text-right">{fmt(sumCents(ps))}</td>
-                </tr>
-                {ps.map((p) => {
-                  const diff = p.amount_cents - srcAvg;
-                  const pctDiff = srcAvg ? Math.round((diff / srcAvg) * 100) : 0;
-                  const b = computePaychequeBreakdown(p, source);
-                  return (
-                    <tr
-                      key={p.id}
-                      className="transition-colors duration-150 hover:bg-[#f4f8f9]"
-                    >
-                      <td>
-                        <button
-                          className="link"
-                          type="button"
-                          aria-label={`Edit ${source.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
-                          onClick={() => openPaychequeDialog(p)}
-                        >
-                          {dateLabel(p.paid_on, {
-                            weekday: 'short',
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}
-                        </button>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={`Paycheques from ${source.name}`}
+          className="overflow-x-auto payday-scroll"
+        >
+          <table className="payday-table">
+            <caption className="sr-only">Paycheques from {source.name}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Note</th>
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Hours
+                </th>
+                <th scope="col" className="text-right whitespace-nowrap">
+                  vs. Avg
+                </th>
+                <th scope="col" className="text-right whitespace-nowrap">
+                  Amount
+                </th>
+              </tr>
+            </thead>
+            {srcMonthGroups.length ? (
+              srcMonthGroups.map(([ym, ps]) => {
+                const mHrs = ps.reduce((t, p) => t + (p.hours || 0), 0);
+                return (
+                  <tbody key={ym}>
+                    <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
+                      <th scope="rowgroup" colSpan={2}>
+                        {monthLabel(ym)}{' '}
+                        <span className="text-[var(--color-text-secondary)] font-normal">
+                          · {plural(ps.length, 'paycheque')}
+                        </span>
+                      </th>
+                      <td className="num text-right text-[var(--color-text-secondary)]">
+                        {mHrs ? `${+mHrs.toFixed(2)} h` : ''}
                       </td>
-                      <td className="text-muted">{p.note || '—'}</td>
-                      <td className="num text-right text-muted">
-                        {p.hours ? (
-                          <span>
-                            {p.hours} h{' '}
-                            <small className="text-xs text-muted ml-1">
-                              ({fmt(p.amount_cents / p.hours)}/h net
-                              {b.hasGrossBreakdown && b.grossHourlyCents
-                                ? ` · ${fmt(b.grossHourlyCents)}/h gross`
-                                : ''}
-                              )
-                            </small>
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="num text-right">
-                        {Math.abs(pctDiff) < 1 ? (
-                          <span className="inline-block font-mono font-medium text-xs leading-[1.2] py-[3px] px-2 rounded-full bg-surface text-muted">
-                            Avg
-                          </span>
-                        ) : (
-                          <span
-                            className={cn(
-                              'inline-block font-mono font-medium text-xs leading-[1.2] py-[3px] px-2 rounded-full',
-                              diff > 0 ? 'bg-[#e6f4ed] text-up' : 'bg-[#fceceb] text-down'
-                            )}
-                          >
-                            {diff > 0 ? '+' : ''}
-                            {pctDiff}%
-                          </span>
-                        )}
-                      </td>
-                      <td className="num text-right">
-                        {fmt(p.amount_cents)}
-                        {b.hasGrossBreakdown ? (
-                          <span className="block text-xs text-muted font-mono mt-0.5">
-                            Gross {fmt(b.effectiveGrossCents)} · -
-                            {((10000 - b.netRetentionBps) / 100).toFixed(1)}% withheld
-                          </span>
-                        ) : null}
-                        {b.contractorTaxReserveCents > 0 ? (
-                          <span className="pill-reserve">
-                            Reserve {fmt(b.contractorTaxReserveCents)}
-                          </span>
-                        ) : null}
-                      </td>
+                      <td />
+                      <td className="num text-right">{fmt(sumCents(ps))}</td>
                     </tr>
-                  );
-                })}
+                    {ps.map((p) => {
+                      const diff = p.amount_cents - srcAvg;
+                      const pctDiff = srcAvg ? Math.round((diff / srcAvg) * 100) : 0;
+                      const b = computePaychequeBreakdown(p, source);
+                      const hasSnapshots = Boolean(p.splits && p.splits.length > 0);
+                      const canShowSplit =
+                        hasSnapshots || hasActiveAllocations || b.contractorTaxReserveCents > 0;
+                      return (
+                        <tr
+                          key={p.id}
+                          className="transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60"
+                        >
+                          <td>
+                            <button
+                              className="payday-link"
+                              type="button"
+                              aria-label={`Edit ${source.name} paycheque on ${dateLabel(p.paid_on)} for ${fmt(p.amount_cents)}`}
+                              onClick={() => openPaychequeDialog(p)}
+                            >
+                              {dateLabel(p.paid_on, {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
+                            </button>
+                          </td>
+                          <td className="text-[var(--color-text-secondary)]">{p.note || '—'}</td>
+                          <td className="num text-right text-[var(--color-text-secondary)]">
+                            {p.hours ? (
+                              <span>
+                                {p.hours} h{' '}
+                                <small className="text-[12px] text-[var(--color-text-secondary)] ml-1">
+                                  ({fmt(p.amount_cents / p.hours)}/h net
+                                  {b.hasGrossBreakdown && b.grossHourlyCents
+                                    ? ` · ${fmt(b.grossHourlyCents)}/h gross`
+                                    : ''}
+                                  )
+                                </small>
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="num text-right">
+                            {Math.abs(pctDiff) < 1 ? (
+                              <Badge label="Avg" />
+                            ) : (
+                              <Badge
+                                variant={diff > 0 ? 'success' : 'error'}
+                                label={`${diff > 0 ? '+' : ''}${pctDiff}%`}
+                              />
+                            )}
+                          </td>
+                          <td className="num text-right">
+                            {canShowSplit ? (
+                              <button
+                                type="button"
+                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${
+                                  expandedSplitId === p.id
+                                    ? '!text-[var(--color-text-accent)]'
+                                    : 'hover:!text-[var(--color-text-accent)]'
+                                }`}
+                                aria-expanded={expandedSplitId === p.id}
+                                aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
+                                title={expandedSplitId === p.id ? 'Hide split' : 'Show split'}
+                                onClick={() =>
+                                  setExpandedSplitId((prev) => (prev === p.id ? null : p.id))
+                                }
+                              >
+                                {fmt(p.amount_cents)}
+                              </button>
+                            ) : (
+                              <span className="font-medium">{fmt(p.amount_cents)}</span>
+                            )}
+                            {b.hasGrossBreakdown ? (
+                              <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
+                                Gross {fmt(b.effectiveGrossCents)} · -
+                                {((10000 - b.netRetentionBps) / 100).toFixed(1)}% withheld
+                              </span>
+                            ) : null}
+                            {b.contractorTaxReserveCents > 0 ? (
+                              <div className="mt-1 flex justify-end">
+                                <Badge
+                                  variant="warning"
+                                  label={`Reserve ${fmt(b.contractorTaxReserveCents)}`}
+                                />
+                              </div>
+                            ) : null}
+                            {canShowSplit && expandedSplitId === p.id ? (
+                              <PaychequeSplitBreakdown
+                                paycheque={p}
+                                breakdown={b}
+                                allocations={allocations}
+                                copiedKey={copiedKey}
+                                onCopy={(key, cents) => copyCents(key, cents)}
+                              />
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                );
+              })
+            ) : (
+              <tbody>
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="text-center text-[var(--color-text-secondary)] py-12 px-4"
+                  >
+                    No paycheques match this filter.
+                  </td>
+                </tr>
               </tbody>
-            );
-          })
-        ) : (
-          <tbody>
-            <tr>
-              <td colSpan={5} className="text-center text-muted py-12 px-4">
-                No paycheques match this filter.
-              </td>
-            </tr>
-          </tbody>
-        )}
-        <tfoot>
-          <tr>
-            <th colSpan={2}>{plural(srcFilteredRows.length, 'paycheque')}</th>
-            <td className="num text-right text-muted">
-              {totalHours ? `${+totalHours.toFixed(2)} h` : ''}
-            </td>
-            <td />
-            <td className="num text-right">{fmt(sumCents(srcFilteredRows))}</td>
-          </tr>
-        </tfoot>
-      </table>
+            )}
+            <tfoot>
+              <tr>
+                <th colSpan={2}>{plural(srcFilteredRows.length, 'paycheque')}</th>
+                <td className="num text-right text-[var(--color-text-secondary)]">
+                  {totalHours ? `${+totalHours.toFixed(2)} h` : ''}
+                </td>
+                <td />
+                <td className="num text-right">{fmt(sumCents(srcFilteredRows))}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
     </div>
   );
 }
-

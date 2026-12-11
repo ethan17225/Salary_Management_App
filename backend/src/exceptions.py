@@ -1,7 +1,31 @@
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+
+def _extract_sqlstate(exc: IntegrityError) -> str | None:
+    candidates = (
+        exc.orig,
+        getattr(exc.orig, "__cause__", None),
+        getattr(exc.orig, "__context__", None),
+    )
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        code = getattr(candidate, "sqlstate", None) or getattr(candidate, "pgcode", None)
+        if isinstance(code, str) and code:
+            return code
+    return None
+
+
+def is_unique_violation(exc: IntegrityError) -> bool:
+    return _extract_sqlstate(exc) == "23505" or "UNIQUE" in str(exc.orig).upper()
+
+
+def is_fk_violation(exc: IntegrityError) -> bool:
+    return _extract_sqlstate(exc) == "23503" or "FOREIGN KEY" in str(exc.orig).upper()
 
 
 class AppError(Exception):
@@ -27,6 +51,21 @@ class ConflictError(AppError):
 class BadRequestError(AppError):
     status_code = status.HTTP_400_BAD_REQUEST
     detail = "Invalid request"
+
+
+class UnauthorizedError(AppError):
+    status_code = status.HTTP_401_UNAUTHORIZED
+    detail = "Authentication required."
+
+
+class ForbiddenError(AppError):
+    status_code = status.HTTP_403_FORBIDDEN
+    detail = "You do not have permission to perform this action."
+
+
+class ServiceUnavailableError(AppError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    detail = "Service is temporarily unavailable for maintenance."
 
 
 def register_exception_handlers(app: FastAPI) -> None:

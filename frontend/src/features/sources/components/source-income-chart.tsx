@@ -2,11 +2,13 @@
 
 import { Chart } from 'chart.js';
 import { useEffect, useRef } from 'react';
+import { useThemeMode } from '@/app/providers';
 import {
   configureChartDefaults,
   getChartMonths,
 } from '@/features/overview/components/overview-charts';
-import { formatDollars, plural, shortCurrency, sumCents } from '@/lib/utils';
+import { plural, sumCents } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface SourceIncomeChartProps {
@@ -24,11 +26,13 @@ export function SourceIncomeChart({
   srcYear,
   srcTimeline,
 }: SourceIncomeChartProps) {
+  const { formatDollars, shortCurrency } = useMoney();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { resolvedMode } = useThemeMode();
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    configureChartDefaults();
+    configureChartDefaults(resolvedMode);
     const { monthKeys, monthLabels } = getChartMonths(srcIsAll, srcYear, srcTimeline);
     const monthBuckets = monthKeys.map((ym) => srcPs.filter((p) => p.paid_on.startsWith(ym)));
 
@@ -69,12 +73,11 @@ export function SourceIncomeChart({
       },
     });
     return () => chart.destroy();
-  }, [source, srcPs, srcIsAll, srcYear, srcTimeline]);
+  }, [source, srcPs, srcIsAll, srcYear, srcTimeline, resolvedMode, formatDollars, shortCurrency]);
 
   return (
-    <div className="relative h-[330px]">
+    <div className="relative h-[320px]">
       <canvas ref={canvasRef} role="img" aria-label={`Monthly income chart for ${source.name}`} />
     </div>
   );
 }
-

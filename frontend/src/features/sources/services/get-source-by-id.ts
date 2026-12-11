@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { db } from '@/lib/db';
+import { getUserTodayIso } from '@/lib/today';
 import {
   buildTimelineMonths,
   computeUpcomingPaydays,
@@ -15,7 +16,7 @@ export const getSourceById = cache(
   async (id: number, yearParam?: string): Promise<SourceDetailData | null> => {
     if (!Number.isFinite(id) || id <= 0) return null;
 
-    const state = await db.getState();
+    const [state, today] = await Promise.all([db.getState(), getUserTodayIso()]);
     const source = state.sources.find((s) => s.id === id);
     if (!source) return null;
 
@@ -23,7 +24,8 @@ export const getSourceById = cache(
     const { curYear, ...yearSlice } = computeSourceYearSlice(
       srcAllPs,
       state.paycheques,
-      yearParam
+      yearParam,
+      today
     );
 
     let weekday: string | null = null;
@@ -35,7 +37,7 @@ export const getSourceById = cache(
         counts[w] = (counts[w] || 0) + 1;
       });
       weekday = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-      const asc = [...srcAllPs].reverse();
+      const asc = srcAllPs.toReversed();
       const gaps = asc
         .slice(1)
         .map((p, i) => diffDays(asc[i].paid_on, p.paid_on))
@@ -50,6 +52,7 @@ export const getSourceById = cache(
     return {
       source,
       allPaycheques: state.paycheques,
+      allocations: state.allocations,
       srcAllPs,
       ...yearSlice,
       srcCadence: { weekday, gap },

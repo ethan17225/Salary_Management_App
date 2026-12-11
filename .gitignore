@@ -22,6 +22,9 @@ node_modules/
 out/
 *.tsbuildinfo
 
+# Private benchmark samples (real paystubs/cheques) for scripts.run_benchmark
+/benchmarks/
+
 # Environment Variables
 .env
 .env.*

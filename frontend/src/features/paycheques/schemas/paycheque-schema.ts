@@ -4,11 +4,11 @@ const optionalMoneySchema = z
   .union([z.string(), z.number(), z.null(), z.undefined()])
   .transform((val) => {
     if (val === null || val === undefined || String(val).trim() === '') return null;
-    const num = Number(String(val).replace(/[$,]/g, ''));
+    const num = Number(String(val).replace(/[$€£,\s]/g, ''));
     return Number.isFinite(num) ? Math.round(num * 100) / 100 : Number.NaN;
   })
   .refine((val) => val === null || (!Number.isNaN(val) && val >= 0), {
-    message: 'Must be a valid non-negative dollar amount',
+    message: 'Must be a valid non-negative amount',
   });
 
 export const savePaychequeSchema = z
@@ -17,7 +17,7 @@ export const savePaychequeSchema = z
     source_id: z.coerce.number().int().positive('Pick a source'),
     amount: z
       .union([z.string(), z.number()])
-      .transform((v) => String(v).replace(/[,$]/g, '').trim())
+      .transform((v) => String(v).replace(/[$€£,\s]/g, '').trim())
       .refine(
         (v) => {
           const n = Number(v);
@@ -28,6 +28,7 @@ export const savePaychequeSchema = z
     gross: optionalMoneySchema.optional().default(null),
     tax: optionalMoneySchema.optional().default(null),
     deductions: optionalMoneySchema.optional().default(null),
+    reimbursement: optionalMoneySchema.optional().default(null),
     paid_on: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must look like 2026-11-08')
@@ -54,8 +55,18 @@ export const savePaychequeSchema = z
       .default(''),
   })
   .superRefine((data, ctx) => {
-    const net = Number(data.amount);
-    if (data.gross !== null && data.gross < net) {
+    const toCents = (n: number) => Math.round(n * 100);
+    // Reimbursements aren't income; compare gross against earned take-home in integer cents.
+    const earnedNetCents = toCents(Number(data.amount)) - toCents(data.reimbursement ?? 0);
+    if (earnedNetCents <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reimbursement'],
+        message: 'Reimbursements must be less than take-home pay.',
+      });
+      return;
+    }
+    if (data.gross !== null && toCents(data.gross) < earnedNetCents) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['gross'],
@@ -64,7 +75,8 @@ export const savePaychequeSchema = z
     }
     if (
       data.gross !== null &&
-      (data.tax ?? 0) + (data.deductions ?? 0) > Number((data.gross - net).toFixed(2))
+      toCents(data.tax ?? 0) + toCents(data.deductions ?? 0) >
+        toCents(data.gross) - earnedNetCents
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -77,6 +89,20 @@ export const savePaychequeSchema = z
 export const deletePaychequeSchema = z.object({
   id: z.coerce.number().int().positive('Invalid paycheque ID'),
 });
+
+export const bulkPaychequesSchema = z
+  .object({
+    action: z.enum(['delete', 'reassign']),
+    ids: z
+      .array(z.number().int().positive())
+      .min(1, 'Select at least one paycheque')
+      .max(500, 'Select 500 paycheques or fewer'),
+    source_id: z.number().int().positive().nullable().optional(),
+  })
+  .refine((d) => d.action !== 'reassign' || d.source_id != null, {
+    path: ['source_id'],
+    message: 'Pick a source to move them to',
+  });
 
 export type SavePaychequeInput = z.input<typeof savePaychequeSchema>;
 

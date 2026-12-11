@@ -1,12 +1,13 @@
 import 'server-only';
 import { cache } from 'react';
 import { db } from '@/lib/db';
-import { iso, pad, parseDate, sumCents } from '@/lib/utils';
+import { getUserTodayIso } from '@/lib/today';
+import { pad, parseDate, sumCents } from '@/lib/utils';
 import type { SourceCardSummary, SparkYearSpan } from '../types/source-types';
 
 export const getSourcesData = cache(async (): Promise<SourceCardSummary[]> => {
-  const state = await db.getState();
-  const base = parseDate(iso(new Date()));
+  const [state, today] = await Promise.all([db.getState(), getUserTodayIso()]);
+  const base = parseDate(today);
 
   return state.sources.map((source) => {
     const ps = state.paycheques.filter((p) => p.source_id === source.id);

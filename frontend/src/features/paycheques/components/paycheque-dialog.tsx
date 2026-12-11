@@ -1,12 +1,28 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { Button } from '@astryxdesign/core/Button';
+import { DateInput } from '@astryxdesign/core/DateInput';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Divider } from '@astryxdesign/core/Divider';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { allocateCentsLargestRemainder, type AllocationRule } from '@/lib/allocation-engine';
+import { SessionErrorBanner } from '@/components/ui/session-error-banner';
+import {
+  allocateCentsLargestRemainder,
+  rulesForSource,
+  type AllocationRule,
+} from '@/lib/allocation-engine';
 import { computePaychequeBreakdown } from '@/lib/tax-intelligence';
-import { computeUpcomingPaydays, fmt, formatDollars, iso } from '@/lib/utils';
+import { advancePayDate, computeUpcomingPaydays, iso } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import { deletePaychequeAction } from '../actions/delete-paycheque';
 import { savePaychequeAction } from '../actions/save-paycheque';
+import { recalculatePaychequeSplitsAction } from '../actions/split-actions';
 import type { Paycheque, Source } from '@/types/payday';
 
 interface PaychequeFormState {
@@ -16,6 +32,7 @@ interface PaychequeFormState {
   gross: string;
   tax: string;
   deductions: string;
+  reimbursement: string;
   paid_on: string;
   hours: string;
   note: string;
@@ -30,9 +47,9 @@ export function PaychequeDialog({
   paycheques: Paycheque[];
   allocations?: AllocationRule[];
 }) {
-  const { paychequeRequest, openSourceDialog, toast } = useDialogs();
-  const dlgRef = useRef<HTMLDialogElement | null>(null);
-  const amountRef = useRef<HTMLInputElement | null>(null);
+  const { fmt, formatDollars, symbol } = useMoney();
+  const router = useRouter();
+  const { paychequeRequest, closePaychequeDialog, openSourceDialog, toast } = useDialogs();
 
   const [payForm, setPayForm] = useState<PaychequeFormState>({
     id: null,
@@ -41,6 +58,7 @@ export function PaychequeDialog({
     gross: '',
     tax: '',
     deductions: '',
+    reimbursement: '',
     paid_on: '',
     hours: '',
     note: '',
@@ -48,7 +66,10 @@ export function PaychequeDialog({
   const [showDrawer, setShowDrawer] = useState(false);
   const [netAutoSynced, setNetAutoSynced] = useState(true);
   const [payErr, setPayErr] = useState('');
-  const [pending, setPending] = useState<'save' | 'save-another' | 'delete' | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [pending, setPending] = useState<'save' | 'save-another' | 'delete' | 'recalc' | null>(null);
+  const [staleSplitPaychequeId, setStaleSplitPaychequeId] = useState<number | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
 
   const upcoming = useMemo(
     () => computeUpcomingPaydays(sources, paycheques, iso(new Date())),
@@ -74,33 +95,37 @@ export function PaychequeDialog({
         activeSources[0]?.id ??
         0);
 
+    const initAmountCents = p ? p.amount_cents : prefill?.amountCents;
+    const initGrossCents = p ? p.gross_cents : prefill?.grossCents;
+    const initTaxCents = p ? p.tax_cents : prefill?.taxCents;
+    const initDedCents = p ? p.deductions_cents : prefill?.deductionsCents;
+    const initReimbCents = p?.reimbursement_cents ?? null;
+    const initHours = p ? p.hours : prefill?.hours;
+
     const hasExactBreakdown =
-      p?.gross_cents != null &&
-      p.gross_cents - (p.tax_cents ?? 0) - (p.deductions_cents ?? 0) === p.amount_cents;
+      initGrossCents != null &&
+      initAmountCents != null &&
+      initGrossCents - (initTaxCents ?? 0) - (initDedCents ?? 0) + (initReimbCents ?? 0) ===
+        initAmountCents;
 
     setPayErr('');
+    setSessionExpired(false);
     setPending(null);
-    setShowDrawer(Boolean(p && p.gross_cents != null));
-    setNetAutoSynced(p?.gross_cents != null ? hasExactBreakdown : true);
+    setStaleSplitPaychequeId(null);
+    setShowDrawer(initGrossCents != null || initReimbCents != null);
+    setNetAutoSynced(initGrossCents != null ? hasExactBreakdown : true);
     setPayForm({
       id: p ? p.id : null,
       source_id: defaultSrc,
-      amount: p
-        ? (p.amount_cents / 100).toFixed(2)
-        : prefill?.amountCents != null
-          ? (prefill.amountCents / 100).toFixed(2)
-          : '',
-      gross: p?.gross_cents != null ? (p.gross_cents / 100).toFixed(2) : '',
-      tax: p?.tax_cents != null ? (p.tax_cents / 100).toFixed(2) : '',
-      deductions: p?.deductions_cents != null ? (p.deductions_cents / 100).toFixed(2) : '',
+      amount: initAmountCents != null ? (initAmountCents / 100).toFixed(2) : '',
+      gross: initGrossCents != null ? (initGrossCents / 100).toFixed(2) : '',
+      tax: initTaxCents != null ? (initTaxCents / 100).toFixed(2) : '',
+      deductions: initDedCents != null ? (initDedCents / 100).toFixed(2) : '',
+      reimbursement: initReimbCents != null ? (initReimbCents / 100).toFixed(2) : '',
       paid_on: p ? p.paid_on : (prefill?.paidOn ?? nowStr),
-      hours: p?.hours != null ? String(p.hours) : '',
+      hours: initHours != null ? String(initHours) : '',
       note: p?.note ?? '',
     });
-    if (!dlgRef.current?.open) {
-      dlgRef.current?.showModal();
-    }
-    requestAnimationFrame(() => amountRef.current?.focus());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paychequeRequest]);
 
@@ -112,22 +137,25 @@ export function PaychequeDialog({
   const netNum = parseFloat(payForm.amount);
   const taxNum = parseFloat(payForm.tax || '0');
   const dedNum = parseFloat(payForm.deductions || '0');
+  const reimbNum = parseFloat(payForm.reimbursement || '0') || 0;
+  const earnedNetNum = netNum - reimbNum;
   const hoursNum = parseFloat(payForm.hours);
 
   const hasLiveBalance =
     Number.isFinite(grossNum) &&
     grossNum > 0 &&
     Number.isFinite(netNum) &&
-    netNum > 0 &&
-    grossNum >= netNum;
+    earnedNetNum > 0 &&
+    grossNum >= earnedNetNum;
 
   const expectedNet =
     Number.isFinite(grossNum) &&
     grossNum > 0 &&
-    (payForm.tax !== '' || payForm.deductions !== '') &&
+    (payForm.tax !== '' || payForm.deductions !== '' || payForm.reimbursement !== '') &&
     Number.isFinite(taxNum) &&
-    Number.isFinite(dedNum)
-      ? Math.round((grossNum - taxNum - dedNum) * 100) / 100
+    Number.isFinite(dedNum) &&
+    grossNum - taxNum - dedNum > 0
+      ? Math.round((grossNum - taxNum - dedNum + reimbNum) * 100) / 100
       : null;
 
   const netDiverged =
@@ -135,21 +163,26 @@ export function PaychequeDialog({
     expectedNet > 0 &&
     (!Number.isFinite(netNum) || Math.abs(expectedNet - netNum) >= 0.01);
 
-  function updateBreakdownField(field: 'gross' | 'tax' | 'deductions', value: string) {
+  function updateBreakdownField(
+    field: 'gross' | 'tax' | 'deductions' | 'reimbursement',
+    value: string
+  ) {
     setPayForm((f) => {
       const next = { ...f, [field]: value };
       if (netAutoSynced) {
         const g = parseFloat(next.gross);
         const t = parseFloat(next.tax || '0');
         const d = parseFloat(next.deductions || '0');
+        const r = parseFloat(next.reimbursement || '0') || 0;
         if (
           Number.isFinite(g) &&
           g > 0 &&
-          (next.tax !== '' || next.deductions !== '') &&
+          (next.tax !== '' || next.deductions !== '' || next.reimbursement !== '') &&
           Number.isFinite(t) &&
-          Number.isFinite(d)
+          Number.isFinite(d) &&
+          g - t - d > 0
         ) {
-          const computed = g - t - d;
+          const computed = g - t - d + r;
           if (computed > 0) next.amount = computed.toFixed(2);
         }
       }
@@ -163,20 +196,26 @@ export function PaychequeDialog({
     const base = `Added ${formatDollars(+payForm.amount)} from ${src?.name ?? 'Unknown'}`;
     const netCents = Math.round(Number(payForm.amount) * 100);
     if (!Number.isFinite(netCents) || netCents <= 0) return base;
+    const grossCents = payForm.gross ? Math.round(Number(payForm.gross) * 100) : null;
     const taxCents = payForm.tax ? Math.round(Number(payForm.tax) * 100) : null;
+    const reimbCents = payForm.reimbursement
+      ? Math.round(Number(payForm.reimbursement) * 100)
+      : null;
     const breakdown = computePaychequeBreakdown(
       {
         id: 0,
         source_id: +payForm.source_id,
         paid_on: payForm.paid_on,
         amount_cents: netCents,
+        gross_cents: Number.isFinite(grossCents) ? grossCents : null,
         tax_cents: taxCents,
+        reimbursement_cents: Number.isFinite(reimbCents) ? reimbCents : null,
       },
       src
     );
     const split = allocateCentsLargestRemainder(
       breakdown.trueSpendableNetCents,
-      allocations,
+      rulesForSource(allocations, +payForm.source_id),
       breakdown.contractorTaxReserveCents
     );
     const parts: string[] = [];
@@ -195,31 +234,73 @@ export function PaychequeDialog({
 
   async function handleSave(addAnother: boolean) {
     if (pending || chipSources.length === 0) return;
+    setPayErr('');
+    setSessionExpired(false);
     setPending(addAnother ? 'save-another' : 'save');
     try {
       const res = await savePaychequeAction(payForm);
       if (!res.success) {
         setPayErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
+        return;
+      }
+      if (res.data?.splits_stale && (res.data.id ?? payForm.id)) {
+        setStaleSplitPaychequeId(res.data.id ?? payForm.id);
+        router.refresh();
         return;
       }
       toast(buildSavedToast());
       if (addAnother) {
         setPayErr('');
         setNetAutoSynced(true);
-        setPayForm((f) => ({
-          ...f,
-          id: null,
-          amount: '',
-          gross: '',
-          tax: '',
-          deductions: '',
-          hours: '',
-          note: '',
-        }));
-        requestAnimationFrame(() => amountRef.current?.focus());
+        setShowDrawer(false);
+        setPayForm((f) => {
+          const src = sources.find((s) => s.id === +f.source_id);
+          const srcPs = paycheques.filter((p) => p.source_id === +f.source_id).reverse();
+          const nextPaidOn = advancePayDate(f.paid_on, src?.pay_schedule, srcPs) ?? f.paid_on;
+          return {
+            ...f,
+            id: null,
+            amount: '',
+            gross: '',
+            tax: '',
+            deductions: '',
+            reimbursement: '',
+            paid_on: nextPaidOn,
+            hours: '',
+            note: '',
+          };
+        });
+        requestAnimationFrame(() => {
+          amountInputRef.current?.focus();
+        });
       } else {
-        dlgRef.current?.close();
+        closePaychequeDialog();
       }
+    } catch (err) {
+      setPayErr(err instanceof Error ? err.message : 'Failed to save paycheque');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleRecalculateSplits() {
+    if (!staleSplitPaychequeId || pending !== null) return;
+    setPayErr('');
+    setSessionExpired(false);
+    setPending('recalc');
+    try {
+      const res = await recalculatePaychequeSplitsAction(staleSplitPaychequeId);
+      if (!res.success) {
+        setPayErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
+        return;
+      }
+      toast('Split recalculated from current rules');
+      router.refresh();
+      closePaychequeDialog();
+    } catch (err) {
+      setPayErr(err instanceof Error ? err.message : 'Failed to recalculate split');
     } finally {
       setPending(null);
     }
@@ -234,14 +315,17 @@ export function PaychequeDialog({
     if (pending) return;
     const p = paycheques.find((x) => x.id === payForm.id);
     if (!p) return;
+    setPayErr('');
+    setSessionExpired(false);
     setPending('delete');
     try {
       const res = await deletePaychequeAction({ id: p.id });
       if (!res.success) {
         setPayErr(res.error);
+        setSessionExpired(Boolean(res.sessionExpired));
         return;
       }
-      dlgRef.current?.close();
+      closePaychequeDialog();
       toast(`Deleted ${fmt(p.amount_cents)} from ${srcById(p.source_id).name}`, async () => {
         const restore = await savePaychequeAction({
           source_id: p.source_id,
@@ -249,6 +333,8 @@ export function PaychequeDialog({
           gross: p.gross_cents != null ? (p.gross_cents / 100).toFixed(2) : null,
           tax: p.tax_cents != null ? (p.tax_cents / 100).toFixed(2) : null,
           deductions: p.deductions_cents != null ? (p.deductions_cents / 100).toFixed(2) : null,
+          reimbursement:
+            p.reimbursement_cents != null ? (p.reimbursement_cents / 100).toFixed(2) : null,
           paid_on: p.paid_on,
           hours: p.hours ?? '',
           note: p.note,
@@ -258,291 +344,349 @@ export function PaychequeDialog({
         }
         toast('Paycheque restored');
       });
+    } catch (err) {
+      setPayErr(err instanceof Error ? err.message : 'Failed to delete paycheque');
     } finally {
       setPending(null);
     }
   }
 
   return (
-    <dialog ref={dlgRef} aria-labelledby="payTitle">
-      <form className="grid gap-[18px] p-[26px]" onSubmit={submitPay}>
-        <h2 id="payTitle" className="text-[22px] font-medium tracking-[-0.02em]">
-          {payForm.id ? 'Edit paycheque' : 'Add paycheque'}
-        </h2>
-        <fieldset className="border-0 p-0 m-0 flex flex-wrap gap-2 min-w-0">
-          <legend className="text-sm font-medium p-0 mb-2">Source</legend>
-          {chipSources.length === 0 ? (
-            <p className="w-full text-sm text-muted mb-1">Add an income source first.</p>
-          ) : null}
-          {chipSources.map((s) => (
-            <label key={s.id} className="chip" style={{ '--c': s.color } as CSSProperties}>
-              <input
-                type="radio"
-                name="source_id"
-                value={s.id}
-                required
-                checked={+payForm.source_id === s.id}
-                onChange={() => setPayForm((f) => ({ ...f, source_id: s.id }))}
-              />
-              <span>
-                <i className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block" />
-                {s.name}
-              </span>
-            </label>
-          ))}
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-dashed border-line rounded-full font-sans font-medium text-[15px] bg-white text-muted cursor-pointer transition-[border-color,background-color,transform] duration-150 hover:border-[#c4cfd5] active:scale-[0.97]"
-            onClick={() =>
-              openSourceDialog(null, (newSourceId) => {
-                if (dlgRef.current?.open) {
+    <Dialog
+      isOpen={Boolean(paychequeRequest)}
+      onOpenChange={(open) => {
+        if (!open && pending === null) closePaychequeDialog();
+      }}
+      width={560}
+      maxHeight="88dvh"
+      purpose="form"
+      padding={5}
+    >
+      <form onSubmit={submitPay} className="flex flex-col flex-1 min-h-0 gap-4">
+        <DialogHeader
+          title={payForm.id ? 'Edit paycheque' : 'Add paycheque'}
+          onOpenChange={(open) => {
+            if (!open && pending === null) closePaychequeDialog();
+          }}
+        />
+
+        <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 py-0.5">
+          <VStack gap={4}>
+
+          <fieldset className="border-0 p-0 m-0 flex flex-wrap gap-2 min-w-0">
+            <legend className="text-[13px] font-medium text-[var(--color-text-primary)] p-0 mb-2">
+              Income source
+            </legend>
+            {chipSources.length === 0 ? (
+              <Text as="p" type="supporting" color="secondary" className="w-full mb-1">
+                Add an income source first.
+              </Text>
+            ) : null}
+            {chipSources.map((s) => (
+              <label key={s.id} className="chip" style={{ '--c': s.color } as CSSProperties}>
+                <input
+                  type="radio"
+                  name="source_id"
+                  value={s.id}
+                  required
+                  checked={+payForm.source_id === s.id}
+                  onChange={() => setPayForm((f) => ({ ...f, source_id: s.id }))}
+                />
+                <span>
+                  <i className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block" />
+                  {s.name}
+                </span>
+              </label>
+            ))}
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 min-h-[40px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 border border-dashed border-[var(--color-border-emphasized)] rounded-full font-medium text-[14px] bg-[var(--color-background-surface)] text-[var(--color-text-secondary)] cursor-pointer transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+              onClick={() =>
+                openSourceDialog(null, (newSourceId) => {
                   setPayForm((f) => ({ ...f, source_id: newSourceId }));
-                }
-              })
-            }
-          >
-            + New source
-          </button>
-        </fieldset>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Take-home amount
-          <span className="relative">
-            <span
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted font-mono text-[22px]"
-              aria-hidden="true"
+                })
+              }
             >
-              $
-            </span>
-            <input
-              ref={amountRef}
-              name="amount"
-              type="number"
-              step="0.01"
-              min="0.01"
-              inputMode="decimal"
-              autoComplete="off"
-              required
-              placeholder="0.00…"
-              className="pl-[34px] font-mono text-2xl min-h-[60px] tracking-[-0.02em]"
-              value={payForm.amount}
-              onChange={(e) => {
-                if (showDrawer && payForm.gross !== '') setNetAutoSynced(false);
-                setPayForm((f) => ({ ...f, amount: e.target.value }));
-              }}
-            />
-          </span>
-        </label>
-        <div>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-medium text-accent bg-transparent border-0 py-1 px-0 cursor-pointer hover:underline"
-            aria-expanded={showDrawer}
-            onClick={() => setShowDrawer((v) => !v)}
-          >
-            {showDrawer
-              ? '− Hide paystub breakdown'
-              : '+ Add paystub breakdown (Gross, Tax, Deductions)'}
-          </button>
-          {showDrawer ? (
-            <div className="mt-2 p-3.5 rounded-2xl bg-bg border border-line grid gap-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Gross Pay ($)
-                  <input
-                    name="gross"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0.00…"
-                    className="num"
-                    value={payForm.gross}
-                    onChange={(e) => updateBreakdownField('gross', e.target.value)}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Income Tax Withheld ($)
-                  <input
-                    name="tax"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0.00…"
-                    className="num"
-                    value={payForm.tax}
-                    onChange={(e) => updateBreakdownField('tax', e.target.value)}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Deductions — CPP / EI / Benefits ($)
-                  <input
-                    name="deductions"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0.00…"
-                    className="num"
-                    value={payForm.deductions}
-                    onChange={(e) => updateBreakdownField('deductions', e.target.value)}
-                  />
-                </label>
-              </div>
-              {hasLiveBalance ? (
-                <p className="block text-xs text-muted font-mono mt-0.5">
-                  Total Withheld: {formatDollars(grossNum - netNum)} (Net Retention:{' '}
-                  {((netNum / grossNum) * 100).toFixed(1)}%)
-                </p>
-              ) : null}
-              {netDiverged && expectedNet !== null ? (
-                <div className="grid gap-1.5">
-                  <p className="text-xs text-warn font-mono">
-                    Net differs from Gross − Tax − Deductions ({formatDollars(expectedNet)}).
-                  </p>
-                  <button
-                    type="button"
-                    className="btn same"
-                    onClick={() => {
-                      setNetAutoSynced(true);
-                      setPayForm((f) => ({
-                        ...f,
-                        amount: expectedNet.toFixed(2),
-                      }));
-                    }}
-                  >
-                    Auto-fill Net ({formatDollars(expectedNet)})
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        {lastForSrc ? (
-          <button
-            type="button"
-            className="btn same"
-            onClick={() => {
-              setNetAutoSynced(false);
-              setPayForm((f) => ({
-                ...f,
-                amount: (lastForSrc.amount_cents / 100).toFixed(2),
-                gross:
-                  lastForSrc.gross_cents != null
-                    ? (lastForSrc.gross_cents / 100).toFixed(2)
-                    : f.gross,
-                tax:
-                  lastForSrc.tax_cents != null ? (lastForSrc.tax_cents / 100).toFixed(2) : f.tax,
-                deductions:
-                  lastForSrc.deductions_cents != null
-                    ? (lastForSrc.deductions_cents / 100).toFixed(2)
-                    : f.deductions,
-                hours: lastForSrc.hours != null ? String(lastForSrc.hours) : f.hours,
-              }));
-              if (lastForSrc.gross_cents != null) setShowDrawer(true);
-              amountRef.current?.focus();
+              + New source
+            </button>
+          </fieldset>
+
+          <TextInput
+            ref={amountInputRef}
+            label={`Take-home amount (${symbol})`}
+            htmlName="amount"
+            size="lg"
+            inputMode="decimal"
+            enterKeyHint="next"
+            autoComplete="off"
+            placeholder="0.00"
+            value={payForm.amount}
+            onChange={(val) => {
+              if (showDrawer && payForm.gross !== '') setNetAutoSynced(false);
+              setPayForm((f) => ({ ...f, amount: val }));
             }}
-          >
-            Same as last time: {fmt(lastForSrc.amount_cents)}
-          </button>
-        ) : null}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="grid gap-1.5 text-sm font-medium">
-            Date paid
-            <input
-              name="paid_on"
-              type="date"
-              required
-              autoComplete="off"
-              value={payForm.paid_on}
-              onChange={(e) => setPayForm((f) => ({ ...f, paid_on: e.target.value }))}
+            isRequired
+            hasAutoFocus
+          />
+
+          <div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              label={
+                showDrawer
+                  ? '− Hide paystub breakdown'
+                  : '+ Add paystub breakdown (Gross, Tax, Deductions)'
+              }
+              onClick={() => setShowDrawer((v) => !v)}
             />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            <span>
-              Hours worked <span className="font-normal text-muted">(optional)</span>
-            </span>
-            <input
-              name="hours"
-              type="number"
-              step="0.01"
-              min="0.01"
+            {showDrawer ? (
+              <VStack
+                gap={3}
+                padding={3}
+                className="mt-2 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <TextInput
+                    label={`Gross pay (${symbol})`}
+                    htmlName="gross"
+                    inputMode="decimal"
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    placeholder="0.00"
+                    value={payForm.gross}
+                    onChange={(val) => updateBreakdownField('gross', val)}
+                  />
+                  <TextInput
+                    label={`Tax withheld (${symbol})`}
+                    htmlName="tax"
+                    inputMode="decimal"
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    placeholder="0.00"
+                    value={payForm.tax}
+                    onChange={(val) => updateBreakdownField('tax', val)}
+                  />
+                  <TextInput
+                    label={`Deductions (${symbol})`}
+                    htmlName="deductions"
+                    inputMode="decimal"
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    placeholder="0.00"
+                    value={payForm.deductions}
+                    onChange={(val) => updateBreakdownField('deductions', val)}
+                  />
+                  <TextInput
+                    label={`Reimbursements (${symbol})`}
+                    htmlName="reimbursement"
+                    inputMode="decimal"
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    placeholder="0.00"
+                    description="Expense repayments that aren't income"
+                    value={payForm.reimbursement}
+                    onChange={(val) => updateBreakdownField('reimbursement', val)}
+                  />
+                </div>
+                {hasLiveBalance ? (
+                  <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+                    Total withheld: {formatDollars(grossNum - earnedNetNum)} · Net retention:{' '}
+                    {((earnedNetNum / grossNum) * 100).toFixed(1)}%
+                  </Text>
+                ) : null}
+                {netDiverged && expectedNet !== null ? (
+                  <HStack gap={2} vAlign="center" wrap="wrap" hAlign="between">
+                    <Text as="p" type="supporting" hasTabularNumbers className="text-[var(--warn)]">
+                      Net differs from Gross − Tax − Deductions + Reimbursements ({formatDollars(expectedNet)}).
+                    </Text>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      label={`Auto-fill Net (${formatDollars(expectedNet)})`}
+                      onClick={() => {
+                        setNetAutoSynced(true);
+                        setPayForm((f) => ({
+                          ...f,
+                          amount: expectedNet.toFixed(2),
+                        }));
+                      }}
+                    />
+                  </HStack>
+                ) : null}
+              </VStack>
+            ) : null}
+          </div>
+
+          {lastForSrc ? (() => {
+            const earnedCents =
+              lastForSrc.amount_cents - (lastForSrc.reimbursement_cents ?? 0);
+            return (
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  label={`Same as last time: ${fmt(earnedCents)}`}
+                  onClick={() => {
+                    const hasExact =
+                      lastForSrc.gross_cents != null &&
+                      lastForSrc.gross_cents -
+                        (lastForSrc.tax_cents ?? 0) -
+                        (lastForSrc.deductions_cents ?? 0) ===
+                        earnedCents;
+                    setNetAutoSynced(lastForSrc.gross_cents != null ? hasExact : true);
+                    setShowDrawer(lastForSrc.gross_cents != null);
+                    setPayForm((f) => ({
+                      ...f,
+                      amount: (earnedCents / 100).toFixed(2),
+                      gross:
+                        lastForSrc.gross_cents != null
+                          ? (lastForSrc.gross_cents / 100).toFixed(2)
+                          : '',
+                      tax:
+                        lastForSrc.tax_cents != null
+                          ? (lastForSrc.tax_cents / 100).toFixed(2)
+                          : '',
+                      deductions:
+                        lastForSrc.deductions_cents != null
+                          ? (lastForSrc.deductions_cents / 100).toFixed(2)
+                          : '',
+                      reimbursement: '',
+                      hours: lastForSrc.hours != null ? String(lastForSrc.hours) : '',
+                    }));
+                  }}
+                />
+              </div>
+            );
+          })() : null}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <DateInput
+              label="Date paid"
+              value={
+                /^\d{4}-\d{2}-\d{2}$/.test(payForm.paid_on)
+                  ? (payForm.paid_on as ComponentProps<typeof DateInput>['value'])
+                  : undefined
+              }
+              onChange={(val) => setPayForm((f) => ({ ...f, paid_on: val ?? '' }))}
+              isRequired
+            />
+            <TextInput
+              label="Hours worked"
+              htmlName="hours"
               inputMode="decimal"
+              enterKeyHint="next"
               autoComplete="off"
+              placeholder="e.g. 80"
               value={payForm.hours}
-              onChange={(e) => setPayForm((f) => ({ ...f, hours: e.target.value }))}
+              onChange={(val) => setPayForm((f) => ({ ...f, hours: val }))}
+              isOptional
             />
-          </label>
-        </div>
-        {Number.isFinite(hoursNum) && hoursNum > 0 && Number.isFinite(netNum) && netNum > 0 ? (
-          <p className="text-xs font-mono text-muted -mt-2">
-            Effective rate:{' '}
-            <b className="font-medium text-ink">{formatDollars(netNum / hoursNum)}/h net</b>
-            {Number.isFinite(grossNum) && grossNum >= netNum
-              ? ` · ${formatDollars(grossNum / hoursNum)}/h gross`
-              : null}
-          </p>
-        ) : null}
-        <label className="grid gap-1.5 text-sm font-medium">
-          <span>
-            Note <span className="font-normal text-muted">(optional)</span>
-          </span>
-          <input
-            name="note"
-            maxLength={200}
+          </div>
+
+          {Number.isFinite(hoursNum) && hoursNum > 0 && Number.isFinite(netNum) && netNum > 0 ? (
+            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+              Effective rate:{' '}
+              <strong className="font-medium text-[var(--color-text-primary)]">
+                {formatDollars(netNum / hoursNum)}/h net
+              </strong>
+              {Number.isFinite(grossNum) && grossNum >= earnedNetNum
+                ? ` · ${formatDollars(grossNum / hoursNum)}/h gross`
+                : null}
+            </Text>
+          ) : null}
+
+          <TextInput
+            label="Note"
+            htmlName="note"
+            enterKeyHint="done"
             autoComplete="off"
             placeholder="Holiday pay, bonus, tips…"
             value={payForm.note}
-            onChange={(e) => setPayForm((f) => ({ ...f, note: e.target.value }))}
+            onChange={(val) => setPayForm((f) => ({ ...f, note: val.slice(0, 200) }))}
+            isOptional
           />
-        </label>
-        {payErr ? (
-          <p className="text-down text-sm" role="alert">
-            {payErr}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {payForm.id ? (
-            <button
-              type="button"
-              disabled={pending !== null}
-              className="btn danger flex-1 sm:flex-initial"
-              onClick={() => void deletePay()}
+
+          <SessionErrorBanner error={payErr} sessionExpired={sessionExpired} />
+
+          {staleSplitPaychequeId ? (
+            <div
+              role="status"
+              className="rounded-[var(--radius-container,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-muted)] p-3 flex flex-col gap-2"
             >
-              {pending === 'delete' ? 'Deleting…' : 'Delete paycheque'}
-            </button>
+              <Text as="p" type="supporting" weight="medium">
+                Paycheque saved. Completed transfer splits were preserved — recalculate with current rules?
+              </Text>
+              <HStack gap={2} wrap="wrap">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  label="Keep existing"
+                  isDisabled={pending !== null}
+                  onClick={closePaychequeDialog}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  label={pending === 'recalc' ? 'Recalculating…' : 'Recalculate split'}
+                  isLoading={pending === 'recalc'}
+                  isDisabled={pending !== null && pending !== 'recalc'}
+                  onClick={() => void handleRecalculateSplits()}
+                />
+              </HStack>
+            </div>
           ) : null}
-          <span className="hidden sm:block sm:flex-1" />
-          <button
-            type="button"
-            disabled={pending !== null}
-            className="btn flex-1 sm:flex-initial"
-            onClick={() => dlgRef.current?.close()}
-          >
-            Cancel
-          </button>
-          {!payForm.id ? (
-            <button
-              type="button"
-              disabled={pending !== null || chipSources.length === 0}
-              className="btn flex-1 sm:flex-initial"
-              onClick={() => void handleSave(true)}
-            >
-              {pending === 'save-another' ? 'Saving…' : 'Save & add another'}
-            </button>
-          ) : null}
-          <button
-            type="submit"
-            disabled={pending !== null || chipSources.length === 0}
-            className="btn primary flex-1 sm:flex-initial"
-          >
-            {pending === 'save' ? 'Saving…' : 'Save paycheque'}
-          </button>
+          </VStack>
         </div>
+
+        <Divider />
+
+        <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+          {payForm.id ? (
+            <Button
+              type="button"
+              variant="destructive"
+              label={pending === 'delete' ? 'Deleting…' : 'Delete paycheque'}
+              isLoading={pending === 'delete'}
+              isDisabled={pending !== null && pending !== 'delete'}
+              onClick={() => void deletePay()}
+            />
+          ) : (
+            <span />
+          )}
+          <HStack gap={2} wrap="wrap">
+            <Button
+              type="button"
+              variant="secondary"
+              label="Cancel"
+              isDisabled={pending !== null}
+              onClick={closePaychequeDialog}
+            />
+            {!payForm.id ? (
+              <Button
+                type="button"
+                variant="secondary"
+                label={pending === 'save-another' ? 'Saving…' : 'Save & add another'}
+                isLoading={pending === 'save-another'}
+                isDisabled={(pending !== null && pending !== 'save-another') || chipSources.length === 0}
+                onClick={() => void handleSave(true)}
+              />
+            ) : null}
+            <Button
+              type="submit"
+              variant="primary"
+              label={pending === 'save' ? 'Saving…' : 'Save paycheque'}
+              isLoading={pending === 'save'}
+              isDisabled={(pending !== null && pending !== 'save') || chipSources.length === 0}
+            />
+          </HStack>
+        </HStack>
       </form>
-    </dialog>
+    </Dialog>
   );
 }

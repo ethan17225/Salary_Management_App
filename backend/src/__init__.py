@@ -1,2 +1,2 @@
-"""Payday FastAPI application package."""
+"""ChequeMate FastAPI application package."""
 

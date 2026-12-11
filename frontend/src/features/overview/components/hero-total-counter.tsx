@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { fmt } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 
 export function HeroTotalCounter({ totalCents }: { totalCents: number }) {
+  const { fmt } = useMoney();
   const bigTotalRef = useRef<HTMLParagraphElement | null>(null);
   const countedRef = useRef(false);
 
@@ -25,15 +26,14 @@ export function HeroTotalCounter({ totalCents }: { totalCents: number }) {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [totalCents]);
+  }, [totalCents, fmt]);
 
   return (
     <p
-      className="num text-[clamp(2.75rem,7vw,5.25rem)] leading-[1.05] tracking-[-0.04em] mt-1.5 mb-2.5"
+      className="num text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--color-text-primary)] mt-1 mb-2"
       ref={bigTotalRef}
     >
       {fmt(totalCents)}
     </p>
   );
 }
-

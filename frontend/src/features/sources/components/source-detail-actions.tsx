@@ -1,53 +1,45 @@
 'use client';
 
+import { PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { Button } from '@astryxdesign/core/Button';
+import { HStack } from '@astryxdesign/core/HStack';
 import { useDialogs } from '@/components/ui/dialog-provider';
-import { dateLabel, fmt } from '@/lib/utils';
+import { dateLabel } from '@/lib/utils';
+import { useMoney } from '@/lib/currency-context';
 import type { Paycheque, Source } from '@/types/payday';
 
 export function AddSourceButton() {
   const { openSourceDialog } = useDialogs();
   return (
-    <button
-      className="btn primary w-full sm:w-auto"
+    <Button
       type="button"
+      variant="primary"
+      icon={<PlusIcon className="size-4" aria-hidden="true" />}
+      label="Add source"
       onClick={() => openSourceDialog()}
-    >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path
-          d="M8 3v10M3 8h10"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </svg>
-      Add a source
-    </button>
+    />
   );
 }
 
 export function SourceDetailHeaderActions({ source }: { source: Source }) {
   const { openSourceDialog, openPaychequeDialog } = useDialogs();
   return (
-    <div className="flex items-center gap-2.5 flex-wrap">
-      <button className="btn" type="button" onClick={() => openSourceDialog(source)}>
-        Edit {source.name}
-      </button>
-      <button
-        className="btn primary"
+    <HStack gap={2} wrap="wrap">
+      <Button
         type="button"
+        variant="secondary"
+        icon={<PencilSquareIcon className="size-4" aria-hidden="true" />}
+        label="Edit source"
+        onClick={() => openSourceDialog(source)}
+      />
+      <Button
+        type="button"
+        variant="primary"
+        icon={<PlusIcon className="size-4" aria-hidden="true" />}
+        label={`Add to ${source.name}`}
         onClick={() => openPaychequeDialog(null, source.id)}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path
-            d="M8 3v10M3 8h10"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-        </svg>
-        Add to {source.name}
-      </button>
-    </div>
+      />
+    </HStack>
   );
 }
 
@@ -58,22 +50,22 @@ export function SourceRecordItemButton({
   title: string;
   paycheque: Paycheque;
 }) {
+  const { fmt } = useMoney();
   const { openPaychequeDialog } = useDialogs();
   return (
     <button
       type="button"
-      className="flex items-center gap-3 w-[calc(100%+16px)] -my-1.5 -mx-2 py-1.5 px-2 rounded cursor-pointer text-left transition-colors duration-150 hover:bg-[#f2f6f7] focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex items-center gap-3 w-[calc(100%+16px)] -mx-2 py-2 px-2 rounded-[var(--radius-element,10px)] cursor-pointer text-left transition-colors duration-150 hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
       onClick={() => openPaychequeDialog(paycheque)}
     >
       <span className="flex-1 min-w-0 grid">
-        <b className="font-medium">{title}</b>
-        <span className="text-sm text-muted truncate">
+        <span className="font-medium text-[14px] text-[var(--color-text-primary)]">{title}</span>
+        <span className="text-[13px] text-[var(--color-text-secondary)] truncate">
           {dateLabel(paycheque.paid_on)}
           {paycheque.note ? ` · ${paycheque.note}` : ''}
         </span>
       </span>
-      <span className="num">{fmt(paycheque.amount_cents)}</span>
+      <span className="num text-[14px] font-semibold">{fmt(paycheque.amount_cents)}</span>
     </button>
   );
 }
-

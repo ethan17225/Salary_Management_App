@@ -1,69 +1,116 @@
-@import "tailwindcss";
+@layer reset, theme, astryx-base, astryx-theme, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 :root {
-  /* palette cool-white-slate, type outfit + DM Mono (tasteskill deal, fintech) */
-  --bg: #f7f9fa;
-  --surface: #ecf0f2;
-  --card: #fff;
-  --ink: #1f3038;
-  --muted: #5d6e76;
-  --line: #dfe6ea;
-  --accent: #0d7480;
-  --accent-2: #0a5d67;
-  --accent-soft: #e2f0f1;
-  --up: #0f7a4a;
-  --warn: #d97706;
-  --down: #b42318;
-  --r: 10px;
-  --r-lg: 16px;
-  --shadow: 0 1px 2px rgb(31 48 56 / .05), 0 6px 20px rgb(31 48 56 / .04);
-  --font: var(--font-sans), system-ui, sans-serif;
-  --mono: var(--font-mono), ui-monospace, monospace;
+  color-scheme: light dark;
+  accent-color: var(--color-accent, #e85d3f);
+  interpolate-size: allow-keywords;
+  --up: #15803d;
+  --warn: #b45309;
+  --down: #dc2626;
+  --accent-soft: #fff3f0;
+  --logo-slate: #2b343b;
+  --avatar-fg: var(--color-on-dark, #ffffff);
+  --font: var(--font-family-body, "Inter"), system-ui, sans-serif;
+  --mono: var(--font-mono-face), ui-monospace, monospace;
+}
+
+[data-theme="light"] {
   color-scheme: light;
+  --up: #15803d;
+  --warn: #b45309;
+  --down: #dc2626;
+  --accent-soft: #fff3f0;
+  --logo-slate: #2b343b;
+  --avatar-fg: var(--color-on-dark, #ffffff);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --up: #4ade80;
+  --warn: #fbbf24;
+  --down: #f87171;
+  --accent-soft: #3a211b;
+  --logo-slate: #e2e6e9;
+  --avatar-fg: var(--color-on-light, #14191e);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --up: #4ade80;
+    --warn: #fbbf24;
+    --down: #f87171;
+    --accent-soft: #3a211b;
+    --logo-slate: #e2e6e9;
+    --avatar-fg: var(--color-on-light, #14191e);
+  }
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-card: var(--card);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-accent: var(--accent);
-  --color-accent-2: var(--accent-2);
+  /* Brand Primary — Warm Coral */
+  --color-brand-50: #fff3f0;
+  --color-brand-100: #ffe2db;
+  --color-brand-400: #f2795e;
+  --color-brand-500: #e85d3f;
+  --color-brand-600: #d1492c;
+  --color-brand-700: #ae3920;
+
+  /* Brand Neutral — Slate Charcoal */
+  --color-slate-950: #14191e;
+  --color-slate-900: #1e252b;
+  --color-slate-800: #2b343b;
+  --color-slate-700: #3e4a54;
+  --color-slate-200: #e2e6e9;
+  --color-slate-50: #faf8f5;
+
+  /* Semantic Accents */
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+
+  --color-bg: var(--color-background-body, #faf8f5);
+  --color-surface: var(--color-background-muted, #f3efea);
+  --color-card: var(--color-background-card, #ffffff);
+  --color-ink: var(--color-text-primary, #1e252b);
+  --color-muted: var(--color-text-secondary, #3e4a54);
+  --color-line: var(--color-border, #e2e6e9);
+  --color-accent: var(--color-accent, #e85d3f);
+  --color-accent-2: var(--color-text-accent, #d1492c);
   --color-accent-soft: var(--accent-soft);
   --color-up: var(--up);
   --color-warn: var(--warn);
   --color-down: var(--down);
 
-  --color-background: var(--bg);
-  --color-foreground: var(--ink);
-  --color-primary: var(--accent);
-  --color-border: var(--line);
-  --color-destructive: var(--down);
-  --color-success: var(--up);
-
-  --radius-DEFAULT: var(--r);
-  --radius-lg: var(--r-lg);
-  --shadow-card: var(--shadow);
-  --font-sans: var(--font);
+  --font-sans: var(--font-family-body, "Inter"), system-ui, sans-serif;
   --font-mono: var(--mono);
 
-  --animate-enter: enter .55s cubic-bezier(.2, .7, .2, 1) both;
   --animate-pop: pop .18s cubic-bezier(.2, .7, .2, 1);
   --animate-indeterminate: indeterminate 1.4s cubic-bezier(.4, 0, .2, 1) infinite;
-
-  @keyframes enter {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-  }
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   @keyframes pop {
     from {
       opacity: 0;
-      transform: translateY(10px) scale(.98);
+      transform: translateY(8px) scale(.98);
+    }
+  }
+
+  @keyframes compare-highlight-in {
+    from {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+    to {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes route-enter {
+    from {
+      opacity: 0;
+      translate: 0 4px;
     }
   }
 
@@ -78,299 +125,259 @@
 }
 
 @utility num {
-  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-@layer base {
-  * {
-    box-sizing: border-box;
-  }
-
+@layer reset {
   [hidden] {
     display: none !important;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 4rem;
+  }
+
   body {
     margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font: 400 16px/1.5 var(--font);
+    font-family: var(--font-family-body, "Inter"), system-ui, sans-serif;
+    background: var(--color-background-body, #faf8f5);
+    color: var(--color-text-primary, #1e252b);
+    overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
   }
 
-  h1, h2, p, dl, dd {
-    margin: 0;
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--color-text-primary, #1e252b);
   }
 
-  h1, h2, h3 {
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  :where(h1, h2, h3, th) {
     text-wrap: balance;
   }
 
-  p {
+  :where(p, li) {
     text-wrap: pretty;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  :where(button, a, [role="button"], .chip span) {
+    touch-action: manipulation;
   }
 
-  /* Native form controls & number spin resets */
-  input:not([type="checkbox"]):not([type="radio"]),
-  select {
-    font: 400 16px var(--font);
-    min-height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    background: #fff;
-    color: var(--ink);
-    width: 100%;
+  :where(button, [role="button"], .chip span) {
+    user-select: none;
+    -webkit-user-select: none;
   }
 
-  select {
-    cursor: pointer;
-  }
-
-  input:not([type="checkbox"]):not([type="radio"]):focus,
-  select:focus {
-    outline: 2px solid var(--accent);
-    outline-offset: -1px;
-    border-color: transparent;
-  }
-
-  input[type="number"] {
-    appearance: textfield;
-  }
-
-  input[type="number"]::-webkit-outer-spin-button,
-  input[type="number"]::-webkit-inner-spin-button {
-    appearance: none;
-    margin: 0;
-  }
-
-  /* Native tables */
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 15px;
-  }
-
-  th, td {
-    padding: 12px 18px;
-    text-align: left;
-    border-bottom: 1px solid var(--line);
-  }
-
-  thead th {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-
-  tfoot th, tfoot td {
-    font-weight: 500;
-    border-bottom: 0;
-  }
-
-  @media (max-width: 720px) {
-    th, td {
-      padding: 12px;
-    }
-  }
-
-  /* Native progress bar vendor pseudo-elements */
-  progress {
-    appearance: none;
-    width: 100%;
-    height: 10px;
-    border: 0;
-    border-radius: 99px;
-    background: var(--surface);
-    overflow: hidden;
-    margin: 14px 0 8px;
-  }
-
-  progress::-webkit-progress-bar {
-    background: var(--surface);
-  }
-
-  progress::-webkit-progress-value {
-    background: var(--accent);
-    border-radius: 99px;
-    transition: width .6s;
-  }
-
-  progress::-moz-progress-bar {
-    background: var(--accent);
-    border-radius: 99px;
-  }
-
-  /* Native modal dialog & backdrop */
-  dialog {
-    margin: auto;
-    border: 0;
-    border-radius: 20px;
-    padding: 0;
-    width: min(520px, calc(100% - 24px));
-    max-height: calc(100dvh - 24px);
-    color: var(--ink);
-    box-shadow: 0 24px 70px rgb(31 48 56 / .25);
+  dialog:modal {
+    overscroll-behavior: contain;
   }
 
   dialog::backdrop {
-    background: rgb(31 48 56 / .38);
-    backdrop-filter: blur(3px);
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
+}
 
-  dialog[open] {
-    animation: var(--animate-pop);
-  }
-
+@layer utilities {
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation: none !important;
-      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
     }
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 160ms;
+    animation-timing-function: var(--ease-out);
+  }
+}
+
 @layer components {
-  /* Core surface & control primitives */
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    padding: 22px;
-    box-shadow: var(--shadow);
-    min-width: 0;
+  .astryx-app-shell-sidenav {
+    border-inline-end: 1px solid var(--color-border);
   }
 
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 0 18px;
-    border-radius: var(--r);
-    border: 1px solid var(--line);
-    background: var(--card);
-    color: var(--ink);
-    font: 500 15px var(--font);
-    text-decoration: none;
-    cursor: pointer;
-    transition: background .15s, border-color .15s, transform .1s;
+  @media (prefers-reduced-motion: no-preference) {
+    .payday-route-enter {
+      animation: route-enter 160ms var(--ease-out) both;
+    }
   }
 
-  .btn:hover {
-    background: #f4f7f8;
-    border-color: #c9d4d9;
-  }
-
-  .btn:active {
-    transform: translateY(1px) scale(.98);
-  }
-
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  .btn.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-
-  .btn.primary:hover {
-    background: var(--accent-2);
-    border-color: var(--accent-2);
-  }
-
-  .btn.danger {
-    color: var(--down);
-  }
-
-  .btn.danger:hover {
-    background: #fdf1f0;
-    border-color: #f2c8c4;
-  }
-
-  .btn.same {
-    justify-self: start;
-    min-height: 36px;
+  /* Scoped ledger tables (never overrides Astryx Table internals) */
+  .payday-table {
+    width: 100%;
+    border-collapse: collapse;
     font-size: 14px;
-    padding: 0 12px;
-    background: var(--accent-soft);
-    border-color: transparent;
-    color: var(--accent-2);
   }
 
-  .btn.same:hover {
-    background: #d2e8ea;
-    border-color: transparent;
+  .payday-table th,
+  .payday-table td {
+    padding: 12px 18px;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border);
   }
 
-  .link {
+  .payday-table thead th {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  .payday-table tfoot th,
+  .payday-table tfoot td {
+    font-weight: 600;
+    border-bottom: 0;
+  }
+
+  @media (max-width: 720px) {
+    .payday-table th,
+    .payday-table td {
+      padding: 10px 12px;
+    }
+  }
+
+  /* Accessible custom scrollbars + horizontal scroll affordance shadows */
+  .payday-scroll {
+    --scroll-bg: var(--color-background-card, #ffffff);
+    --scrollbar-thumb: var(--color-border-emphasized);
+    --scrollbar-track: var(--color-background-muted);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    background:
+      linear-gradient(to right, var(--scroll-bg) 30%, transparent) left center / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--scroll-bg) 30%, transparent) right center / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / .14), transparent) left center / 10px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / .14), transparent) right center / 10px 100% no-repeat scroll;
+  }
+
+  .payday-scroll:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+
+  @media (prefers-contrast: more) {
+    .payday-scroll {
+      --scrollbar-thumb: var(--color-text-secondary);
+    }
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .payday-scroll {
+      scrollbar-width: auto;
+    }
+
+    .payday-scroll::-webkit-scrollbar {
+      height: 10px;
+      width: 10px;
+    }
+
+    .payday-scroll::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+      border-radius: 99px;
+    }
+
+    .payday-scroll::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 99px;
+    }
+
+    .payday-scroll::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+
+  .payday-link {
     all: unset;
     cursor: pointer;
     font-weight: 500;
+    color: var(--color-text-primary);
     background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
     transition: background-size .2s;
   }
 
-  .link:hover,
-  .link:focus-visible {
-    background-size: 100% 1px;
-  }
-
-  .pill-reserve {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-family: var(--mono);
-    background: #fef3c7;
-    color: #92400e;
-    border: 1px solid #fcd34d;
-  }
-
-  /* Hero radial wash & dynamic source color-mix */
-  .hero {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: stretch;
-    gap: 24px;
-    padding: 28px 30px;
-    background: radial-gradient(620px 260px at 86% 115%, rgb(13 116 128 / .5), transparent), var(--ink);
-    color: #fff;
-    border-radius: 20px;
-    position: relative;
-  }
-
-  .src-hero {
-    background: radial-gradient(640px 270px at 86% 115%, color-mix(in srgb, var(--c) 62%, transparent), transparent), var(--ink);
-  }
-
-  @media (max-width: 720px) {
-    .hero {
-      grid-template-columns: 1fr;
-      padding: 24px 22px;
+  @media (hover: hover) and (pointer: fine) {
+    .payday-link:hover {
+      background-size: 100% 1px;
     }
   }
 
-  /* Dynamic --c color-mix hover & checked states */
-  .src.clickable:hover {
-    border-color: color-mix(in srgb, var(--c) 45%, var(--line));
-    box-shadow: 0 4px 12px rgb(31 48 56 / .07), 0 12px 28px rgb(31 48 56 / .06);
+  .payday-link:focus-visible {
+    background-size: 100% 1px;
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
+  .payday-compare-highlight {
+    position: relative;
+    display: inline-block;
+    padding: 1px 5px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    border-radius: 5px;
+    isolation: isolate;
+  }
+
+  .payday-compare-highlight::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent-soft);
+    z-index: -1;
+    transform-origin: left center;
+  }
+
+  .payday-compare-highlight::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 99px;
+    background: var(--color-accent);
+    transform-origin: left center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .payday-compare-highlight::before {
+      animation: compare-highlight-in 420ms var(--ease-out) 160ms both;
+    }
+
+    .payday-compare-highlight::after {
+      animation: compare-highlight-in 420ms var(--ease-out) 220ms both;
+    }
+
+    .payday-compare-highlight-delay::before {
+      animation-delay: 280ms;
+    }
+
+    .payday-compare-highlight-delay::after {
+      animation-delay: 340ms;
+    }
+  }
+
+  /* Quick-select radio chips with dynamic user source color */
   .chip {
     position: relative;
     display: inline-flex;
@@ -389,19 +396,28 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
-    padding: 0 16px;
-    border: 1px solid var(--line);
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--color-border);
     border-radius: 99px;
-    font: 500 15px var(--font);
-    background: #fff;
-    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+    background: var(--color-background-surface);
+    color: var(--color-text-primary);
     cursor: pointer;
     transition: background .15s, border-color .15s, box-shadow .15s, transform .1s;
   }
 
-  .chip span:hover {
-    border-color: #c4cfd5;
+  @media (pointer: coarse) {
+    .chip span {
+      min-height: 44px;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chip span:hover {
+      border-color: var(--color-border-emphasized);
+    }
   }
 
   .chip span:active {
@@ -410,53 +426,31 @@
 
   .chip input:checked + span {
     border-color: var(--c);
-    background: color-mix(in srgb, var(--c) 9%, #fff);
+    background: color-mix(in srgb, var(--c) 11%, var(--color-background-surface));
     box-shadow: inset 0 0 0 1px var(--c);
   }
 
   .chip input:focus-visible + span {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 
-  /* Sparkline pure-CSS data-tip tooltip with edge clamping */
-  .spark-col::after {
-    content: attr(data-tip);
-    position: absolute;
-    bottom: calc(100% + 6px);
-    left: 50%;
-    translate: -50% 4px;
-    padding: 4px 8px;
-    border-radius: 6px;
-    background: var(--ink);
-    color: #fff;
-    font: 500 12px/1.2 var(--mono);
-    white-space: nowrap;
-    box-shadow: 0 6px 16px rgb(31 48 56 / .2);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity .12s, translate .12s;
-    z-index: 5;
+  input:is(:autofill, :-webkit-autofill) {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
   }
 
-  .spark-col:first-child::after {
-    left: 0;
-    translate: 0 4px;
-  }
+  @media (forced-colors: active) {
+    .payday-compare-highlight {
+      outline: 1px solid CanvasText;
+      text-decoration: underline;
+    }
 
-  .spark-col:last-child::after {
-    left: auto;
-    right: 0;
-    translate: 0 4px;
-  }
+    .chip input:checked + span {
+      border: 2px solid Highlight;
+    }
 
-  .spark-col:hover::after {
-    opacity: 1;
-    translate: -50% 0;
-  }
-
-  .spark-col:first-child:hover::after,
-  .spark-col:last-child:hover::after {
-    translate: 0 0;
+    .payday-bar-track {
+      border: 1px solid CanvasText;
+    }
   }
 }

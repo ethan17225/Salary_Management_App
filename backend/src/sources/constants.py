@@ -1,7 +1,7 @@
 from enum import StrEnum
 
 HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
-DEFAULT_SOURCE_COLOR = "#0d7480"
+DEFAULT_SOURCE_COLOR = "#E85D3F"
 MAX_SOURCE_NAME_LENGTH = 60
 
 
@@ -27,7 +27,7 @@ class ErrorCode(StrEnum):
     NAME_REQUIRED = "Name is required"
     NAME_TOO_LONG = f"Name must be {MAX_SOURCE_NAME_LENGTH} characters or fewer"
     INVALID_KIND = "Kind must be job, government or other"
-    INVALID_COLOR = "Colour must look like #0d7480"
+    INVALID_COLOR = "Colour must look like #E85D3F"
     INVALID_PAY_SCHEDULE = (
         "Pay schedule must be auto, weekly, biweekly, semimonthly, monthly or irregular"
     )

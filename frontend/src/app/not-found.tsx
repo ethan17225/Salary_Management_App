@@ -1,17 +1,20 @@
-import Link from 'next/link';
+'use client';
+
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
 
 export default function NotFound() {
   return (
-    <main className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 pt-8 pb-20">
-      <div className="card py-12 px-4 text-center text-muted">
-        <h1 className="text-lg font-medium text-ink">Page or source not found.</h1>
-        <p className="mt-3">
-          <Link className="btn" href="/">
-            Back to Overview
-          </Link>
-        </p>
-      </div>
+    <main className="mx-auto max-w-[720px] px-4 sm:px-6 lg:px-8 py-16">
+      <Card padding={8}>
+        <EmptyState
+          headingLevel={1}
+          title="Page or source not found"
+          description="The requested route or income source could not be located."
+          actions={<Button variant="primary" label="Back to Overview" href="/" />}
+        />
+      </Card>
     </main>
   );
 }
-

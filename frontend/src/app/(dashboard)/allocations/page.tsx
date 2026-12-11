@@ -1,15 +1,20 @@
+import { redirectIfPureAdmin } from '@/features/admin/services/guards';
 import { AllocationsDashboard } from '@/features/allocations';
 import { db } from '@/lib/db';
-import { iso } from '@/lib/utils';
+import { getUserTodayIso } from '@/lib/today';
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
 export default async function AllocationsPage({ searchParams }: PageProps) {
-  const filters = await searchParams;
+  await redirectIfPureAdmin();
+  const [filters, state, today] = await Promise.all([
+    searchParams,
+    db.getState(),
+    getUserTodayIso(),
+  ]);
   const yearParam = typeof filters.year === 'string' ? filters.year : undefined;
-  const state = await db.getState();
 
   return (
     <AllocationsDashboard
@@ -17,7 +22,7 @@ export default async function AllocationsPage({ searchParams }: PageProps) {
       paycheques={state.paycheques}
       sources={state.sources}
       initialYear={yearParam}
-      today={iso(new Date())}
+      today={today}
     />
   );
 }

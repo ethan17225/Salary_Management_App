@@ -27,9 +27,12 @@ def parse_cents(
         d = Decimal(str(value).replace(",", "").replace("$", "").strip())
     except InvalidOperation:
         raise ValueError(f"{field} must be a number") from None
-    if not d.is_finite() or (d < 0 if allow_zero else d <= 0) or d >= MAX_DOLLARS:
+    if not d.is_finite():
         raise ValueError(f"{field} must be between 0 and 10,000,000")
-    return int((d * 100).quantize(Decimal(1), ROUND_HALF_UP))
+    cents = int((d * 100).quantize(Decimal(1), ROUND_HALF_UP))
+    if (cents < 0 if allow_zero else cents <= 0) or cents >= MAX_DOLLARS * 100:
+        raise ValueError(f"{field} must be between 0 and 10,000,000")
+    return cents
 
 
 def parse_optional_cents(val: object, field_name: str, allow_zero: bool = True) -> int | None:
@@ -41,19 +44,24 @@ def validate_paystub_breakdown(
     gross_cents: int | None,
     tax_cents: int | None,
     deductions_cents: int | None,
+    reimbursement_cents: int | None = None,
 ) -> tuple[int | None, int | None, int | None]:
     """
     Validates cross-field invariants for a paycheque breakdown.
     If tax_cents or deductions_cents are provided without gross_cents, auto-derives gross_cents.
+    Reimbursements are non-taxable money that can push take-home above gross.
     """
+    earned_net = amount_cents - (reimbursement_cents or 0)
+    if earned_net <= 0:
+        raise ValueError("Reimbursements must be less than take-home pay.")
     if gross_cents is None and (tax_cents is not None or deductions_cents is not None):
-        gross_cents = amount_cents + (tax_cents or 0) + (deductions_cents or 0)
+        gross_cents = earned_net + (tax_cents or 0) + (deductions_cents or 0)
 
     if gross_cents is not None:
-        if gross_cents < amount_cents:
+        if gross_cents < earned_net:
             raise ValueError("Gross pay must be greater than or equal to net pay.")
         total_withheld = (tax_cents or 0) + (deductions_cents or 0)
-        if total_withheld > (gross_cents - amount_cents):
+        if total_withheld > (gross_cents - earned_net):
             raise ValueError(
                 "Sum of taxes and deductions cannot exceed the difference "
                 "between gross and net pay."
@@ -75,4 +83,15 @@ def parse_tax_reserve_bps(val: object) -> int:
     if not (0 <= bps <= 6000):
         raise ValueError("tax_reserve_bps must be between 0 and 6000 (0% to 60%)")
     return bps
+
+
+_CSV_ESCAPED_FORMULA_CHARS = ("=", "+", "-", "@")
+
+
+def unescape_csv_cell(text: str) -> str:
+    """Strip a single leading apostrophe added to neutralize CSV formula prefixes."""
+    if len(text) >= 2 and text[0] == "'" and text[1] in _CSV_ESCAPED_FORMULA_CHARS:
+        return text[1:]
+    return text
+
 

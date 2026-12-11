@@ -1,0 +1,471 @@
+[
+  {
+    "name": "exact_100_percent_split",
+    "amount_cents": 200000,
+    "tax_cents": 40000,
+    "is_tax_withheld": true,
+    "tax_reserve_bps": 0,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Essentials",
+        "category": "essentials",
+        "weight_bps": 5000,
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1
+      },
+      {
+        "id": 2,
+        "name": "Investments",
+        "category": "investments",
+        "weight_bps": 2000,
+        "color": "#0d7480",
+        "sort_order": 2,
+        "active": 1
+      },
+      {
+        "id": 3,
+        "name": "Lifestyle",
+        "category": "lifestyle",
+        "weight_bps": 3000,
+        "color": "#c2410c",
+        "sort_order": 3,
+        "active": 1
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 0,
+      "distributable_cents": 200000,
+      "allocated_total_cents": 200000,
+      "unallocated_cents": 0,
+      "buckets": [
+        {
+          "rule_id": 1,
+          "allocated_cents": 100000
+        },
+        {
+          "rule_id": 2,
+          "allocated_cents": 40000
+        },
+        {
+          "rule_id": 3,
+          "allocated_cents": 60000
+        }
+      ]
+    }
+  },
+  {
+    "name": "lrm_tie_break_by_sort_order_and_paused_ignored",
+    "amount_cents": 100000,
+    "tax_cents": null,
+    "is_tax_withheld": true,
+    "tax_reserve_bps": 0,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Essentials",
+        "category": "essentials",
+        "weight_bps": 3334,
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1
+      },
+      {
+        "id": 2,
+        "name": "Investments",
+        "category": "investments",
+        "weight_bps": 3333,
+        "color": "#0d7480",
+        "sort_order": 2,
+        "active": 1
+      },
+      {
+        "id": 3,
+        "name": "Lifestyle",
+        "category": "lifestyle",
+        "weight_bps": 3333,
+        "color": "#c2410c",
+        "sort_order": 3,
+        "active": 1
+      },
+      {
+        "id": 4,
+        "name": "Paused",
+        "category": "savings",
+        "weight_bps": 5000,
+        "color": "#64748b",
+        "sort_order": 0,
+        "active": 0
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 0,
+      "distributable_cents": 100000,
+      "allocated_total_cents": 100000,
+      "unallocated_cents": 0,
+      "buckets": [
+        {
+          "rule_id": 1,
+          "allocated_cents": 33340
+        },
+        {
+          "rule_id": 2,
+          "allocated_cents": 33330
+        },
+        {
+          "rule_id": 3,
+          "allocated_cents": 33330
+        }
+      ]
+    }
+  },
+  {
+    "name": "partial_9999_bps_with_1_cent_buffer_and_equal_tie_break",
+    "amount_cents": 100,
+    "tax_cents": null,
+    "is_tax_withheld": true,
+    "tax_reserve_bps": 0,
+    "rules": [
+      {
+        "id": 10,
+        "name": "Second Sort",
+        "category": "investments",
+        "weight_bps": 3333,
+        "color": "#0d7480",
+        "sort_order": 2,
+        "active": 1
+      },
+      {
+        "id": 20,
+        "name": "First Sort",
+        "category": "essentials",
+        "weight_bps": 3333,
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1
+      },
+      {
+        "id": 30,
+        "name": "Third Sort",
+        "category": "lifestyle",
+        "weight_bps": 3333,
+        "color": "#c2410c",
+        "sort_order": 3,
+        "active": 1
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 0,
+      "distributable_cents": 100,
+      "allocated_total_cents": 99,
+      "unallocated_cents": 1,
+      "buckets": [
+        {
+          "rule_id": 20,
+          "allocated_cents": 33
+        },
+        {
+          "rule_id": 10,
+          "allocated_cents": 33
+        },
+        {
+          "rule_id": 30,
+          "allocated_cents": 33
+        }
+      ]
+    }
+  },
+  {
+    "name": "contractor_30_percent_reserve_before_split",
+    "amount_cents": 123456,
+    "tax_cents": null,
+    "is_tax_withheld": false,
+    "tax_reserve_bps": 3000,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Essentials",
+        "category": "essentials",
+        "weight_bps": 5000,
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1
+      },
+      {
+        "id": 2,
+        "name": "Savings",
+        "category": "savings",
+        "weight_bps": 5000,
+        "color": "#16a34a",
+        "sort_order": 2,
+        "active": 1
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 37037,
+      "distributable_cents": 86419,
+      "allocated_total_cents": 86419,
+      "unallocated_cents": 0,
+      "buckets": [
+        {
+          "rule_id": 1,
+          "allocated_cents": 43210
+        },
+        {
+          "rule_id": 2,
+          "allocated_cents": 43209
+        }
+      ]
+    }
+  },
+  {
+    "name": "contractor_explicit_tax_does_not_double_reserve",
+    "amount_cents": 150000,
+    "tax_cents": 50000,
+    "is_tax_withheld": false,
+    "tax_reserve_bps": 2500,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Essentials",
+        "category": "essentials",
+        "weight_bps": 6000,
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1
+      },
+      {
+        "id": 2,
+        "name": "Savings",
+        "category": "savings",
+        "weight_bps": 2500,
+        "color": "#16a34a",
+        "sort_order": 2,
+        "active": 1
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 0,
+      "distributable_cents": 150000,
+      "allocated_total_cents": 127500,
+      "unallocated_cents": 22500,
+      "buckets": [
+        {
+          "rule_id": 1,
+          "allocated_cents": 90000
+        },
+        {
+          "rule_id": 2,
+          "allocated_cents": 37500
+        }
+      ]
+    }
+  },
+  {
+    "name": "fixed_first_then_percentages_of_rest",
+    "amount_cents": 300000,
+    "tax_cents": null,
+    "is_tax_withheld": true,
+    "tax_reserve_bps": 0,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Rent",
+        "category": "essentials",
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1,
+        "fixed_cents": 150000
+      },
+      {
+        "id": 2,
+        "name": "Essentials",
+        "category": "essentials",
+        "color": "#2563eb",
+        "sort_order": 2,
+        "active": 1,
+        "weight_bps": 5000
+      },
+      {
+        "id": 3,
+        "name": "Investments",
+        "category": "investments",
+        "color": "#2563eb",
+        "sort_order": 3,
+        "active": 1,
+        "weight_bps": 3000
+      },
+      {
+        "id": 4,
+        "name": "Lifestyle",
+        "category": "lifestyle",
+        "color": "#2563eb",
+        "sort_order": 4,
+        "active": 1,
+        "weight_bps": 2000
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 0,
+      "distributable_cents": 300000,
+      "allocated_total_cents": 300000,
+      "unallocated_cents": 0,
+      "buckets": [
+        {
+          "rule_id": 1,
+          "allocated_cents": 150000
+        },
+        {
+          "rule_id": 2,
+          "allocated_cents": 75000
+        },
+        {
+          "rule_id": 3,
+          "allocated_cents": 45000
+        },
+        {
+          "rule_id": 4,
+          "allocated_cents": 30000
+        }
+      ]
+    }
+  },
+  {
+    "name": "fixed_larger_than_paycheque_is_partially_funded",
+    "amount_cents": 100000,
+    "tax_cents": null,
+    "is_tax_withheld": true,
+    "tax_reserve_bps": 0,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Rent",
+        "category": "essentials",
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1,
+        "fixed_cents": 150000
+      },
+      {
+        "id": 2,
+        "name": "Savings",
+        "category": "savings",
+        "color": "#2563eb",
+        "sort_order": 2,
+        "active": 1,
+        "weight_bps": 5000
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 0,
+      "distributable_cents": 100000,
+      "allocated_total_cents": 100000,
+      "unallocated_cents": 0,
+      "buckets": [
+        {
+          "rule_id": 1,
+          "allocated_cents": 100000
+        },
+        {
+          "rule_id": 2,
+          "allocated_cents": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "source_rules_replace_global_rules",
+    "amount_cents": 100000,
+    "tax_cents": null,
+    "is_tax_withheld": true,
+    "tax_reserve_bps": 0,
+    "source_id": 7,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Essentials",
+        "category": "essentials",
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1,
+        "weight_bps": 10000
+      },
+      {
+        "id": 2,
+        "name": "Freelance invest",
+        "category": "investments",
+        "color": "#2563eb",
+        "sort_order": 2,
+        "active": 1,
+        "weight_bps": 10000,
+        "source_id": 7
+      },
+      {
+        "id": 3,
+        "name": "Other source",
+        "category": "savings",
+        "color": "#2563eb",
+        "sort_order": 3,
+        "active": 1,
+        "weight_bps": 10000,
+        "source_id": 8
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 0,
+      "distributable_cents": 100000,
+      "allocated_total_cents": 100000,
+      "unallocated_cents": 0,
+      "buckets": [
+        {
+          "rule_id": 2,
+          "allocated_cents": 100000
+        }
+      ]
+    }
+  },
+  {
+    "name": "reserve_then_fixed_then_percentage",
+    "amount_cents": 100000,
+    "tax_cents": null,
+    "is_tax_withheld": false,
+    "tax_reserve_bps": 2000,
+    "rules": [
+      {
+        "id": 1,
+        "name": "Rent",
+        "category": "essentials",
+        "color": "#2563eb",
+        "sort_order": 1,
+        "active": 1,
+        "fixed_cents": 50000
+      },
+      {
+        "id": 2,
+        "name": "Savings",
+        "category": "savings",
+        "color": "#2563eb",
+        "sort_order": 2,
+        "active": 1,
+        "weight_bps": 5000
+      }
+    ],
+    "expected": {
+      "tax_reserve_cents": 20000,
+      "distributable_cents": 80000,
+      "allocated_total_cents": 65000,
+      "unallocated_cents": 15000,
+      "buckets": [
+        {
+          "rule_id": 1,
+          "allocated_cents": 50000
+        },
+        {
+          "rule_id": 2,
+          "allocated_cents": 15000
+        }
+      ]
+    }
+  }
+]

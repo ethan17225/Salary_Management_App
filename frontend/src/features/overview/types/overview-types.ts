@@ -3,6 +3,7 @@ import type { Paycheque, Source, UpcomingPayday } from '@/types/payday';
 import type { YearOption } from '@/components/ui/year-dropdown';
 
 export interface OverviewData {
+  userId?: number;
   sources: Source[];
   paycheques: Paycheque[];
   allocations: AllocationRule[];
@@ -23,7 +24,9 @@ export interface OverviewData {
   bestPeriodMonth: [string, number] | null;
   topSrc: [number, number] | null;
   goal: number;
-  goalYear: number;
+  goalsByYear: Record<number, number>;
+  goalYears: number[];
+  goalYear: 'all' | number;
   goalSum: number;
   goalIsCur: boolean;
   goalPct: number;
