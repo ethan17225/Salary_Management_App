@@ -46,6 +46,7 @@ type ChartThemeTokens = {
   textSecondary: string;
   border: string;
   accent: string;
+  accentText: string;
   surface: string;
   bodyFont: string;
 };
@@ -78,16 +79,17 @@ export function getChartThemeTokens(resolvedMode?: ResolvedThemeMode): ChartThem
   const el =
     document.querySelector('[data-astryx-theme]') ?? document.body ?? document.documentElement;
   const cs = getComputedStyle(el);
-  const [textPrimary, textSecondary, border, accent, surface] = resolveCanvasColors(el, [
-    ['--color-text-primary', '#1E252B'],
-    ['--color-text-secondary', '#3E4A54'],
-    ['--color-border', '#E2E6E9'],
-    ['--color-accent', '#E85D3F'],
-    ['--color-background-card', '#FFFFFF'],
+  const [textPrimary, textSecondary, border, accent, accentText, surface] = resolveCanvasColors(el, [
+    ['--text-primary', '#1C1917'],
+    ['--text-muted', '#57534E'],
+    ['--border-subtle', '#E6DFD5'],
+    ['--accent', '#C94629'],
+    ['--accent-text', '#B83B20'],
+    ['--surface-1', '#FFFFFF'],
   ]);
   const bodyFont =
     cs.getPropertyValue('--font-family-body').trim() || 'Inter, system-ui, sans-serif';
-  const tokens = { textPrimary, textSecondary, border, accent, surface, bodyFont };
+  const tokens = { textPrimary, textSecondary, border, accent, accentText, surface, bodyFont };
   if (resolvedMode) tokenCache.set(resolvedMode, tokens);
   return tokens;
 }
@@ -195,7 +197,7 @@ export function MonthlyIncomeChart({
       goalSegments.length === 1 &&
       goalSegments[0].startIdx === 0 &&
       goalSegments[0].endIdx === monthKeys.length - 1;
-    const goalColor = isDark ? '#F2795E' : tokens.accent;
+    const goalColor = tokens.accentText;
 
     if (hasGoalLine) {
       datasets.push({
@@ -359,7 +361,7 @@ export function MonthlyIncomeChart({
             stacked: true,
             border: { display: false },
             grid: {
-              color: isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(30, 37, 43, 0.08)',
+              color: tokens.border,
             },
             ticks: { callback: shortCurrency },
           },
@@ -400,7 +402,7 @@ export function MonthlyIncomeChart({
           <li key={ym}>
             <Link
               href={`/paycheques?year=${ym.slice(0, 4)}&month=${ym.slice(5, 7)}`}
-              className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--color-background-surface)] focus:text-[var(--color-text-primary)] focus:outline-2 focus:outline-[var(--color-accent)] focus:px-2 focus:py-1 focus:text-[13px]"
+              className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--surface-1)] focus:text-[var(--text-primary)] focus:outline-2 focus:outline-[var(--accent)] focus:px-2 focus:py-1 focus:text-[13px]"
             >
               {monthLabel(ym)} paycheques
             </Link>
@@ -467,7 +469,7 @@ export function CumulativeIncomeChart({
             (ym) => ((allRun += byMonthAll.get(ym) || 0), allRun / 100)
           ),
           borderColor: tokens.accent,
-          backgroundColor: isDark ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
+          backgroundColor: isDark ? 'rgba(245, 136, 110, 0.16)' : 'rgba(201, 70, 41, 0.12)',
           fill: true,
           tension: 0.3,
           pointRadius: 0,
@@ -480,7 +482,7 @@ export function CumulativeIncomeChart({
           label: String(activeYear),
           data: run(activeYear as number, isCur ? curMonth : 11),
           borderColor: tokens.accent,
-          backgroundColor: isDark ? 'rgba(242, 121, 94, 0.16)' : 'rgba(232, 93, 63, 0.12)',
+          backgroundColor: isDark ? 'rgba(245, 136, 110, 0.16)' : 'rgba(201, 70, 41, 0.12)',
           fill: true,
           tension: 0.3,
           pointRadius: 0,
@@ -503,7 +505,7 @@ export function CumulativeIncomeChart({
       datasets.push({
         label: `${activeYear} goal pace`,
         data: MONTHS.map((_, m) => (goal * (m + 1)) / 1200),
-        borderColor: isDark ? 'rgba(242, 121, 94, 0.65)' : 'rgba(209, 73, 44, 0.60)',
+        borderColor: isDark ? 'rgba(245, 136, 110, 0.72)' : 'rgba(184, 59, 32, 0.65)',
         backgroundColor: 'transparent',
         fill: false,
         borderDash: [4, 4],
@@ -632,7 +634,7 @@ export function SourceSplitChart({
             <li key={s.id}>
               <Link
                 href={withYearQuery(`/sources/${s.id}`, effectiveYearParam)}
-                className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--color-background-surface)] focus:text-[var(--color-text-primary)] focus:outline-2 focus:outline-[var(--color-accent)] focus:px-2 focus:py-1 focus:text-[13px]"
+                className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-0 focus:z-10 focus:rounded-[6px] focus:bg-[var(--surface-1)] focus:text-[var(--text-primary)] focus:outline-2 focus:outline-[var(--accent)] focus:px-2 focus:py-1 focus:text-[13px]"
               >
                 {s.name} details
               </Link>

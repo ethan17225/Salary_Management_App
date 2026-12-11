@@ -227,7 +227,7 @@ export function GoalDialogTrigger({
                 );
               })}
 
-              <div className="pt-2 border-t border-[var(--color-border)] flex items-end gap-2">
+              <div className="pt-2 border-t border-[var(--border-subtle)] flex items-end gap-2">
                 <div className="flex-1 min-w-0">
                   <TextInput
                     label="Add another year"
@@ -253,11 +253,11 @@ export function GoalDialogTrigger({
               </div>
 
               {liveYearCount > 0 ? (
-                <div className="rounded-[10px] bg-[var(--color-background-muted)] px-3 py-2 flex items-center justify-between gap-2 text-[13px]">
-                  <span className="text-[var(--color-text-secondary)]">
+                <div className="rounded-[10px] bg-[var(--surface-2)] px-3 py-2 flex items-center justify-between gap-2 text-[13px]">
+                  <span className="text-[var(--text-muted)]">
                     Combined across {plural(liveYearCount, 'year')}
                   </span>
-                  <span className="num font-semibold text-[var(--color-text-primary)]">
+                  <span className="num font-semibold text-[var(--text-primary)]">
                     {fmt(liveTotalCents)}
                   </span>
                 </div>
