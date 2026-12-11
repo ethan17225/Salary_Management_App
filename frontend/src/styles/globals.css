@@ -367,6 +367,29 @@
     .payday-route-enter {
       animation: route-enter 160ms var(--ease-out) both;
     }
+
+    .astryx-button {
+      transition: transform 120ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .astryx-button:not(:disabled):not([aria-disabled="true"]):active {
+      transform: scale(0.98);
+    }
+
+    dialog[open] {
+      transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+      @starting-style {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+      }
+    }
+
+    dialog::backdrop {
+      transition: opacity 180ms var(--ease-out);
+      @starting-style {
+        opacity: 0;
+      }
+    }
   }
 
   /* Scoped ledger tables (never overrides Astryx Table internals) */

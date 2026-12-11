@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+import { MotionConfig } from 'framer-motion';
 import { Theme } from '@astryxdesign/core/theme';
 import { LinkProvider } from '@astryxdesign/core/Link';
 import { LayerProvider } from '@astryxdesign/core/Layer';
@@ -114,7 +115,9 @@ export function Providers({ children }: { children: ReactNode }) {
         <LinkProvider component={Link}>
           <LayerProvider>
             <div className="min-h-dvh bg-[var(--surface-0)] text-[var(--text-primary)]">
-              {children}
+              <MotionConfig reducedMotion="user" transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
+                {children}
+              </MotionConfig>
             </div>
           </LayerProvider>
         </LinkProvider>

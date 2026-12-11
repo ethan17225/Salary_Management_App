@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpTrayIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -839,12 +840,18 @@ export function PaychequeLedger({
         </Card>
       </div>
 
-      {selectedCount > 0 ? (
-        <div
-          role="region"
-          aria-label="Bulk actions"
-          className="sticky bottom-3 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-container,12px)] border border-[var(--border)] bg-[var(--surface-popover)] p-3 shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-        >
+      <AnimatePresence>
+        {selectedCount > 0 ? (
+          <motion.div
+            key="bulk-actions-bar"
+            role="region"
+            aria-label="Bulk actions"
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+            className="sticky bottom-3 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-container,12px)] border border-[var(--border)] bg-[var(--surface-popover)] p-3 shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          >
           <Text type="label" weight="semibold" hasTabularNumbers>
             {plural(selectedCount, 'paycheque')} selected
           </Text>
@@ -890,8 +897,9 @@ export function PaychequeLedger({
               onClick={() => setConfirmBulkDelete(true)}
             />
           </div>
-        </div>
-      ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <AlertDialog
         isOpen={confirmBulkDelete}

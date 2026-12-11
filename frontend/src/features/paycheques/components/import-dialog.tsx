@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -819,12 +820,20 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                       role="tab"
                       aria-selected={activeSheet === '__all__'}
                       onClick={() => setActiveSheet('__all__')}
-                      className={`h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
+                      className={`relative isolate overflow-hidden h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
                         activeSheet === '__all__'
-                          ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
+                          ? 'text-[var(--on-accent)] border-[var(--accent)]'
                           : 'bg-[var(--surface-1)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--surface-2)]'
                       }`}
                     >
+                      {activeSheet === '__all__' ? (
+                        <motion.span
+                          layoutId="import-sheet-tab-pill"
+                          transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                          className="absolute inset-0 rounded-full bg-[var(--accent)] -z-10"
+                          aria-hidden="true"
+                        />
+                      ) : null}
                       All (<span className="num">{rows.length}</span>)
                     </button>
                     {sheetTabs.map((tab) => {
@@ -840,12 +849,20 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                             setMapperSheet(tab.key);
                             setOptionalFieldsOpen(null);
                           }}
-                          className={`h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
+                          className={`relative isolate overflow-hidden h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
                             selected
-                              ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
+                              ? 'text-[var(--on-accent)] border-[var(--accent)]'
                               : 'bg-[var(--surface-1)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--surface-2)]'
                           }`}
                         >
+                          {selected ? (
+                            <motion.span
+                              layoutId="import-sheet-tab-pill"
+                              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                              className="absolute inset-0 rounded-full bg-[var(--accent)] -z-10"
+                              aria-hidden="true"
+                            />
+                          ) : null}
                           {tab.label} (<span className="num">{tab.count}</span>)
                         </button>
                       );
