@@ -93,7 +93,7 @@ export function Providers({ children }: { children: ReactNode }) {
         mode === 'system' ? 'light dark' : resolvedMode
       );
     }
-    const themeColor = resolvedMode === 'dark' ? '#14191E' : '#FAF8F5';
+    const themeColor = resolvedMode === 'dark' ? '#121417' : '#F7F4EF';
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
       meta.setAttribute('content', themeColor);
     }
