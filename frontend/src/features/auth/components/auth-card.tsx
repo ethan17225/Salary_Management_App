@@ -220,11 +220,11 @@ export function AuthCard({
                   />
 
                   <div className="flex items-center gap-3" aria-hidden="true">
-                    <div className="h-px flex-1 bg-[var(--color-border)]" />
+                    <div className="h-px flex-1 bg-[var(--border-subtle)]" />
                     <Text as="span" type="supporting" color="secondary">
                       or
                     </Text>
-                    <div className="h-px flex-1 bg-[var(--color-border)]" />
+                    <div className="h-px flex-1 bg-[var(--border-subtle)]" />
                   </div>
                 </>
               ) : null}
@@ -281,7 +281,7 @@ export function AuthCard({
                       {!isRegister && providers.password_reset ? (
                         <Link
                           href="/forgot-password"
-                          className="mr-auto text-[13px] font-medium text-[var(--color-text-accent)] hover:underline"
+                          className="mr-auto text-[13px] font-medium text-[var(--accent-text)] hover:underline"
                         >
                           Forgot password?
                         </Link>
@@ -358,13 +358,13 @@ export function AuthCard({
           {isRegister || providers.allow_registration ? (
             <>
               <Divider />
-              <div className="text-center text-[14px] text-[var(--color-text-secondary)]">
+              <div className="text-center text-[14px] text-[var(--text-muted)]">
                 {isRegister ? (
                   <>
                     Already have an account?{' '}
                     <Link
                       href="/login"
-                      className="font-medium text-[var(--color-text-accent)] hover:underline"
+                      className="font-medium text-[var(--accent-text)] hover:underline"
                     >
                       Sign in
                     </Link>
@@ -374,7 +374,7 @@ export function AuthCard({
                     New to ChequeMate?{' '}
                     <Link
                       href="/register"
-                      className="font-medium text-[var(--color-text-accent)] hover:underline"
+                      className="font-medium text-[var(--accent-text)] hover:underline"
                     >
                       Create an account
                     </Link>
