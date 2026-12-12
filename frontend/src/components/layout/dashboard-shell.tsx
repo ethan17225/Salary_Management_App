@@ -299,10 +299,10 @@ function SidebarAccountButton({
         onOpenAccount();
       }}
       aria-label={`Account & settings — ${user.name}`}
-      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
     >
       <span
-        className="size-8 rounded-full bg-[var(--color-background-inverted)] text-[var(--avatar-fg)] text-[12px] font-semibold grid place-items-center shrink-0"
+        className="size-8 rounded-full bg-[var(--text-primary)] text-[var(--surface-0)] text-[12px] font-semibold grid place-items-center shrink-0"
         aria-hidden="true"
       >
         {userInitials(user.name)}

@@ -17,7 +17,7 @@ export function LatestPaychequesList({
   const { fmt } = useMoney();
   const { openPaychequeDialog } = useDialogs();
   const srcById = (id: number) =>
-    sources.find((s) => s.id === id) || { name: 'Unknown', color: '#94a3b8' };
+    sources.find((s) => s.id === id) || { name: 'Unknown', color: 'var(--text-muted)' };
 
   if (!paycheques.length) {
     return (
@@ -28,13 +28,13 @@ export function LatestPaychequesList({
   }
 
   return (
-    <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+    <ul className="list-none m-0 p-0 divide-y divide-[var(--border-subtle)]">
       {paycheques.slice(0, 5).map((p) => {
         const s = srcById(p.source_id);
         return (
           <li key={p.id} className="py-2 first:pt-0 last:pb-0">
             <button
-              className="flex items-center gap-3 w-[calc(100%+16px)] -mx-2 py-2 px-2 rounded-[var(--radius-element,10px)] cursor-pointer text-left transition-colors duration-150 hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+              className="flex items-center gap-3 w-[calc(100%+16px)] -mx-2 py-2 px-2 rounded-[var(--radius-element,10px)] cursor-pointer text-left transition-colors duration-150 hover:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               type="button"
               onClick={() => openPaychequeDialog(p)}
               aria-label={`Edit ${s.name} paycheque of ${fmt(p.amount_cents)}`}
@@ -44,15 +44,15 @@ export function LatestPaychequesList({
                 style={{ '--c': s.color } as CSSProperties}
               />
               <span className="flex-1 min-w-0 grid">
-                <span className="font-medium text-[14px] text-[var(--color-text-primary)] truncate">
+                <span className="font-medium text-[14px] text-[var(--text-primary)] truncate">
                   {s.name}
                 </span>
-                <span className="text-[13px] text-[var(--color-text-secondary)] truncate">
+                <span className="text-[13px] text-[var(--text-muted)] truncate">
                   {dateLabel(p.paid_on)}
                   {p.note ? ` · ${p.note}` : ''}
                 </span>
               </span>
-              <span className="num text-[14px] font-medium text-[var(--color-text-primary)]">
+              <span className="num text-[14px] font-medium text-[var(--text-primary)]">
                 {fmt(p.amount_cents)}
               </span>
             </button>

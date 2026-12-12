@@ -77,7 +77,7 @@ export function PaychequeDialog({
   );
 
   const srcById = (id: number) =>
-    sources.find((s) => s.id === id) || { name: 'Unknown', color: '#94a3b8' };
+    sources.find((s) => s.id === id) || { name: 'Unknown', color: 'var(--text-muted)' };
 
   useEffect(() => {
     if (!paychequeRequest) return;
@@ -374,7 +374,7 @@ export function PaychequeDialog({
           <VStack gap={4}>
 
           <fieldset className="border-0 p-0 m-0 flex flex-wrap gap-2 min-w-0">
-            <legend className="text-[13px] font-medium text-[var(--color-text-primary)] p-0 mb-2">
+            <legend className="text-[13px] font-medium text-[var(--text-primary)] p-0 mb-2">
               Income source
             </legend>
             {chipSources.length === 0 ? (
@@ -400,7 +400,7 @@ export function PaychequeDialog({
             ))}
             <button
               type="button"
-              className="inline-flex items-center gap-2 min-h-[40px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 border border-dashed border-[var(--color-border-emphasized)] rounded-full font-medium text-[14px] bg-[var(--color-background-surface)] text-[var(--color-text-secondary)] cursor-pointer transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+              className="inline-flex items-center gap-2 min-h-[40px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 border border-dashed border-[var(--border)] rounded-full font-medium text-[14px] bg-[var(--surface-1)] text-[var(--text-muted)] cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
               onClick={() =>
                 openSourceDialog(null, (newSourceId) => {
                   setPayForm((f) => ({ ...f, source_id: newSourceId }));
@@ -445,7 +445,7 @@ export function PaychequeDialog({
               <VStack
                 gap={3}
                 padding={3}
-                className="mt-2 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+                className="mt-2 rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)]"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <TextInput
@@ -498,7 +498,7 @@ export function PaychequeDialog({
                 ) : null}
                 {netDiverged && expectedNet !== null ? (
                   <HStack gap={2} vAlign="center" wrap="wrap" hAlign="between">
-                    <Text as="p" type="supporting" hasTabularNumbers className="text-[var(--warn)]">
+                    <Text as="p" type="supporting" hasTabularNumbers className="text-[var(--warning)]">
                       Net differs from Gross − Tax − Deductions + Reimbursements ({formatDollars(expectedNet)}).
                     </Text>
                     <Button
@@ -590,7 +590,7 @@ export function PaychequeDialog({
           {Number.isFinite(hoursNum) && hoursNum > 0 && Number.isFinite(netNum) && netNum > 0 ? (
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
               Effective rate:{' '}
-              <strong className="font-medium text-[var(--color-text-primary)]">
+              <strong className="font-medium text-[var(--text-primary)]">
                 {formatDollars(netNum / hoursNum)}/h net
               </strong>
               {Number.isFinite(grossNum) && grossNum >= earnedNetNum
@@ -615,7 +615,7 @@ export function PaychequeDialog({
           {staleSplitPaychequeId ? (
             <div
               role="status"
-              className="rounded-[var(--radius-container,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-muted)] p-3 flex flex-col gap-2"
+              className="rounded-[var(--radius-container,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3 flex flex-col gap-2"
             >
               <Text as="p" type="supporting" weight="medium">
                 Paycheque saved. Completed transfer splits were preserved — recalculate with current rules?

@@ -34,11 +34,11 @@ import { CopyJsonButton } from './copy-json-button';
 import { ImportLogFormDialog } from './import-log-dialogs';
 
 const STEP_BAR_COLORS = [
-  'bg-[var(--color-accent)]',
-  'bg-[var(--color-background-inverted)]',
-  'bg-[var(--warn)]',
-  'bg-[var(--up)]',
-  'bg-[var(--color-text-secondary)]',
+  'bg-[var(--accent)]',
+  'bg-[var(--text-primary)]',
+  'bg-[var(--warning-fill)]',
+  'bg-[var(--success)]',
+  'bg-[var(--text-muted)]',
 ] as const;
 
 const DEFAULT_OPEN_STEPS = new Set([
@@ -102,13 +102,13 @@ function StepBody({ step }: { step: ImportLogStep }) {
             </Text>
             <CopyJsonButton value={out.text_preview} label="Copy text" />
           </div>
-          <pre className="m-0 rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3.5 text-[13px] font-mono text-[var(--color-text-primary)] overflow-x-auto max-h-[320px] whitespace-pre-wrap break-words">
+          <pre className="m-0 rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-[13px] font-mono text-[var(--text-primary)] overflow-x-auto max-h-[320px] whitespace-pre-wrap break-words">
             {out.text_preview || '(empty)'}
           </pre>
         </div>
 
         {Array.isArray(out.tables_preview) && out.tables_preview.length > 0 ? (
-          <details className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
+          <details className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
             <summary className="cursor-pointer text-[13px] font-medium">
               Tables preview ({out.tables_preview.length})
             </summary>
@@ -126,32 +126,32 @@ function StepBody({ step }: { step: ImportLogStep }) {
     return (
       <div className="grid gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
-            <p className="text-[13px] text-[var(--color-text-secondary)] font-medium">
+          <div className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+            <p className="text-[13px] text-[var(--text-muted)] font-medium">
               Before reconciliation
             </p>
             <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Tax</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Tax</dt>
                 <dd className="num font-medium">{asString(out.before.tax) ?? '—'}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Deductions</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Deductions</dt>
                 <dd className="num font-medium">{asString(out.before.deductions) ?? '—'}</dd>
               </div>
             </dl>
           </div>
-          <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
-            <p className="text-[13px] text-[var(--color-text-secondary)] font-medium">
+          <div className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+            <p className="text-[13px] text-[var(--text-muted)] font-medium">
               After reconciliation
             </p>
             <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Tax</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Tax</dt>
                 <dd className="num font-medium">{asString(out.after.tax) ?? '—'}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Deductions</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Deductions</dt>
                 <dd className="num font-medium">{asString(out.after.deductions) ?? '—'}</dd>
               </div>
             </dl>
@@ -159,7 +159,7 @@ function StepBody({ step }: { step: ImportLogStep }) {
         </div>
         <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
           Itemized withholdings received from model:{' '}
-          <strong className="font-semibold text-[var(--color-text-primary)]">{whCount}</strong>
+          <strong className="font-semibold text-[var(--text-primary)]">{whCount}</strong>
         </Text>
       </div>
     );
@@ -198,8 +198,8 @@ function StepBody({ step }: { step: ImportLogStep }) {
             tabIndex={0}
             role="region"
             aria-label="Submitted import rows"
-            style={{ '--scroll-bg': 'var(--color-background-muted)' } as CSSProperties}
-            className="overflow-x-auto payday-scroll rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+            style={{ '--scroll-bg': 'var(--surface-2)' } as CSSProperties}
+            className="overflow-x-auto payday-scroll rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)]"
           >
             <table className="payday-table text-[13px]">
               <caption className="sr-only">Submitted import rows</caption>
@@ -223,7 +223,7 @@ function StepBody({ step }: { step: ImportLogStep }) {
                     <td className="p-2.5 num text-right">{asString(row.gross) ?? '—'}</td>
                     <td className="p-2.5 num text-right">{asString(row.tax) ?? '—'}</td>
                     <td className="p-2.5 num text-right">{asString(row.deductions) ?? '—'}</td>
-                    <td className="p-2.5 text-[var(--color-text-secondary)] max-w-[200px] truncate">
+                    <td className="p-2.5 text-[var(--text-muted)] max-w-[200px] truncate">
                       {asString(row.note) ?? '—'}
                     </td>
                   </tr>
@@ -244,7 +244,7 @@ function StepBody({ step }: { step: ImportLogStep }) {
         </Text>
         <CopyJsonButton value={out} label="Copy JSON" />
       </div>
-      <pre className="m-0 rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3.5 text-[13px] font-mono overflow-x-auto max-h-[420px]">
+      <pre className="m-0 rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-[13px] font-mono overflow-x-auto max-h-[420px]">
         {JSON.stringify(out, null, 2)}
       </pre>
     </div>
@@ -284,12 +284,12 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
               return (
                 <div
                   key={idx}
-                  className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3.5 grid gap-2.5"
+                  className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3.5 grid gap-2.5"
                 >
                   <div className="flex items-start justify-between gap-2 flex-wrap">
                     <div>
                       <p className="font-semibold">{asString(row.source_name) ?? 'Missing source'}</p>
-                      <p className="text-[13px] text-[var(--color-text-secondary)] mt-0.5">
+                      <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
                         <span className="num">{asString(row.paid_on) ?? 'No pay date'}</span>
                         {asString(row.document_type) ? ` · ${asString(row.document_type)}` : ''}
                         {conf !== null ? (
@@ -302,21 +302,21 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
                     </p>
                   </div>
 
-                  <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[var(--color-border)] text-[13px]">
+                  <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[var(--border)] text-[13px]">
                     <div>
-                      <dt className="text-[var(--color-text-secondary)]">Gross</dt>
+                      <dt className="text-[var(--text-muted)]">Gross</dt>
                       <dd className="num font-medium">{asString(row.gross) ?? '—'}</dd>
                     </div>
                     <div>
-                      <dt className="text-[var(--color-text-secondary)]">Tax</dt>
+                      <dt className="text-[var(--text-muted)]">Tax</dt>
                       <dd className="num font-medium">{asString(row.tax) ?? '—'}</dd>
                     </div>
                     <div>
-                      <dt className="text-[var(--color-text-secondary)]">Deductions</dt>
+                      <dt className="text-[var(--text-muted)]">Deductions</dt>
                       <dd className="num font-medium">{asString(row.deductions) ?? '—'}</dd>
                     </div>
                     <div>
-                      <dt className="text-[var(--color-text-secondary)]">Hours</dt>
+                      <dt className="text-[var(--text-muted)]">Hours</dt>
                       <dd className="num font-medium">{asString(row.hours) ?? '—'}</dd>
                     </div>
                   </dl>
@@ -331,7 +331,7 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
             {unmappedColumns.length > 0 ? (
               <Text as="p" type="supporting" color="secondary">
                 Ignored columns:{' '}
-                <strong className="font-medium text-[var(--color-text-primary)]">
+                <strong className="font-medium text-[var(--text-primary)]">
                   {unmappedColumns.join(', ')}
                 </strong>
               </Text>
@@ -340,29 +340,29 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
         ) : log.stage === 'import' ? (
           <div className="grid gap-3">
             <dl className="grid grid-cols-2 gap-3">
-              <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Imported</dt>
-                <dd className="num text-[20px] font-semibold text-[var(--up)]">
+              <div className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                <dt className="text-[12px] text-[var(--text-muted)]">Imported</dt>
+                <dd className="num text-[20px] font-semibold text-[var(--success)]">
                   {asNumber(resp.imported_count) ?? 0}
                 </dd>
               </div>
-              <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">
+              <div className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                <dt className="text-[12px] text-[var(--text-muted)]">
                   Skipped duplicates
                 </dt>
                 <dd className="num text-[20px] font-semibold">
                   {asNumber(resp.skipped_duplicates) ?? 0}
                 </dd>
               </div>
-              <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Created sources</dt>
+              <div className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                <dt className="text-[12px] text-[var(--text-muted)]">Created sources</dt>
                 <dd className="num text-[20px] font-semibold">
                   {asNumber(resp.created_sources) ?? 0}
                 </dd>
               </div>
-              <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Errors</dt>
-                <dd className="num text-[20px] font-semibold text-[var(--down)]">
+              <div className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                <dt className="text-[12px] text-[var(--text-muted)]">Errors</dt>
+                <dd className="num text-[20px] font-semibold text-[var(--destructive)]">
                   {asNumber(resp.error_count) ?? 0}
                 </dd>
               </div>
@@ -383,7 +383,7 @@ function ReturnedOutputCard({ log }: { log: ImportPipelineLogDetail }) {
         ) : null}
 
         {resp ? (
-          <details className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-3">
+          <details className="rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
             <summary className="cursor-pointer text-[13px] font-medium">Raw response JSON</summary>
             <pre className="m-0 mt-2.5 text-[13px] font-mono overflow-x-auto max-h-[300px]">
               {JSON.stringify(resp, null, 2)}
@@ -461,7 +461,7 @@ export function ImportLogDetailView({
             {log.parse_log_id ? (
               <Link
                 href={withYearQuery(`/system/import-logs/${log.parse_log_id}`, yearParam)}
-                className="text-[var(--color-text-accent)] font-medium hover:underline"
+                className="text-[var(--accent-text)] font-medium hover:underline"
               >
                 Originating parse log #{log.parse_log_id}
               </Link>
@@ -469,7 +469,7 @@ export function ImportLogDetailView({
             {log.benchmark_run_id ? (
               <Link
                 href={withYearQuery(`/system/batch-logs/${log.benchmark_run_id}`, yearParam)}
-                className="text-[var(--color-text-accent)] font-medium hover:underline"
+                className="text-[var(--accent-text)] font-medium hover:underline"
               >
                 From batch #{log.benchmark_run_id}
               </Link>
@@ -478,7 +478,7 @@ export function ImportLogDetailView({
               <Link
                 key={impId}
                 href={withYearQuery(`/system/import-logs/${impId}`, yearParam)}
-                className="text-[var(--color-text-accent)] font-medium hover:underline"
+                className="text-[var(--accent-text)] font-medium hover:underline"
               >
                 Committed in import #{impId}
               </Link>
@@ -505,21 +505,21 @@ export function ImportLogDetailView({
       />
 
       <Card padding={0}>
-        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
-          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Total duration</dt>
+        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+          <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--text-muted)]">Total duration</dt>
             <dd className="num text-[22px] font-semibold mt-1">{formatDuration(log.duration_ms)}</dd>
           </div>
           <div className="p-4">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Rows</dt>
+            <dt className="text-[13px] text-[var(--text-muted)]">Rows</dt>
             <dd className="num text-[22px] font-semibold mt-1">{log.row_count}</dd>
           </div>
-          <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">Warnings</dt>
+          <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+            <dt className="text-[13px] text-[var(--text-muted)]">Warnings</dt>
             <dd className="num text-[22px] font-semibold mt-1">{log.warning_count}</dd>
           </div>
           <div className="p-4">
-            <dt className="text-[13px] text-[var(--color-text-secondary)]">
+            <dt className="text-[13px] text-[var(--text-muted)]">
               {log.file_size_bytes !== null ? 'File size' : 'Steps'}
             </dt>
             <dd className="num text-[22px] font-semibold mt-1">
@@ -548,7 +548,7 @@ export function ImportLogDetailView({
                 </Text>
               </div>
               <div
-                className="h-2.5 w-full rounded-full overflow-hidden flex bg-[var(--color-background-muted)]"
+                className="h-2.5 w-full rounded-full overflow-hidden flex bg-[var(--surface-2)]"
                 aria-label="Proportional step timings"
               >
                 {timedSteps.map((step, idx) => {
@@ -576,7 +576,7 @@ export function ImportLogDetailView({
                         )}
                       />
                       <span className="font-medium">{STEP_LABELS[step.step] ?? step.step}</span>
-                      <span className="num text-[var(--color-text-secondary)]">
+                      <span className="num text-[var(--text-muted)]">
                         {formatDuration(step.duration_ms)} ({pct}%)
                       </span>
                     </li>
@@ -591,7 +591,7 @@ export function ImportLogDetailView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start mt-4">
         <div className="lg:col-span-7">
           <Card padding={0}>
-            <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2">
+            <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-2">
               <Heading level={3} accessibilityLevel={2} weight="semibold">
                 Pipeline steps
               </Heading>
@@ -607,7 +607,7 @@ export function ImportLogDetailView({
                 </Text>
               </div>
             ) : (
-              <div className="divide-y divide-[var(--color-border)]">
+              <div className="divide-y divide-[var(--border)]">
                 {log.steps.map((step, idx) => {
                   const defaultOpen =
                     step.status === 'error' ||
@@ -622,23 +622,23 @@ export function ImportLogDetailView({
 
                   return (
                     <details key={`${step.step}-${idx}`} open={defaultOpen} className="group">
-                      <summary className="list-none cursor-pointer px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--color-background-muted)]/60 transition-colors duration-150">
+                      <summary className="list-none cursor-pointer px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--surface-2)]/60 transition-colors duration-150">
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="num size-6 rounded-full bg-[var(--color-background-muted)] text-[13px] font-medium grid place-items-center shrink-0">
+                          <span className="num size-6 rounded-full bg-[var(--surface-2)] text-[13px] font-medium grid place-items-center shrink-0">
                             {idx + 1}
                           </span>
                           <div className="min-w-0">
                             <span className="font-medium block truncate">
                               {STEP_LABELS[step.step] ?? step.step}
                             </span>
-                            <span className="num text-[12px] text-[var(--color-text-secondary)]">
+                            <span className="num text-[12px] text-[var(--text-muted)]">
                               {step.step}
                             </span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2.5 shrink-0">
                           {step.duration_ms !== null ? (
-                            <span className="num text-[13px] text-[var(--color-text-secondary)]">
+                            <span className="num text-[13px] text-[var(--text-muted)]">
                               {formatDuration(step.duration_ms)}
                             </span>
                           ) : null}
@@ -665,43 +665,43 @@ export function ImportLogDetailView({
             </Heading>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Recorded</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Recorded</dt>
                 <dd className="num mt-0.5">{formatUtcTimestamp(log.created_at)}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Stage</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Stage</dt>
                 <dd className="mt-0.5">{STAGE_LABELS[log.stage]}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Parser</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Parser</dt>
                 <dd className="mt-0.5">
                   {log.parser_used ? PARSER_LABELS[log.parser_used] : '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                <dt className="text-[12px] text-[var(--text-muted)]">
                   CPU LLM fallback
                 </dt>
                 <dd className="mt-0.5">{log.used_llm_fallback ? 'Used' : 'Not used'}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">OCR runtime</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">OCR runtime</dt>
                 <dd className="mt-0.5">{log.ocr_runtime ?? '—'}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">Vision model</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">Vision model</dt>
                 <dd className="num mt-0.5 break-words">{log.vision_model ?? '—'}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">MIME type</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">MIME type</dt>
                 <dd className="num mt-0.5 break-all">{log.detected_mime ?? '—'}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">File size</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">File size</dt>
                 <dd className="num mt-0.5">{formatBytes(log.file_size_bytes)}</dd>
               </div>
               <div className="sm:col-span-2 min-w-0">
-                <dt className="text-[12px] text-[var(--color-text-secondary)]">File SHA-256</dt>
+                <dt className="text-[12px] text-[var(--text-muted)]">File SHA-256</dt>
                 <dd className="num text-[13px] mt-0.5 break-all">{log.file_sha256 ?? '—'}</dd>
               </div>
             </dl>

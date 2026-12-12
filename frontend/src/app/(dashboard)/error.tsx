@@ -17,7 +17,7 @@ function BackToOverviewButton() {
   return (
     <Link
       href={href}
-      className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-card)] text-[14px] font-medium text-[var(--color-ink)] no-underline transition-colors hover:bg-[var(--color-surface)]"
+      className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-[var(--radius-element,10px)] border border-[var(--border-strong)] bg-[var(--surface-1)] text-[14px] font-medium text-[var(--text-primary)] no-underline transition-colors hover:bg-[var(--surface-2)]"
     >
       Back to Overview
     </Link>
@@ -57,7 +57,7 @@ export default function DashboardError({
               fallback={
                 <Link
                   href="/"
-                  className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-card)] text-[14px] font-medium text-[var(--color-ink)] no-underline"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-[var(--radius-element,10px)] border border-[var(--border-strong)] bg-[var(--surface-1)] text-[14px] font-medium text-[var(--text-primary)] no-underline"
                 >
                   Back to Overview
                 </Link>

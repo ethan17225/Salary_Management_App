@@ -153,25 +153,25 @@ export function SystemUsersView({
 
       <div className="mb-4">
         <Card padding={0}>
-          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
-            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Total users</dt>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+            <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--text-muted)]">Total users</dt>
               <dd className="num text-[22px] font-semibold mt-1">{metrics.total}</dd>
             </div>
             <div className="p-4">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Active</dt>
-              <dd className="num text-[22px] font-semibold text-[var(--up)] mt-1">
+              <dt className="text-[13px] text-[var(--text-muted)]">Active</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--success)] mt-1">
                 {metrics.active}
               </dd>
             </div>
-            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Suspended</dt>
-              <dd className="num text-[22px] font-semibold text-[var(--down)] mt-1">
+            <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--text-muted)]">Suspended</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--destructive)] mt-1">
                 {metrics.suspended}
               </dd>
             </div>
             <div className="p-4">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Role split</dt>
+              <dt className="text-[13px] text-[var(--text-muted)]">Role split</dt>
               <dd className="num text-[14px] font-medium mt-2">
                 {metrics.admins} Admin · {metrics.devs} Dev · {metrics.regular} User
               </dd>
@@ -244,13 +244,13 @@ export function SystemUsersView({
 
       <div className="mt-4">
         <Card padding={0}>
-          <div className="px-4 py-3 border-b border-[var(--color-border)] text-[13px] text-[var(--color-text-secondary)]">
+          <div className="px-4 py-3 border-b border-[var(--border)] text-[13px] text-[var(--text-muted)]">
             Showing{' '}
-            <span className="num text-[var(--color-text-primary)] font-medium">
+            <span className="num text-[var(--text-primary)] font-medium">
               {filteredUsers.length}
             </span>{' '}
             of{' '}
-            <span className="num text-[var(--color-text-primary)] font-medium">
+            <span className="num text-[var(--text-primary)] font-medium">
               {plural(users.length, 'account')}
             </span>
           </div>
@@ -302,7 +302,7 @@ export function SystemUsersView({
                       return (
                         <tr
                           key={u.id}
-                          className="hover:bg-[var(--color-background-muted)]/60 transition-colors duration-150"
+                          className="hover:bg-[var(--surface-2)]/60 transition-colors duration-150"
                         >
                           <td className="align-top max-w-[260px]">
                             <div className="font-medium flex items-center gap-2">
@@ -311,10 +311,10 @@ export function SystemUsersView({
                                 <Badge variant="info" label="You" />
                               ) : null}
                             </div>
-                            <div className="text-[13px] text-[var(--color-text-secondary)] truncate">
+                            <div className="text-[13px] text-[var(--text-muted)] truncate">
                               {u.email}
                             </div>
-                            <div className="num text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                            <div className="num text-[12px] text-[var(--text-muted)] mt-0.5">
                               #{u.id} ·{' '}
                               {u.auth_providers.length ? u.auth_providers.join(', ') : 'password'}
                             </div>
@@ -333,14 +333,14 @@ export function SystemUsersView({
                               {plural(u.sources_count, 'source')} ·{' '}
                               {plural(u.paycheques_count, 'cheque')}
                             </div>
-                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                            <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
                               {u.import_logs_count} logs · {u.batch_logs_count} batches
                             </div>
                           </td>
                           <td className="num align-top text-right font-medium">
                             {fmt(u.total_net_cents)}
                           </td>
-                          <td className="num align-top text-[12px] text-[var(--color-text-secondary)]">
+                          <td className="num align-top text-[12px] text-[var(--text-muted)]">
                             {u.last_login_at ? formatUtcTimestamp(u.last_login_at) : '—'}
                           </td>
                           <td className="align-top text-right whitespace-nowrap">
@@ -401,7 +401,7 @@ export function SystemUsersView({
                 </table>
               </div>
 
-              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--border)]">
                 {filteredUsers.map((u) => {
                   const rb = roleBadge(u.role);
                   return (
@@ -409,7 +409,7 @@ export function SystemUsersView({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="font-medium truncate">{u.name}</p>
-                          <p className="text-[13px] text-[var(--color-text-secondary)] truncate">
+                          <p className="text-[13px] text-[var(--text-muted)] truncate">
                             {u.email}
                           </p>
                         </div>
@@ -421,7 +421,7 @@ export function SystemUsersView({
                           />
                         </HStack>
                       </div>
-                      <div className="num text-[13px] text-[var(--color-text-secondary)] flex flex-wrap gap-x-3 gap-y-1">
+                      <div className="num text-[13px] text-[var(--text-muted)] flex flex-wrap gap-x-3 gap-y-1">
                         <span>{fmt(u.total_net_cents)}</span>
                         <span>{plural(u.paycheques_count, 'cheque')}</span>
                         <span>{u.import_logs_count} logs</span>

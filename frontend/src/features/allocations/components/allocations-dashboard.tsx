@@ -795,7 +795,7 @@ export function AllocationsDashboard({
             </Text>
           ) : (
             <div
-              className="payday-bar-track w-full h-3 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex gap-0.5 my-3.5"
+              className="payday-bar-track w-full h-3 rounded-full bg-[var(--surface-2)] overflow-hidden flex gap-0.5 my-3.5"
               role="img"
               aria-label="Allocation proportion bar"
             >
@@ -812,7 +812,7 @@ export function AllocationsDashboard({
               ))}
               {scopeUnallocatedBps > 0 ? (
                 <span
-                  className="h-full bg-[var(--color-border-emphasized)]"
+                  className="h-full bg-[var(--border)]"
                   style={{
                     width: `${scopeUnallocatedBps / 100}%`,
                   }}
@@ -833,18 +833,18 @@ export function AllocationsDashboard({
                     key={p.id}
                     type="button"
                     disabled={pending !== null}
-                    className="p-4 rounded-[var(--radius-container,12px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] flex flex-col gap-2 text-left cursor-pointer hover:border-[var(--color-border-emphasized)] transition-colors"
+                    className="p-4 rounded-[var(--radius-container,12px)] bg-[var(--surface-2)] border border-[var(--border-subtle)] flex flex-col gap-2 text-left cursor-pointer hover:border-[var(--border)] transition-colors"
                     onClick={() => void handleApplyPreset(p.id)}
                   >
                     <strong className="text-[15px] font-semibold">{p.title}</strong>
-                    <span className="text-[13px] text-[var(--color-text-secondary)]">{p.desc}</span>
+                    <span className="text-[13px] text-[var(--text-muted)]">{p.desc}</span>
                   </button>
                 ))}
               </div>
             </div>
           ) : isBatchEditing ? (
             <div className="mt-4 grid gap-3">
-              <div className="flex items-center justify-between gap-3 flex-wrap rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3 flex-wrap rounded-[var(--radius-element,10px)] border border-[var(--border-subtle)] bg-[var(--surface-2)] px-3.5 py-2.5">
                 <HStack gap={2} vAlign="center" wrap="wrap">
                   <Badge
                     variant={
@@ -893,7 +893,7 @@ export function AllocationsDashboard({
               {batchErr ? (
                 <p
                   role="alert"
-                  className="text-[13px] text-[var(--color-status-error-text,#b91c1c)]"
+                  className="text-[13px] text-[var(--destructive)]"
                 >
                   {batchErr}
                 </p>
@@ -904,7 +904,7 @@ export function AllocationsDashboard({
                   <div
                     key={row.id}
                     className={cn(
-                      'p-3.5 rounded-[var(--radius-container,12px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] flex items-center justify-between gap-3 flex-wrap',
+                      'p-3.5 rounded-[var(--radius-container,12px)] bg-[var(--surface-2)] border border-[var(--border-subtle)] flex items-center justify-between gap-3 flex-wrap',
                       !row.active && 'opacity-70'
                     )}
                   >
@@ -953,7 +953,7 @@ export function AllocationsDashboard({
                       />
                       {row.amountType === 'fixed' ? (
                         <>
-                          <span className="text-[13px] text-[var(--color-text-secondary)]">
+                          <span className="text-[13px] text-[var(--text-muted)]">
                             {symbol}
                           </span>
                           <div className="w-[120px]">
@@ -992,7 +992,7 @@ export function AllocationsDashboard({
                               }
                             />
                           </div>
-                          <span className="text-[13px] text-[var(--color-text-secondary)]">%</span>
+                          <span className="text-[13px] text-[var(--text-muted)]">%</span>
                           {row.active && draftRemainingBps > 0 ? (
                             <Button
                               type="button"
@@ -1019,21 +1019,26 @@ export function AllocationsDashboard({
                 return (
                   <div
                     key={rule.id}
+                    style={{ '--c': rule.color } as CSSProperties}
                     className={cn(
-                      'p-4 rounded-[var(--radius-container,12px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] flex flex-col gap-2.5',
+                      'relative overflow-hidden p-4 rounded-[var(--radius-container,12px)] bg-[color-mix(in_srgb,var(--c)_6%,var(--surface-1))] border border-[color-mix(in_srgb,var(--c)_24%,var(--border-subtle))] flex flex-col gap-3',
                       !isActive && 'opacity-60'
                     )}
                   >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
-                        style={{ '--c': rule.color } as CSSProperties}
-                      />
-                      <strong className="mr-auto text-[15px] font-semibold">{rule.name}</strong>
-                      <Badge label={CATEGORY_LABELS[rule.category]} />
+                    <span className="absolute inset-x-0 top-0 h-[3px] bg-(--c)" aria-hidden="true" />
+                    <div className="flex items-start justify-between gap-2 pt-0.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block" aria-hidden="true" />
+                        <strong className="text-[15px] font-semibold text-[var(--text-primary)] leading-snug">
+                          {rule.name}
+                        </strong>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[color-mix(in_srgb,var(--c)_14%,var(--surface-1))] text-[var(--text-primary)] border border-[color-mix(in_srgb,var(--c)_26%,transparent)]">
+                        {CATEGORY_LABELS[rule.category]}
+                      </span>
                     </div>
                     <div>
-                      <p className="num text-[22px] font-semibold leading-[1.25] tracking-[-0.02em] my-1">
+                      <p className="num text-[22px] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--text-primary)] my-1">
                         {isActive ? fmt(summary?.total_allocated_cents ?? 0) : 'Paused'}
                       </p>
                       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
@@ -1043,7 +1048,11 @@ export function AllocationsDashboard({
                           : 'Excluded from splits'}
                       </Text>
                     </div>
-                    <HStack gap={1.5} wrap="wrap" className="mt-auto pt-2">
+                    <HStack
+                      gap={1.5}
+                      wrap="wrap"
+                      className="mt-auto pt-3 border-t border-[color-mix(in_srgb,var(--c)_16%,var(--border-subtle))]"
+                    >
                       <Button
                         type="button"
                         size="sm"
@@ -1203,12 +1212,12 @@ export function AllocationsDashboard({
 
           <div className="flex flex-col gap-2">
             {simSplit.taxReserveCents > 0 ? (
-              <div className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
+              <div className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)]">
                 <span className="inline-flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
-                  <span className="size-2.5 rounded-full bg-[var(--warn)] shrink-0 inline-block" />
+                  <span className="size-2.5 rounded-full bg-[var(--warning-fill)] shrink-0 inline-block" />
                   <strong className="font-medium text-[14px]">Tax reserve</strong>
                   <Badge variant="warning" label="Set aside" />
-                  <span className="num text-[13px] text-[var(--color-text-secondary)]">
+                  <span className="num text-[13px] text-[var(--text-muted)]">
                     {((simSource?.tax_reserve_bps ?? 0) / 100).toFixed(0)}%
                   </span>
                 </span>
@@ -1220,7 +1229,7 @@ export function AllocationsDashboard({
             {simSplit.buckets.map((b) => (
               <div
                 key={b.rule_id}
-                className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]"
+                className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)]"
               >
                 <span className="inline-flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
                   <span
@@ -1229,7 +1238,7 @@ export function AllocationsDashboard({
                   />
                   <strong className="font-medium text-[14px]">{b.name}</strong>
                   <Badge label={CATEGORY_LABELS[b.category]} />
-                  <span className="num text-[13px] text-[var(--color-text-secondary)]">
+                  <span className="num text-[13px] text-[var(--text-muted)]">
                     {b.fixed_cents != null
                       ? `Fixed ${fmt(b.fixed_cents)}`
                       : `${((b.weight_bps ?? 0) / 100).toFixed(2).replace(/\.00$/, '')}%`}
@@ -1239,14 +1248,14 @@ export function AllocationsDashboard({
               </div>
             ))}
             {simSplit.unallocatedCents > 0 ? (
-              <div className="flex items-center justify-between py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
+              <div className="flex items-center justify-between py-2.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)]">
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                  <span className="size-2.5 rounded-full bg-[#94a3b8] shrink-0 inline-block" />
-                  <span className="text-[14px] text-[var(--color-text-secondary)]">
+                  <span className="size-2.5 rounded-full bg-[var(--text-muted)] shrink-0 inline-block" />
+                  <span className="text-[14px] text-[var(--text-muted)]">
                     Left unallocated
                   </span>
                 </span>
-                <span className="num text-[14px] text-[var(--color-text-secondary)]">
+                <span className="num text-[14px] text-[var(--text-muted)]">
                   {fmt(simSplit.unallocatedCents)}
                 </span>
               </div>
@@ -1371,9 +1380,9 @@ export function AllocationsDashboard({
               }}
             />
 
-            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)] cursor-pointer">
+            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--text-primary)] cursor-pointer">
               <span>Colour</span>
-              <span className="flex items-center gap-2.5 h-[40px] [@media(pointer:coarse)]:h-[44px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] focus-within:outline-2 focus-within:outline-[var(--color-accent)] focus-within:outline-offset-2">
+              <span className="flex items-center gap-2.5 h-[40px] [@media(pointer:coarse)]:h-[44px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-1)] focus-within:outline-2 focus-within:outline-[var(--accent)] focus-within:outline-offset-2">
                 <input
                   name="color"
                   type="color"
@@ -1381,7 +1390,7 @@ export function AllocationsDashboard({
                   onChange={(e) => setFormState((f) => ({ ...f, color: e.target.value }))}
                   className="size-6 border-0 bg-transparent p-0 cursor-pointer focus-visible:outline-none"
                 />
-                <span className="num text-[13px] text-[var(--color-text-secondary)] uppercase">
+                <span className="num text-[13px] text-[var(--text-muted)] uppercase">
                   {formState.color}
                 </span>
               </span>
@@ -1395,7 +1404,7 @@ export function AllocationsDashboard({
             />
 
             {!formState.id && formState.amountType === 'percent' && otherActiveBps >= 10000 ? (
-              <div className="rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] px-3 py-2.5 text-[13px] text-[var(--color-text-secondary)] flex items-center justify-between gap-3 flex-wrap">
+              <div className="rounded-[var(--radius-element,10px)] border border-[var(--border-subtle)] bg-[var(--surface-2)] px-3 py-2.5 text-[13px] text-[var(--text-muted)] flex items-center justify-between gap-3 flex-wrap">
                 <span>You&apos;re at 100%. This bucket will be paused until you free up room.</span>
                 <button
                   type="button"

@@ -26,7 +26,7 @@ export function SessionErrorBanner({
         sessionExpired ? (
           <Link
             href={loginHref}
-            className="text-[13px] font-semibold text-[var(--color-text-accent)] underline underline-offset-2 whitespace-nowrap"
+            className="text-[13px] font-semibold text-[var(--accent-text)] underline underline-offset-2 whitespace-nowrap"
           >
             Sign in again
           </Link>

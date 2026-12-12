@@ -411,7 +411,7 @@ export function UserMenu({
                 {canEditAccount && googleEnabled && !isGoogleLinked ? (
                   <a
                     href="/api/auth/oauth/google/start?intent=link"
-                    className="inline-flex items-center h-8 [@media(pointer:coarse)]:h-11 px-3 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] text-[13px] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-background-muted)]"
+                    className="inline-flex items-center h-8 [@media(pointer:coarse)]:h-11 px-3 rounded-[var(--radius-element,10px)] border border-[var(--border)] text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-2)]"
                   >
                     Connect Google
                   </a>
@@ -433,7 +433,7 @@ export function UserMenu({
               <VStack
                 gap={3}
                 padding={4}
-                className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+                className="rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)]"
               >
                 <HStack gap={2} hAlign="between" vAlign="center">
                   <Text as="span" type="label" weight="semibold" color="secondary">
@@ -496,17 +496,28 @@ export function UserMenu({
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-3 rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4">
-              {canEditAccount ? (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0 grid gap-0.5">
-                    <Text as="p" type="label" weight="semibold" color="secondary">
-                      Active sessions
-                    </Text>
-                    <Text as="p" type="supporting" color="secondary">
-                      Sign out of every browser and remembered device.
-                    </Text>
-                  </div>
+            <div className="flex flex-col gap-3 rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)] p-4">
+              <div className="min-w-0 grid gap-0.5">
+                <Text as="p" type="label" weight="semibold">
+                  Sessions
+                </Text>
+                <Text as="p" type="supporting" color="secondary">
+                  {canEditAccount
+                    ? 'End access on this browser or every remembered device.'
+                    : 'End your session on this browser.'}
+                </Text>
+              </div>
+              <HStack gap={2} wrap="wrap">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  label={pending === 'logout' ? 'Signing out…' : 'Sign out'}
+                  isLoading={pending === 'logout'}
+                  isDisabled={pending !== null && pending !== 'logout'}
+                  onClick={() => void handleLogout()}
+                />
+                {canEditAccount ? (
                   <Button
                     type="button"
                     variant="secondary"
@@ -516,55 +527,33 @@ export function UserMenu({
                     isDisabled={pending !== null && pending !== 'logout_all'}
                     onClick={() => setConfirmLogoutAllOpen(true)}
                   />
-                </div>
-              ) : null}
-              <div
-                className={
-                  canEditAccount
-                    ? 'flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--color-border)]'
-                    : 'flex flex-wrap items-center justify-between gap-3'
-                }
-              >
-                <div className="min-w-0 grid gap-0.5">
-                  <Text as="p" type="label" weight="semibold" color="secondary">
-                    Sign out
-                  </Text>
-                  <Text as="p" type="supporting" color="secondary">
-                    End your session on this browser.
-                  </Text>
-                </div>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  label={pending === 'logout' ? 'Signing out…' : 'Sign out'}
-                  isLoading={pending === 'logout'}
-                  isDisabled={pending !== null && pending !== 'logout'}
-                  onClick={() => void handleLogout()}
-                />
-              </div>
-              {canEditAccount ? (
-                <div className="flex flex-col gap-3 pt-3 border-t border-[var(--color-border)]">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 grid gap-0.5">
-                      <Text as="p" type="label" weight="semibold" color="secondary">
-                        Delete account
-                      </Text>
-                      <Text as="p" type="supporting" color="secondary">
-                        Deletes your account and all your data. This can&apos;t be undone.
-                      </Text>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      label="Delete account…"
-                      aria-expanded={deleteOpen}
-                      isDisabled={pending !== null || deletePending}
-                      onClick={() => setDeleteOpen((v) => !v)}
-                    />
+                ) : null}
+              </HStack>
+            </div>
+
+            {canEditAccount ? (
+              <div className="flex flex-col gap-3 rounded-[var(--radius-container,12px)] border border-[color-mix(in_srgb,var(--destructive)_26%,transparent)] bg-[var(--destructive-soft)] p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex-1 min-w-0 grid gap-0.5">
+                    <p className="text-[14px] font-semibold text-[var(--destructive)] m-0">
+                      Danger zone
+                    </p>
+                    <Text as="p" type="supporting" color="secondary">
+                      Permanently deletes your account and all data.
+                    </Text>
                   </div>
-                  {deleteOpen ? (
+                  <button
+                    type="button"
+                    aria-expanded={deleteOpen}
+                    disabled={pending !== null || deletePending}
+                    onClick={() => setDeleteOpen((v) => !v)}
+                    className="inline-flex items-center justify-center min-h-[34px] [@media(pointer:coarse)]:min-h-[44px] px-3 rounded-[var(--radius-element,10px)] bg-[#B91C1C] hover:bg-[#991B1B] border border-[#991B1B] text-[#FFFFFF] text-[13px] font-medium cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[var(--destructive)] focus-visible:outline-offset-2 shrink-0"
+                  >
+                    {deleteOpen ? 'Cancel' : 'Delete account…'}
+                  </button>
+                </div>
+                {deleteOpen ? (
+                  <div className="pt-3 border-t border-[color-mix(in_srgb,var(--destructive)_22%,transparent)]">
                     <VStack gap={2}>
                       <Text as="p" type="supporting">
                         Download a backup first if you might want your data later.
@@ -577,24 +566,23 @@ export function UserMenu({
                         onChange={setDeleteConfirm}
                       />
                       <div>
-                        <Button
+                        <button
                           type="button"
-                          variant="destructive"
-                          size="sm"
-                          label={deletePending ? 'Deleting…' : 'Delete my account'}
-                          isLoading={deletePending}
-                          isDisabled={
+                          disabled={
                             deletePending ||
                             (hasPassword ? !deleteConfirm : deleteConfirm.trim() !== 'DELETE')
                           }
                           onClick={() => void handleDeleteAccount()}
-                        />
+                          className="inline-flex items-center justify-center min-h-[34px] [@media(pointer:coarse)]:min-h-[44px] px-3 rounded-[var(--radius-element,10px)] bg-[#B91C1C] hover:bg-[#991B1B] border border-[#991B1B] text-[#FFFFFF] text-[13px] font-medium cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[var(--destructive)] focus-visible:outline-offset-2"
+                        >
+                          {deletePending ? 'Deleting…' : 'Delete my account'}
+                        </button>
                       </div>
                     </VStack>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             <SessionErrorBanner error={error} sessionExpired={sessionExpired} />
           </VStack>

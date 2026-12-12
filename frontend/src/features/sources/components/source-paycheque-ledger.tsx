@@ -94,7 +94,7 @@ export function SourcePaychequeLedger({
   return (
     <div className="mt-4">
       <Card padding={0}>
-        <div className="flex items-center justify-between gap-4 flex-wrap p-5 border-b border-[var(--color-border)]">
+        <div className="flex items-center justify-between gap-4 flex-wrap p-5 border-b border-[var(--border-subtle)]">
           <div>
             <Heading level={3} accessibilityLevel={2} weight="semibold">
               Paycheques from {source.name}
@@ -151,18 +151,22 @@ export function SourcePaychequeLedger({
                 const mHrs = ps.reduce((t, p) => t + (p.hours || 0), 0);
                 return (
                   <tbody key={ym}>
-                    <tr className="[&>*]:bg-[var(--color-background-muted)] [&>*]:font-medium [&>*]:border-b-0">
+                    <tr className="[&>*]:bg-[var(--surface-2)] [&>*]:font-medium [&>*]:border-b-0">
                       <th scope="rowgroup" colSpan={2}>
                         {monthLabel(ym)}{' '}
-                        <span className="text-[var(--color-text-secondary)] font-normal">
+                        <span className="text-[var(--text-muted)] font-normal">
                           · {plural(ps.length, 'paycheque')}
                         </span>
                       </th>
-                      <td className="num text-right text-[var(--color-text-secondary)]">
+                      <td className="num text-right text-[var(--text-muted)]">
                         {mHrs ? `${+mHrs.toFixed(2)} h` : ''}
                       </td>
                       <td />
-                      <td className="num text-right">{fmt(sumCents(ps))}</td>
+                      <td className="num text-right align-middle">
+                        <span className="num inline-block text-[15px] font-semibold leading-tight tracking-[-0.01em] text-[var(--accent-text)] border-b-2 border-[var(--accent-text)]/65 pb-0.5">
+                          {fmt(sumCents(ps))}
+                        </span>
+                      </td>
                     </tr>
                     {ps.map((p) => {
                       const diff = p.amount_cents - srcAvg;
@@ -174,7 +178,7 @@ export function SourcePaychequeLedger({
                       return (
                         <tr
                           key={p.id}
-                          className="transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60"
+                          className="transition-colors duration-150 hover:bg-[var(--surface-2)]/60"
                         >
                           <td>
                             <button
@@ -191,12 +195,12 @@ export function SourcePaychequeLedger({
                               })}
                             </button>
                           </td>
-                          <td className="text-[var(--color-text-secondary)]">{p.note || '—'}</td>
-                          <td className="num text-right text-[var(--color-text-secondary)]">
+                          <td className="text-[var(--text-muted)]">{p.note || '—'}</td>
+                          <td className="num text-right text-[var(--text-muted)]">
                             {p.hours ? (
                               <span>
                                 {p.hours} h{' '}
-                                <small className="text-[12px] text-[var(--color-text-secondary)] ml-1">
+                                <small className="text-[12px] text-[var(--text-muted)] ml-1">
                                   ({fmt(p.amount_cents / p.hours)}/h net
                                   {b.hasGrossBreakdown && b.grossHourlyCents
                                     ? ` · ${fmt(b.grossHourlyCents)}/h gross`
@@ -222,10 +226,10 @@ export function SourcePaychequeLedger({
                             {canShowSplit ? (
                               <button
                                 type="button"
-                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${
+                                className={`payday-link num inline-flex items-center justify-end focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 focus-visible:rounded-[4px] ${
                                   expandedSplitId === p.id
-                                    ? '!text-[var(--color-text-accent)]'
-                                    : 'hover:!text-[var(--color-text-accent)]'
+                                    ? '!text-[var(--accent-text)]'
+                                    : 'hover:!text-[var(--accent-text)]'
                                 }`}
                                 aria-expanded={expandedSplitId === p.id}
                                 aria-label={`${expandedSplitId === p.id ? 'Hide' : 'Show'} split for ${fmt(p.amount_cents)}`}
@@ -240,7 +244,7 @@ export function SourcePaychequeLedger({
                               <span className="font-medium">{fmt(p.amount_cents)}</span>
                             )}
                             {b.hasGrossBreakdown ? (
-                              <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
+                              <span className="block text-[12px] text-[var(--text-muted)] num mt-0.5">
                                 Gross {fmt(b.effectiveGrossCents)} · -
                                 {((10000 - b.netRetentionBps) / 100).toFixed(1)}% withheld
                               </span>
@@ -274,7 +278,7 @@ export function SourcePaychequeLedger({
                 <tr>
                   <td
                     colSpan={5}
-                    className="text-center text-[var(--color-text-secondary)] py-12 px-4"
+                    className="text-center text-[var(--text-muted)] py-12 px-4"
                   >
                     No paycheques match this filter.
                   </td>
@@ -284,7 +288,7 @@ export function SourcePaychequeLedger({
             <tfoot>
               <tr>
                 <th colSpan={2}>{plural(srcFilteredRows.length, 'paycheque')}</th>
-                <td className="num text-right text-[var(--color-text-secondary)]">
+                <td className="num text-right text-[var(--text-muted)]">
                   {totalHours ? `${+totalHours.toFixed(2)} h` : ''}
                 </td>
                 <td />

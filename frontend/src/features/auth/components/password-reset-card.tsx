@@ -147,7 +147,7 @@ export function PasswordResetCard({
             ) : null}
 
             <Text as="p" type="supporting" color="secondary" className="text-center">
-              <Link href="/login" className="font-medium text-[var(--color-text-accent)] hover:underline">
+              <Link href="/login" className="font-medium text-[var(--accent-text)] hover:underline">
                 Back to sign in
               </Link>
             </Text>

@@ -37,7 +37,7 @@ export function UpcomingPaydaysList({
 
   return (
     <div>
-      <ul className="list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+      <ul className="list-none m-0 p-0 divide-y divide-[var(--border-subtle)]">
         {visible.map((u) => {
         const d = diffDays(today, u.next);
         const when =
@@ -57,7 +57,7 @@ export function UpcomingPaydaysList({
                   className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
                   style={{ '--c': u.source.color } as CSSProperties}
                 />
-                <span className="font-semibold text-[14px] text-[var(--color-text-primary)] truncate">
+                <span className="font-semibold text-[14px] text-[var(--text-primary)] truncate">
                   {u.source.name}
                 </span>
               </span>
@@ -67,10 +67,10 @@ export function UpcomingPaydaysList({
             </div>
             <div className="flex items-end justify-between gap-3 mt-2">
               <div className="min-w-0">
-                <div className="num text-[16px] font-semibold text-[var(--color-text-primary)] leading-tight">
+                <div className="num text-[16px] font-semibold text-[var(--text-primary)] leading-tight">
                   ≈ {fmt(u.amount)}
                 </div>
-                <div className="num text-[12px] text-[var(--color-text-secondary)] mt-0.5 truncate">
+                <div className="num text-[12px] text-[var(--text-muted)] mt-0.5 truncate">
                   {dateLabel(u.next, {
                     weekday: 'short',
                     month: 'short',
@@ -105,7 +105,7 @@ export function UpcomingPaydaysList({
       })}
       </ul>
       {hiddenCount > 0 ? (
-        <div className="mt-3 pt-3 border-t border-[var(--color-border)] flex justify-center">
+        <div className="mt-3 pt-3 border-t border-[var(--border-subtle)] flex justify-center">
           <Button
             type="button"
             size="sm"

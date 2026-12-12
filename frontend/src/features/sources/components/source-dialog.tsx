@@ -346,9 +346,9 @@ export function SourceDialog({
                 if (val) setSrcForm((f) => ({ ...f, kind: val as SourceKind }));
               }}
             />
-            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--color-text-primary)] cursor-pointer">
+            <label className="grid gap-1.5 text-[14px] font-medium text-[var(--text-primary)] cursor-pointer">
               <span>Colour</span>
-              <span className="flex items-center gap-2.5 h-[40px] [@media(pointer:coarse)]:h-[44px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] focus-within:outline-2 focus-within:outline-[var(--color-accent)] focus-within:outline-offset-2">
+              <span className="flex items-center gap-2.5 h-[40px] [@media(pointer:coarse)]:h-[44px] px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--border)] bg-[var(--surface-1)] focus-within:outline-2 focus-within:outline-[var(--accent)] focus-within:outline-offset-2">
                 <input
                   name="color"
                   type="color"
@@ -356,7 +356,7 @@ export function SourceDialog({
                   onChange={(e) => setSrcForm((f) => ({ ...f, color: e.target.value }))}
                   className="size-6 border-0 bg-transparent p-0 cursor-pointer focus-visible:outline-none"
                 />
-                <span className="num text-[13px] text-[var(--color-text-secondary)] uppercase">
+                <span className="num text-[13px] text-[var(--text-muted)] uppercase">
                   {srcForm.color}
                 </span>
               </span>
@@ -395,7 +395,7 @@ export function SourceDialog({
             <VStack
               gap={3}
               padding={3}
-              className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+              className="rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)]"
             >
               <TextInput
                 label="Recommended tax reserve (%)"
@@ -458,7 +458,7 @@ export function SourceDialog({
                     {aliases.map((a) => (
                       <li
                         key={a.id}
-                        className="inline-flex items-center gap-1 h-8 [@media(pointer:coarse)]:h-11 pl-3 pr-1 rounded-full border border-[var(--color-border)] bg-[var(--color-background-muted)] text-[13px] text-[var(--color-text-primary)]"
+                        className="inline-flex items-center gap-1 h-8 [@media(pointer:coarse)]:h-11 pl-3 pr-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-2)] text-[13px] text-[var(--text-primary)]"
                       >
                         <span className="max-w-[220px] truncate">{a.raw_name}</span>
                         <button
@@ -466,7 +466,7 @@ export function SourceDialog({
                           aria-label={`Remove import name ${a.raw_name}`}
                           disabled={removingAliasId !== null}
                           onClick={() => void removeAlias(a)}
-                          className="inline-flex items-center justify-center size-6 [@media(pointer:coarse)]:size-9 rounded-full cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-background-surface)] hover:text-[var(--color-text-primary)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+                          className="inline-flex items-center justify-center size-6 [@media(pointer:coarse)]:size-9 rounded-full cursor-pointer text-[var(--text-muted)] hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                         >
                           <XMarkIcon className="size-4" aria-hidden="true" />
                         </button>
@@ -480,7 +480,7 @@ export function SourceDialog({
                 <VStack
                   gap={3}
                   padding={3}
-                  className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+                  className="rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)]"
                 >
                   <Text as="p" type="supporting" hasTabularNumbers>
                     {usedBy > 0

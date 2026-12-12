@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+import { MotionConfig } from 'framer-motion';
 import { Theme } from '@astryxdesign/core/theme';
 import { LinkProvider } from '@astryxdesign/core/Link';
 import { LayerProvider } from '@astryxdesign/core/Layer';
@@ -93,7 +94,7 @@ export function Providers({ children }: { children: ReactNode }) {
         mode === 'system' ? 'light dark' : resolvedMode
       );
     }
-    const themeColor = resolvedMode === 'dark' ? '#14191E' : '#FAF8F5';
+    const themeColor = resolvedMode === 'dark' ? '#121417' : '#F7F4EF';
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
       meta.setAttribute('content', themeColor);
     }
@@ -113,8 +114,10 @@ export function Providers({ children }: { children: ReactNode }) {
       <Theme theme={themes[defaultThemeSlug]} mode={mode}>
         <LinkProvider component={Link}>
           <LayerProvider>
-            <div className="min-h-dvh bg-[var(--color-background-body)] text-[var(--color-text-primary)]">
-              {children}
+            <div className="min-h-dvh bg-[var(--surface-0)] text-[var(--text-primary)]">
+              <MotionConfig reducedMotion="user" transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
+                {children}
+              </MotionConfig>
             </div>
           </LayerProvider>
         </LinkProvider>

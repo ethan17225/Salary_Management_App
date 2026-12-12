@@ -201,9 +201,9 @@ export function TaxReserveChecklistCard({
         </div>
 
         {visiblePending.length === 0 ? (
-          <div className="flex items-center gap-2.5 py-3.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)] text-[14px] text-[var(--color-text-secondary)]">
+          <div className="flex items-center gap-2.5 py-3.5 px-3 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)] text-[14px] text-[var(--text-muted)]">
             <CheckCircleIcon
-              className="size-5 text-[var(--color-status-success-text,#15803d)] shrink-0"
+              className="size-5 text-[var(--success)] shrink-0"
               aria-hidden="true"
             />
             <span>All caught up — no pending tax reserves in the last 60 days.</span>
@@ -215,7 +215,7 @@ export function TaxReserveChecklistCard({
               return (
                 <div
                   key={split.id}
-                  className="flex items-center justify-between gap-3 flex-wrap py-2.5 px-3 rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] text-[14px] transition-opacity motion-reduce:transition-none"
+                  className="flex items-center justify-between gap-3 flex-wrap py-2.5 px-3 rounded-[var(--radius-element,10px)] border border-[var(--border-subtle)] bg-[var(--surface-2)] text-[14px] transition-opacity motion-reduce:transition-none"
                 >
                   <div className="min-w-0">
                     <strong className="font-medium">{source.name}</strong>
@@ -256,7 +256,7 @@ export function TaxReserveChecklistCard({
         )}
 
         {showCompleted && completedEntries.length > 0 ? (
-          <div className="mt-4 pt-3.5 border-t border-[var(--color-border)] grid gap-2">
+          <div className="mt-4 pt-3.5 border-t border-[var(--border-subtle)] grid gap-2">
             <Text as="p" type="supporting" weight="medium" color="secondary">
               Set aside
               {completedEntries.length > 30
@@ -266,9 +266,9 @@ export function TaxReserveChecklistCard({
             {completedEntries.slice(0, 30).map(({ paycheque, source, split }) => (
               <div
                 key={split.id}
-                className="flex items-center justify-between gap-3 flex-wrap text-[13px] py-1.5 px-2.5 rounded-[var(--radius-element,8px)] bg-[var(--color-background-muted)]/60"
+                className="flex items-center justify-between gap-3 flex-wrap text-[13px] py-1.5 px-2.5 rounded-[var(--radius-element,8px)] bg-[var(--surface-2)]/60"
               >
-                <span className="text-[var(--color-text-secondary)]">
+                <span className="text-[var(--text-muted)]">
                   {source.name} ·{' '}
                   {dateLabel(paycheque.paid_on, { month: 'short', day: 'numeric' })}
                   {split.completed_at

@@ -231,7 +231,7 @@ export function UserFormDialog({
             </div>
 
             {isEdit ? (
-              <div className="p-3.5 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-background-muted)] flex items-center justify-between gap-3 flex-wrap">
+              <div className="p-3.5 rounded-[12px] border border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-between gap-3 flex-wrap">
                 <div>
                   <Text as="div" type="label" weight="medium">
                     Session token version #{editingUser.token_version}

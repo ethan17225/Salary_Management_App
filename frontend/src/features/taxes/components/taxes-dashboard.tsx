@@ -292,25 +292,25 @@ export function TaxesDashboard({
             ) : null}
           </div>
           <div
-            className="payday-bar-track w-full h-2.5 rounded-full bg-[var(--color-background-muted)] overflow-hidden flex my-3"
+            className="payday-bar-track w-full h-2.5 rounded-full bg-[var(--surface-2)] overflow-hidden flex my-3"
             role="img"
             aria-label="Income retention breakdown"
           >
             <span
-              className="bg-[var(--up)] h-full"
+              className="bg-[var(--success)] h-full"
               style={{ width: `${segNetPct}%` }}
               title={`${partialCoverage ? 'Net (tracked)' : 'Spendable'}: ${fmt(barNetCents)} (${segNetPct.toFixed(1)}%)`}
             />
             {barResCents > 0 ? (
               <span
-                className="bg-[var(--warn)] h-full"
+                className="bg-[var(--warning-fill)] h-full"
                 style={{ width: `${segResPct}%` }}
                 title={`Tax to set aside: ${fmt(barResCents)} (${segResPct.toFixed(1)}%)`}
               />
             ) : null}
             {barWithheldCents > 0 ? (
               <span
-                className="bg-[var(--down)] h-full"
+                className="bg-[var(--destructive)] h-full"
                 style={{ width: `${segWithheldPct}%` }}
                 title={`Withheld at source: ${fmt(barWithheldCents)} (${segWithheldPct.toFixed(1)}%)`}
               />
@@ -318,19 +318,19 @@ export function TaxesDashboard({
           </div>
           <div className="flex flex-wrap gap-5 mt-2">
             <span className="inline-flex items-center gap-2 text-[14px]">
-              <span className="size-2.5 rounded-full bg-[var(--up)] shrink-0 inline-block" />
+              <span className="size-2.5 rounded-full bg-[var(--success)] shrink-0 inline-block" />
               {partialCoverage ? 'Spendable (tracked)' : 'Spendable'}:{' '}
               <strong className="num font-semibold">{fmt(barNetCents)}</strong> (
               {segNetPct.toFixed(1)}%)
             </span>
             <span className="inline-flex items-center gap-2 text-[14px]">
-              <span className="size-2.5 rounded-full bg-[var(--warn)] shrink-0 inline-block" />
+              <span className="size-2.5 rounded-full bg-[var(--warning-fill)] shrink-0 inline-block" />
               Tax to set aside:{' '}
               <strong className="num font-semibold">{fmt(barResCents)}</strong> (
               {segResPct.toFixed(1)}%)
             </span>
             <span className="inline-flex items-center gap-2 text-[14px]">
-              <span className="size-2.5 rounded-full bg-[var(--down)] shrink-0 inline-block" />
+              <span className="size-2.5 rounded-full bg-[var(--destructive)] shrink-0 inline-block" />
               Withheld tax and deductions:{' '}
               <strong className="num font-semibold">{fmt(barWithheldCents)}</strong> (
               {segWithheldPct.toFixed(1)}%)
@@ -341,7 +341,7 @@ export function TaxesDashboard({
 
       <div className="mt-4">
         <Card padding={0}>
-          <div className="p-5 border-b border-[var(--color-border)]">
+          <div className="p-5 border-b border-[var(--border-subtle)]">
             <Heading level={3} accessibilityLevel={2} weight="semibold">
               Tax by source
             </Heading>
@@ -382,7 +382,7 @@ export function TaxesDashboard({
                   return (
                     <tr
                       key={s.id}
-                      className="transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60"
+                      className="transition-colors duration-150 hover:bg-[var(--surface-2)]/60"
                     >
                       <td>
                         <span className="inline-flex items-center gap-2 whitespace-nowrap">
@@ -399,7 +399,7 @@ export function TaxesDashboard({
                             {s.name}
                           </button>
                           <Badge label={KIND_LABELS[s.kind]} />
-                          <span className="text-[13px] text-[var(--color-text-secondary)]">
+                          <span className="text-[13px] text-[var(--text-muted)]">
                             {plural(count, 'cheque')}
                           </span>
                         </span>
@@ -415,7 +415,7 @@ export function TaxesDashboard({
                         )}
                       </td>
                       <td className="num text-right">{fmt(sum.totalEffectiveGrossCents)}</td>
-                      <td className="num text-right text-[var(--color-text-secondary)]">
+                      <td className="num text-right text-[var(--text-muted)]">
                         {sum.totalWithheldCents > 0 ? `-${fmt(sum.totalWithheldCents)}` : '—'}
                       </td>
                       <td className="num text-right">
@@ -442,7 +442,7 @@ export function TaxesDashboard({
 
       <div className="mt-4">
         <Card padding={0}>
-          <div className="p-5 border-b border-[var(--color-border)]">
+          <div className="p-5 border-b border-[var(--border-subtle)]">
             <Heading level={3} accessibilityLevel={2} weight="semibold">
               Paystub details
             </Heading>
@@ -488,7 +488,7 @@ export function TaxesDashboard({
                   {trackedPaycheques.map(({ p, s, b }) => (
                     <tr
                       key={p.id}
-                      className="transition-colors duration-150 hover:bg-[var(--color-background-muted)]/60"
+                      className="transition-colors duration-150 hover:bg-[var(--surface-2)]/60"
                     >
                       <td>
                         <button
@@ -509,21 +509,21 @@ export function TaxesDashboard({
                         <span className="inline-flex items-center gap-2 whitespace-nowrap">
                           <span
                             className="size-2.5 rounded-full bg-(--c) shrink-0 inline-block"
-                            style={{ '--c': s?.color || '#94a3b8' } as CSSProperties}
+                            style={{ '--c': s?.color || 'var(--text-muted)' } as CSSProperties}
                           />
                           {s?.name || 'Unknown'}
                         </span>
                       </td>
                       <td className="num text-right">{fmt(b.effectiveGrossCents)}</td>
-                      <td className="num text-right text-[var(--color-text-secondary)]">
+                      <td className="num text-right text-[var(--text-muted)]">
                         {b.explicitTaxCents > 0 ? `-${fmt(b.explicitTaxCents)}` : '—'}
                       </td>
-                      <td className="num text-right text-[var(--color-text-secondary)]">
+                      <td className="num text-right text-[var(--text-muted)]">
                         {b.explicitDeductionsCents > 0
                           ? `-${fmt(b.explicitDeductionsCents)}`
                           : '—'}
                       </td>
-                      <td className="num text-right text-[var(--color-text-secondary)]">
+                      <td className="num text-right text-[var(--text-muted)]">
                         {b.unclassifiedWithheldCents > 0
                           ? `-${fmt(b.unclassifiedWithheldCents)}`
                           : '—'}
@@ -538,7 +538,7 @@ export function TaxesDashboard({
                       <td className="num text-right">
                         <span className="font-medium">{fmt(b.netCents)}</span>
                         {b.hasGrossBreakdown || b.contractorTaxReserveCents > 0 ? (
-                          <span className="block text-[12px] text-[var(--color-text-secondary)] num mt-0.5">
+                          <span className="block text-[12px] text-[var(--text-muted)] num mt-0.5">
                             {(b.netRetentionBps / 100).toFixed(1)}% kept
                           </span>
                         ) : null}
@@ -551,7 +551,7 @@ export function TaxesDashboard({
                   <tr>
                     <td
                       colSpan={8}
-                      className="text-center text-[var(--color-text-secondary)] py-12 px-4"
+                      className="text-center text-[var(--text-muted)] py-12 px-4"
                     >
                       No paystub details in this period yet. Open a paycheque and choose &ldquo;+
                       Add paystub breakdown&rdquo; to add gross pay, tax, and deductions.

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -81,16 +82,16 @@ const FILE_STATUS_LABEL: Record<FileEntry['status'], string> = {
   failed: 'Failed',
 };
 const TONE_CLASS = {
-  down: 'text-[var(--down)]',
-  warn: 'text-[var(--color-text-primary)]',
-  up: 'text-[var(--up)]',
-  skip: 'text-[var(--color-text-secondary)]',
+  down: 'text-[var(--destructive)]',
+  warn: 'text-[var(--text-primary)]',
+  up: 'text-[var(--success)]',
+  skip: 'text-[var(--text-muted)]',
 } as const;
 const DOT_CLASS = {
-  down: 'bg-[var(--down)]',
-  warn: 'bg-[var(--warn)]',
-  up: 'bg-[var(--up)]',
-  skip: 'bg-[var(--color-border-emphasized)]',
+  down: 'bg-[var(--destructive)]',
+  warn: 'bg-[var(--warning)]',
+  up: 'bg-[var(--success)]',
+  skip: 'bg-[var(--border)]',
 } as const;
 const SAMPLE_CSV_HREF =
   'data:text/csv;charset=utf-8,' +
@@ -118,7 +119,7 @@ const OPTIONAL_MAPPING_FIELDS: ReadonlyArray<{ key: SheetColumnField; label: str
 ];
 
 const CONTROL_CLASS =
-  'h-[36px] px-2.5 rounded-[8px] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] text-[13px] text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] aria-[invalid=true]:border-[var(--down)]';
+  'h-[36px] px-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--surface-1)] text-[13px] text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] aria-[invalid=true]:border-[var(--destructive)]';
 
 let nextRowId = 0;
 let nextFileId = 0;
@@ -619,7 +620,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
               <VStack
                 gap={3}
                 padding={4}
-                className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)]"
+                className="rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)]"
                 role="status"
                 aria-busy="true"
               >
@@ -648,17 +649,17 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                       <li key={f.key} className="flex items-center justify-between gap-3 min-w-0">
                         <span className="truncate">
                           {f.file.name}{' '}
-                          <span className="text-[var(--color-text-secondary)] num">
+                          <span className="text-[var(--text-muted)] num">
                             ({formatSize(f.file.size)})
                           </span>
                         </span>
                         <span
                           className={`shrink-0 font-medium ${
                             f.status === 'failed'
-                              ? 'text-[var(--down)]'
+                              ? 'text-[var(--destructive)]'
                               : f.status === 'done'
-                                ? 'text-[var(--up)]'
-                                : 'text-[var(--color-text-secondary)]'
+                                ? 'text-[var(--success)]'
+                                : 'text-[var(--text-muted)]'
                           }`}
                         >
                           {FILE_STATUS_LABEL[f.status]}
@@ -699,11 +700,11 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 }}
                 className={`grid gap-2 text-[14px] font-medium rounded-[var(--radius-container,12px)] border border-dashed p-5 transition-colors duration-150 ${
                   dragOver
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]'
-                    : 'border-[var(--color-border-emphasized)] bg-[var(--color-background-muted)]'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border)] bg-[var(--surface-2)]'
                 }`}
               >
-                <label htmlFor="importFileInput" className="text-[var(--color-text-primary)]">
+                <label htmlFor="importFileInput" className="text-[var(--text-primary)]">
                   Choose paystubs, cheques, or spreadsheets
                 </label>
                 <input
@@ -712,7 +713,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                   type="file"
                   multiple
                   accept={ACCEPT}
-                  className="py-2 px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--color-border)] bg-[var(--color-background-surface)] text-[14px] cursor-pointer"
+                  className="py-2 px-2.5 rounded-[var(--radius-element,10px)] border border-[var(--border-subtle)] bg-[var(--surface-1)] text-[14px] cursor-pointer"
                   onChange={(e) => void handleFiles(e.target.files)}
                 />
                 <Text as="p" type="supporting" color="secondary">
@@ -723,7 +724,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                   <a
                     href={SAMPLE_CSV_HREF}
                     download="chequemate-template.csv"
-                    className="text-[13px] font-medium text-[var(--color-text-accent)] hover:underline"
+                    className="text-[13px] font-medium text-[var(--accent-text)] hover:underline"
                   >
                     Download sample CSV template
                   </a>
@@ -733,11 +734,11 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
           ) : (
             <>
               <div className="flex flex-wrap items-end justify-between gap-3">
-                <ul className="grid gap-1.5 text-[13px] text-[var(--color-text-secondary)] min-w-0">
+                <ul className="grid gap-1.5 text-[13px] text-[var(--text-muted)] min-w-0">
                   {files.map((f) => {
                     if (f.status === 'failed') {
                       return (
-                        <li key={f.key} className="text-[var(--down)]">
+                        <li key={f.key} className="text-[var(--destructive)]">
                           <span className="font-semibold">{f.file.name}</span> · couldn&apos;t
                           read: {f.error}
                         </li>
@@ -748,7 +749,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                     const count = rows.filter((r) => r._file === f.key).length;
                     return (
                       <li key={f.key}>
-                        <span className="font-semibold text-[var(--color-text-primary)]">
+                        <span className="font-semibold text-[var(--text-primary)]">
                           {meta.filename}
                         </span>{' '}
                         · <span className="num">{count}</span> row{count === 1 ? '' : 's'} · read
@@ -762,7 +763,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                               href={`/paycheques/logs/${meta.parse_log_id}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-[var(--color-text-accent)] font-medium hover:underline"
+                              className="text-[var(--accent-text)] font-medium hover:underline"
                             >
                               Inspect log #{meta.parse_log_id}
                             </Link>
@@ -774,7 +775,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                           </span>
                         ) : null}
                         {meta.warnings?.length ? (
-                          <span className="block mt-0.5 text-[var(--warn)] font-medium">
+                          <span className="block mt-0.5 text-[var(--warning)] font-medium">
                             {meta.warnings.join(' · ')}
                           </span>
                         ) : null}
@@ -812,19 +813,27 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
               </div>
 
               {sheetTabs.length > 1 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
                   <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Sheets">
                     <button
                       type="button"
                       role="tab"
                       aria-selected={activeSheet === '__all__'}
                       onClick={() => setActiveSheet('__all__')}
-                      className={`h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
+                      className={`relative isolate overflow-hidden h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
                         activeSheet === '__all__'
-                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] border-[var(--color-accent)]'
-                          : 'bg-[var(--color-background-surface)] text-[var(--color-text-primary)] border-[var(--color-border)] hover:bg-[var(--color-background-muted)]'
+                          ? 'text-[var(--on-accent)] border-[var(--accent)]'
+                          : 'bg-[var(--surface-1)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--surface-2)]'
                       }`}
                     >
+                      {activeSheet === '__all__' ? (
+                        <motion.span
+                          layoutId="import-sheet-tab-pill"
+                          transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                          className="absolute inset-0 rounded-full bg-[var(--accent)] -z-10"
+                          aria-hidden="true"
+                        />
+                      ) : null}
                       All (<span className="num">{rows.length}</span>)
                     </button>
                     {sheetTabs.map((tab) => {
@@ -840,12 +849,20 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                             setMapperSheet(tab.key);
                             setOptionalFieldsOpen(null);
                           }}
-                          className={`h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
+                          className={`relative isolate overflow-hidden h-[34px] px-3 rounded-full text-[13px] font-medium border transition-colors cursor-pointer ${
                             selected
-                              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] border-[var(--color-accent)]'
-                              : 'bg-[var(--color-background-surface)] text-[var(--color-text-primary)] border-[var(--color-border)] hover:bg-[var(--color-background-muted)]'
+                              ? 'text-[var(--on-accent)] border-[var(--accent)]'
+                              : 'bg-[var(--surface-1)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--surface-2)]'
                           }`}
                         >
+                          {selected ? (
+                            <motion.span
+                              layoutId="import-sheet-tab-pill"
+                              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                              className="absolute inset-0 rounded-full bg-[var(--accent)] -z-10"
+                              aria-hidden="true"
+                            />
+                          ) : null}
                           {tab.label} (<span className="num">{tab.count}</span>)
                         </button>
                       );
@@ -959,7 +976,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                   };
 
                   return (
-                    <div className="rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-muted)] p-4 grid gap-4 min-w-0">
+                    <div className="rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-2)] p-4 grid gap-4 min-w-0">
                       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
                         <HStack vAlign="center" gap={2} wrap="wrap">
                           <Text type="label" weight="semibold">
@@ -1067,7 +1084,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                         </div>
                       </div>
 
-                      <div className="bg-[var(--color-background-surface)] border border-[var(--color-border)] rounded-[10px] p-3.5 grid gap-3 min-w-0">
+                      <div className="bg-[var(--surface-1)] border border-[var(--border-subtle)] rounded-[10px] p-3.5 grid gap-3 min-w-0">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                           {CORE_MAPPING_FIELDS.map(renderMappingSelector)}
                         </div>
@@ -1105,7 +1122,7 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
               ) : null}
 
               {tableScroll.canLeft || tableScroll.canRight ? (
-                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--color-text-secondary)]">
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
                   <span>Scroll sideways using the bar below, Shift + wheel, or buttons</span>
                   <HStack gap={1.5}>
                     <Button
@@ -1136,12 +1153,12 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                 role="region"
                 aria-label="Imported rows preview"
                 aria-busy={remapping}
-                style={{ '--scroll-bg': 'var(--color-background-surface)' } as CSSProperties}
-                className="w-full min-w-0 max-h-[46dvh] overflow-auto payday-scroll rounded-[var(--radius-container,12px)] border border-[var(--color-border)] bg-[var(--color-background-surface)]"
+                style={{ '--scroll-bg': 'var(--surface-1)' } as CSSProperties}
+                className="w-full min-w-0 max-h-[46dvh] overflow-auto payday-scroll rounded-[var(--radius-container,12px)] border border-[var(--border-subtle)] bg-[var(--surface-1)]"
               >
                 <table className="payday-table text-sm">
                   <caption className="sr-only">Parsed paycheques ready to import</caption>
-                  <thead className="sticky top-0 z-10 bg-[var(--color-background-surface)]">
+                  <thead className="sticky top-0 z-10 bg-[var(--surface-1)]">
                     <tr>
                       {multiFile ? <th scope="col" className="p-2">File</th> : null}
                       <th scope="col" className="p-2">Source</th>
@@ -1165,14 +1182,14 @@ export function ImportDialog({ sources }: { sources: Source[] }) {
                         key={row._id}
                         className={
                           status.tone === 'down'
-                            ? 'bg-red-500/5'
+                            ? 'bg-[var(--destructive-soft)]'
                             : status.tone === 'warn'
-                              ? 'bg-amber-500/10'
+                              ? 'bg-[var(--warning-soft)]'
                               : undefined
                         }
                       >
                         {multiFile ? (
-                          <td className="p-2 text-[13px] text-[var(--color-text-secondary)]">
+                          <td className="p-2 text-[13px] text-[var(--text-muted)]">
                             <span className="block max-w-[140px] truncate" title={fileNameByKey.get(row._file)}>
                               {fileNameByKey.get(row._file)}
                             </span>

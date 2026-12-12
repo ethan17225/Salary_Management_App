@@ -16,7 +16,7 @@ function SourceDetailsLink({ source }: { source: Source }) {
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-1.5 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] text-[14px] font-medium text-[var(--color-text-primary)] no-underline after:absolute after:inset-0 after:rounded-[var(--radius-container,12px)] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-[var(--color-accent)] focus-visible:after:outline-offset-2"
+      className="inline-flex items-center gap-1.5 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] text-[14px] font-medium text-[var(--text-primary)] no-underline after:absolute after:inset-0 after:rounded-[var(--radius-container,12px)] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-[var(--accent)] focus-visible:after:outline-offset-2"
       aria-label={`${source.name} — view source details`}
     >
       <span className="size-2 rounded-full bg-(--c) shrink-0" aria-hidden="true" />
@@ -47,12 +47,12 @@ export function SourceCardShell({
       <Card padding={5} height="100%">
         <div className="flex flex-col gap-4 h-full">
           {children}
-          <div className="flex items-center justify-between gap-3 mt-auto pt-3 border-t border-[var(--color-border)]">
+          <div className="flex items-center justify-between gap-3 mt-auto pt-3 border-t border-[var(--border-subtle)]">
             <Suspense
               fallback={
                 <Link
                   href={fallbackHref}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] text-[14px] font-medium text-[var(--color-text-primary)] no-underline after:absolute after:inset-0 after:rounded-[var(--radius-container,12px)]"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] text-[14px] font-medium text-[var(--text-primary)] no-underline after:absolute after:inset-0 after:rounded-[var(--radius-container,12px)]"
                   aria-label={`${source.name} — view source details`}
                 >
                   <span className="size-2 rounded-full bg-(--c) shrink-0" aria-hidden="true" />

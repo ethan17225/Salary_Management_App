@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarIcon, CheckIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 import { cn } from '@/lib/utils';
 import { useMoney } from '@/lib/currency-context';
@@ -99,10 +100,10 @@ export function YearDropdown({
         ref={triggerRef}
         type="button"
         className={cn(
-          'inline-flex items-center gap-2 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] px-3 rounded-[var(--radius-element,10px)] border bg-[var(--color-background-surface)] text-[var(--color-text-primary)] font-medium text-[14px] cursor-pointer transition-colors duration-150 whitespace-nowrap',
+          'inline-flex items-center gap-2 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] px-3 rounded-[var(--radius-element,10px)] border bg-[var(--surface-1)] text-[var(--text-primary)] font-medium text-[14px] cursor-pointer transition-[colors,transform] duration-150 motion-safe:active:scale-[0.98] whitespace-nowrap',
           open
-            ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/15'
-            : 'border-[var(--color-border-emphasized)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--color-background-muted)]'
+            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/15'
+            : 'border-[var(--border-strong)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--surface-2)]'
         )}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -110,66 +111,73 @@ export function YearDropdown({
         aria-label={`Year: ${activeSummary}`}
         onClick={() => setOpen((o) => !o)}
       >
-        <CalendarIcon className="size-4 text-[var(--color-icon-secondary)] shrink-0" aria-hidden="true" />
+        <CalendarIcon className="size-4 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
         <span className="num">{displayValue}</span>
         <ChevronDownIcon
           className={cn(
-            'size-3.5 text-[var(--color-icon-secondary)] shrink-0 transition-transform duration-150',
+            'size-3.5 text-[var(--text-muted)] shrink-0 transition-transform duration-150',
             open && 'rotate-180'
           )}
           aria-hidden="true"
         />
       </button>
-      {open ? (
-        <ul
-          id={listboxId}
-          className="absolute top-[calc(100%+6px)] left-0 sm:left-auto sm:right-0 min-w-[232px] max-w-[calc(100vw-2rem)] z-30 m-0 p-1.5 list-none bg-[var(--color-background-popover)] text-[var(--color-text-primary)] border border-[var(--color-border-emphasized)] rounded-[var(--radius-container,12px)] shadow-lg origin-top animate-pop"
-          role="listbox"
-          aria-label={ariaLabel}
-        >
-          {options.map(([val, label, tot], i) => {
-            const selected = String(activeYear) === String(val);
-            return (
-              <li key={val} role="none">
-                <button
-                  ref={(el) => {
-                    optionRefs.current[i] = el;
-                  }}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  className={cn(
-                    'w-full min-h-[38px] [@media(pointer:coarse)]:min-h-[44px] py-1.5 px-2.5 rounded-[8px] flex items-center gap-2 cursor-pointer font-medium text-[14px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:-outline-offset-2',
-                    selected
-                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-text-accent)]'
-                      : 'text-[var(--color-text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--color-background-muted)]'
-                  )}
-                  onClick={() => handleSelect(val)}
-                >
-                  <CheckIcon
+      <AnimatePresence>
+        {open ? (
+          <motion.ul
+            key="year-dropdown-list"
+            id={listboxId}
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+            className="absolute top-[calc(100%+6px)] left-0 sm:left-auto sm:right-0 min-w-[232px] max-w-[calc(100vw-2rem)] z-30 m-0 p-1.5 list-none bg-[var(--surface-popover)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-container,12px)] shadow-lg origin-top"
+            role="listbox"
+            aria-label={ariaLabel}
+          >
+            {options.map(([val, label, tot], i) => {
+              const selected = String(activeYear) === String(val);
+              return (
+                <li key={val} role="none">
+                  <button
+                    ref={(el) => {
+                      optionRefs.current[i] = el;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
                     className={cn(
-                      'size-4 text-[var(--color-text-accent)] shrink-0',
-                      selected ? 'opacity-100' : 'opacity-0'
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span>{label}</span>
-                  <span
-                    className={cn(
-                      'num ml-auto text-[13px] font-normal',
+                      'w-full min-h-[38px] [@media(pointer:coarse)]:min-h-[44px] py-1.5 px-2.5 rounded-[8px] flex items-center gap-2 cursor-pointer font-medium text-[14px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:-outline-offset-2',
                       selected
-                        ? 'text-[var(--color-text-accent)]'
-                        : 'text-[var(--color-text-secondary)]'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'text-[var(--text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--surface-2)]'
                     )}
+                    onClick={() => handleSelect(val)}
                   >
-                    Net {fmt(tot)}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+                    <CheckIcon
+                      className={cn(
+                        'size-4 text-[var(--accent-text)] shrink-0',
+                        selected ? 'opacity-100' : 'opacity-0'
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{label}</span>
+                    <span
+                      className={cn(
+                        'num ml-auto text-[13px] font-normal',
+                        selected
+                          ? 'text-[var(--accent-text)]'
+                          : 'text-[var(--text-muted)]'
+                      )}
+                    >
+                      Net {fmt(tot)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </motion.ul>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

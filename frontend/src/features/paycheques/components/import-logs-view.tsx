@@ -254,26 +254,26 @@ export function ImportLogsView({
 
       <div className="mb-4">
         <Card padding={0}>
-          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-border)]">
-            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Logged runs</dt>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+            <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--text-muted)]">Logged runs</dt>
               <dd className="num text-[22px] font-semibold mt-1">{metrics.total}</dd>
             </div>
             <div className="p-4">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Clean</dt>
-              <dd className="num text-[22px] font-semibold text-[var(--up)] mt-1">
+              <dt className="text-[13px] text-[var(--text-muted)]">Clean</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--success)] mt-1">
                 {metrics.clean}
               </dd>
             </div>
-            <div className="p-4 border-r border-[var(--color-border)] lg:border-r-0">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">With warnings</dt>
-              <dd className="num text-[22px] font-semibold text-[var(--warn)] mt-1">
+            <div className="p-4 border-r border-[var(--border)] lg:border-r-0">
+              <dt className="text-[13px] text-[var(--text-muted)]">With warnings</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--warning)] mt-1">
                 {metrics.withWarnings}
               </dd>
             </div>
             <div className="p-4">
-              <dt className="text-[13px] text-[var(--color-text-secondary)]">Errors</dt>
-              <dd className="num text-[22px] font-semibold text-[var(--down)] mt-1">
+              <dt className="text-[13px] text-[var(--text-muted)]">Errors</dt>
+              <dd className="num text-[22px] font-semibold text-[var(--destructive)] mt-1">
                 {metrics.errors}
               </dd>
             </div>
@@ -355,14 +355,14 @@ export function ImportLogsView({
 
       <div className="mt-4">
         <Card padding={0}>
-          <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between gap-2 text-[13px] text-[var(--color-text-secondary)]">
+          <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2 text-[13px] text-[var(--text-muted)]">
             <span>
               Showing{' '}
-              <span className="num text-[var(--color-text-primary)] font-medium">
+              <span className="num text-[var(--text-primary)] font-medium">
                 {filteredLogs.length}
               </span>{' '}
               of{' '}
-              <span className="num text-[var(--color-text-primary)] font-medium">
+              <span className="num text-[var(--text-primary)] font-medium">
                 {plural(logs.length, 'run')}
               </span>
             </span>
@@ -427,16 +427,16 @@ export function ImportLogsView({
                       return (
                         <tr
                           key={entry.id}
-                          className="hover:bg-[var(--color-background-muted)]/60 transition-colors duration-150"
+                          className="hover:bg-[var(--surface-2)]/60 transition-colors duration-150"
                         >
                           <td className="align-top">
                             <Link
                               href={detailHref}
-                              className="num text-sm font-medium text-[var(--color-text-accent)] hover:underline"
+                              className="num text-sm font-medium text-[var(--accent-text)] hover:underline"
                             >
                               #{entry.id}
                             </Link>
-                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                            <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
                               {STAGE_LABELS[entry.stage]}
                               {entry.parse_log_id ? (
                                 <span className="num"> · from #{entry.parse_log_id}</span>
@@ -445,7 +445,7 @@ export function ImportLogsView({
                             {entry.benchmark_run_id ? (
                               <Link
                                 href={withYearQuery(`/system/batch-logs/${entry.benchmark_run_id}`, yearParam)}
-                                className="num text-[12px] text-[var(--color-text-accent)] hover:underline block mt-0.5"
+                                className="num text-[12px] text-[var(--accent-text)] hover:underline block mt-0.5"
                               >
                                 Batch #{entry.benchmark_run_id}
                               </Link>
@@ -455,18 +455,18 @@ export function ImportLogsView({
                             <div className="text-sm font-medium truncate">
                               {entry.user_name ?? `User #${entry.user_id}`}
                             </div>
-                            <div className="text-[12px] text-[var(--color-text-secondary)] truncate">
+                            <div className="text-[12px] text-[var(--text-muted)] truncate">
                               {entry.user_email ?? `ID ${entry.user_id}`}
                             </div>
                           </td>
                           <td className="align-top max-w-[240px]">
                             <Link
                               href={detailHref}
-                              className="font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-accent)] hover:underline break-words block"
+                              className="font-medium text-[var(--text-primary)] hover:text-[var(--accent-text)] hover:underline break-words block"
                             >
                               {title}
                             </Link>
-                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5 truncate">
+                            <div className="text-[12px] text-[var(--text-muted)] mt-0.5 truncate">
                               {entry.error_message
                                 ? entry.error_message
                                 : entry.file_size_bytes !== null
@@ -484,7 +484,7 @@ export function ImportLogsView({
                                 : STAGE_LABELS[entry.stage]}
                               {entry.used_llm_fallback ? ' + LLM' : ''}
                             </div>
-                            <div className="text-[12px] text-[var(--color-text-secondary)] mt-0.5">
+                            <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
                               {entry.vision_model
                                 ? entry.vision_model
                                 : entry.ocr_runtime
@@ -499,7 +499,7 @@ export function ImportLogsView({
                           <td className="num align-top text-right">
                             {formatDuration(entry.duration_ms)}
                           </td>
-                          <td className="num align-top text-[12px] text-[var(--color-text-secondary)]">
+                          <td className="num align-top text-[12px] text-[var(--text-muted)]">
                             {formatUtcTimestamp(entry.created_at)}
                           </td>
                           <td className="align-top text-right whitespace-nowrap">
@@ -539,7 +539,7 @@ export function ImportLogsView({
                 </table>
               </div>
 
-              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--color-border)]">
+              <ul className="md:hidden list-none m-0 p-0 divide-y divide-[var(--border)]">
                 {filteredLogs.map((entry) => {
                   const detailHref = withYearQuery(`/system/import-logs/${entry.id}`, yearParam);
                   const badge = logBadgeVariant(entry);
@@ -554,7 +554,7 @@ export function ImportLogsView({
                           <div className="flex items-center gap-2 flex-wrap">
                             <Link
                               href={detailHref}
-                              className="num text-sm font-medium text-[var(--color-text-accent)] hover:underline"
+                              className="num text-sm font-medium text-[var(--accent-text)] hover:underline"
                             >
                               #{entry.id}
                             </Link>
@@ -565,7 +565,7 @@ export function ImportLogsView({
                           </div>
                           <Link
                             href={detailHref}
-                            className="font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-accent)] hover:underline break-words block mt-1"
+                            className="font-medium text-[var(--text-primary)] hover:text-[var(--accent-text)] hover:underline break-words block mt-1"
                           >
                             {title}
                           </Link>
@@ -573,7 +573,7 @@ export function ImportLogsView({
                         <Badge variant={badge.variant} label={badge.label} />
                       </div>
 
-                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--color-text-secondary)]">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--text-muted)]">
                         <span className="num">{formatDuration(entry.duration_ms)}</span>
                         <span className="num">{plural(entry.row_count, 'row')}</span>
                         {entry.vision_model ? <span>{entry.vision_model}</span> : null}
@@ -581,7 +581,7 @@ export function ImportLogsView({
                       </div>
 
                       {entry.error_message ? (
-                        <p className="text-[13px] text-[var(--down)] mt-2 break-words">
+                        <p className="text-[13px] text-[var(--destructive)] mt-2 break-words">
                           {entry.error_message}
                         </p>
                       ) : null}

@@ -30,7 +30,7 @@ export function HeroTotalCounter({ totalCents }: { totalCents: number }) {
 
   return (
     <p
-      className="num text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--color-text-primary)] mt-1 mb-2"
+      className="num text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--text-primary)] mt-1 mb-2"
       ref={bigTotalRef}
     >
       {fmt(totalCents)}

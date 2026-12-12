@@ -127,7 +127,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
   }, [yearOptions]);
 
   const srcById = (id: number) =>
-    sources.find((s) => s.id === id) || { name: 'Unknown', color: '#94a3b8' };
+    sources.find((s) => s.id === id) || { name: 'Unknown', color: 'var(--text-muted)' };
 
   const activeSourcesCount = sources.filter((s) => !s.archived).length || bySrcEntries.length;
   const expectedToDateCents = Math.round((goal * daysDone) / Math.max(daysInYr, 1));
@@ -191,13 +191,13 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
       />
 
       {landedOnLatest ? (
-        <div className="mb-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-[var(--color-border)] bg-[var(--color-background-muted)] px-3.5 py-1.5 text-[13px] text-[var(--color-text-secondary)]">
+        <div className="mb-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-2)] px-3.5 py-1.5 text-[13px] text-[var(--text-muted)]">
           <span>
             Showing {activeYear}, your latest year with pay.
           </span>
           <Link
             href={withYearQuery('/', String(curYear))}
-            className="font-medium text-[var(--color-text-accent)] hover:underline"
+            className="font-medium text-[var(--accent-text)] hover:underline"
           >
             Switch to {curYear}
           </Link>
@@ -267,7 +267,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
               <div className="flex flex-col md:items-end gap-1">
                 <span
                   key={`${activeYear}-${thisMonthTotal}`}
-                  className="payday-compare-highlight num text-[22px] sm:text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)]"
+                  className="payday-compare-highlight num text-[22px] sm:text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)]"
                 >
                   {fmt(thisMonthTotal)}
                 </span>
@@ -313,7 +313,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                 </Text>
               </div>
               <ol className="list-none m-0 p-0 grid gap-3">
-                <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
+                <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)]">
                   <div>
                     <HStack gap={2} vAlign="center" wrap="wrap">
                       <Text type="label" weight="semibold">
@@ -340,7 +340,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     />
                   )}
                 </li>
-                <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
+                <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)]">
                   <div>
                     <HStack gap={2} vAlign="center" wrap="wrap">
                       <Text type="label" weight="semibold">
@@ -366,7 +366,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     <Button variant="secondary" label="Import paycheques" onClick={openImportDialog} />
                   </HStack>
                 </li>
-                <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--color-background-muted)] border border-[var(--color-border)]">
+                <li className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[var(--radius-element,10px)] bg-[var(--surface-2)] border border-[var(--border-subtle)]">
                   <div>
                     <HStack gap={2} vAlign="center" wrap="wrap">
                       <Text type="label" weight="semibold">
@@ -508,14 +508,14 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                     <>
                       <div className="flex items-baseline justify-between gap-2">
                         <p className="text-[14px]">
-                          <span className="num text-[22px] font-semibold text-[var(--color-text-primary)]">
+                          <span className="num text-[22px] font-semibold text-[var(--text-primary)]">
                             {fmt(goalSum)}
                           </span>{' '}
-                          <span className="text-[var(--color-text-secondary)]">
+                          <span className="text-[var(--text-muted)]">
                             of <span className="num">{fmt(goal)}</span>
                           </span>
                         </p>
-                        <span className="num text-[14px] font-semibold text-[var(--color-text-primary)]">
+                        <span className="num text-[14px] font-semibold text-[var(--text-primary)]">
                           {goalPct.toFixed(0)}%
                         </span>
                       </div>
@@ -540,9 +540,9 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                               )} ${paceDeltaCents >= 0 ? 'ahead' : 'behind'}`}
                             />
                           </div>
-                          <dl className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--color-border)]">
+                          <dl className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)]">
                             <div>
-                              <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                              <dt className="text-[12px] text-[var(--text-muted)]">
                                 Projected
                               </dt>
                               <dd className="num text-[15px] font-semibold mt-0.5">
@@ -552,16 +552,16 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                             <div>
                               {goalLeft <= 0 ? (
                                 <>
-                                  <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                                  <dt className="text-[12px] text-[var(--text-muted)]">
                                     Status
                                   </dt>
-                                  <dd className="text-[15px] font-semibold text-[var(--up)] mt-0.5">
+                                  <dd className="text-[15px] font-semibold text-[var(--success)] mt-0.5">
                                     Reached
                                   </dd>
                                 </>
                               ) : monthsLeft >= 1 ? (
                                 <>
-                                  <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                                  <dt className="text-[12px] text-[var(--text-muted)]">
                                     Needed / mo
                                   </dt>
                                   <dd className="num text-[15px] font-semibold mt-0.5">
@@ -570,7 +570,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                                 </>
                               ) : (
                                 <>
-                                  <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                                  <dt className="text-[12px] text-[var(--text-muted)]">
                                     Needed by Dec 31
                                   </dt>
                                   <dd className="num text-[15px] font-semibold mt-0.5">
@@ -587,16 +587,16 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                             Sum of {plural(goalYears.length, 'year')} ·{' '}
                             {goalLeft <= 0 ? 'reached' : `${fmt(goalLeft)} remaining`}
                           </Text>
-                          <ul className="list-none m-0 pt-2.5 px-0 pb-0 border-t border-[var(--color-border)] grid gap-1.5">
+                          <ul className="list-none m-0 pt-2.5 px-0 pb-0 border-t border-[var(--border-subtle)] grid gap-1.5">
                             {goalYears.toReversed().map((y) => (
                               <li
                                 key={y}
                                 className="flex items-center justify-between gap-2 text-[13px]"
                               >
-                                <span className="num font-medium text-[var(--color-text-primary)]">
+                                <span className="num font-medium text-[var(--text-primary)]">
                                   {y}
                                 </span>
-                                <span className="num text-[var(--color-text-secondary)]">
+                                <span className="num text-[var(--text-muted)]">
                                   {fmt(earnedByYear.get(y) ?? 0)} / {fmt(goalsByYear[y])}
                                 </span>
                               </li>
@@ -671,7 +671,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                       Records
                     </Heading>
                     {paycheques.length ? (
-                      <span className="text-[12px] text-[var(--color-text-secondary)]">
+                      <span className="text-[12px] text-[var(--text-muted)]">
                         Since{' '}
                         {dateLabel(paycheques.at(-1)!.paid_on, {
                           month: 'short',
@@ -683,15 +683,15 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                   {paycheques.length && bestEver && biggest ? (
                     <>
                       <dl className="grid gap-2.5 m-0">
-                        <div className="rounded-[12px] bg-[var(--color-accent-soft)] px-4 py-3">
-                          <dt className="text-[12px] font-medium text-[var(--color-text-accent)]">
+                        <div className="rounded-[12px] bg-[var(--accent-soft)] px-4 py-3">
+                          <dt className="text-[12px] font-medium text-[var(--accent-text)]">
                             All time
                           </dt>
                           <dd className="m-0 mt-1">
-                            <span className="block num text-[26px] sm:text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[var(--color-text-accent)] truncate">
+                            <span className="block num text-[26px] sm:text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[var(--accent-text)] truncate">
                               {fmt(sumCents(paycheques))}
                             </span>
-                            <span className="block text-[12px] text-[var(--color-text-secondary)] mt-1">
+                            <span className="block text-[12px] text-[var(--text-muted)] mt-1">
                               {plural(paycheques.length, 'paycheque')} across{' '}
                               {plural(yearlyTotals.totalYears, 'year')}
                             </span>
@@ -699,29 +699,29 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div className="rounded-[12px] bg-[var(--color-background-muted)] px-3.5 py-2.5 min-w-0">
-                            <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                          <div className="rounded-[12px] bg-[var(--surface-2)] px-3.5 py-2.5 min-w-0">
+                            <dt className="text-[12px] text-[var(--text-muted)]">
                               Best month ever
                             </dt>
                             <dd className="m-0 mt-1">
-                              <span className="block num text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)] truncate">
+                              <span className="block num text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)] truncate">
                                 {fmt(bestEver[1])}
                               </span>
-                              <span className="block text-[12px] text-[var(--color-text-secondary)] mt-0.5 truncate">
+                              <span className="block text-[12px] text-[var(--text-muted)] mt-0.5 truncate">
                                 {monthLabel(bestEver[0])}
                               </span>
                             </dd>
                           </div>
 
-                          <div className="rounded-[12px] bg-[var(--color-background-muted)] px-3.5 py-2.5 min-w-0">
-                            <dt className="text-[12px] text-[var(--color-text-secondary)]">
+                          <div className="rounded-[12px] bg-[var(--surface-2)] px-3.5 py-2.5 min-w-0">
+                            <dt className="text-[12px] text-[var(--text-muted)]">
                               Biggest deposit
                             </dt>
                             <dd className="m-0 mt-1">
-                              <span className="block num text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-text-primary)] truncate">
+                              <span className="block num text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)] truncate">
                                 {fmt(biggest.amount_cents)}
                               </span>
-                              <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--color-text-secondary)] min-w-0">
+                              <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] min-w-0">
                                 <span
                                   className="size-2 rounded-full bg-(--c) shrink-0 inline-block"
                                   style={
@@ -738,11 +738,11 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                       {yearlyTotals.rows.length > 0 ? (
                         <div className="mt-auto pt-3">
                           <div className="flex items-baseline justify-between gap-2 mb-2">
-                            <span className="text-[12px] font-medium text-[var(--color-text-secondary)]">
+                            <span className="text-[12px] font-medium text-[var(--text-muted)]">
                               By year
                             </span>
                             {yearlyTotals.totalYears > yearlyTotals.rows.length ? (
-                              <span className="text-[12px] text-[var(--color-text-secondary)]">
+                              <span className="text-[12px] text-[var(--text-muted)]">
                                 Latest {yearlyTotals.rows.length} of {yearlyTotals.totalYears}
                               </span>
                             ) : null}
@@ -758,7 +758,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                               return (
                                 <li key={label}>
                                   <div className="flex items-center justify-between gap-2 text-[13px]">
-                                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-text-primary)]">
+                                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                                       <Link
                                         href={withYearQuery('/', label)}
                                         className="num payday-link"
@@ -767,25 +767,25 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                                         {label}
                                       </Link>
                                       {isBestYear ? (
-                                        <span className="text-[12px] font-medium px-1.5 py-0.5 rounded-[5px] bg-[var(--color-accent-soft)] text-[var(--color-text-accent)] leading-none">
+                                        <span className="text-[12px] font-medium px-1.5 py-0.5 rounded-[5px] bg-[var(--accent-soft)] text-[var(--accent-text)] leading-none">
                                           Best
                                         </span>
                                       ) : null}
                                     </span>
                                     <span
                                       className={`num font-semibold ${isBestYear
-                                          ? 'text-[var(--color-text-accent)]'
-                                          : 'text-[var(--color-text-primary)]'
+                                          ? 'text-[var(--accent-text)]'
+                                          : 'text-[var(--text-primary)]'
                                         }`}
                                     >
                                       {fmt(cents)}
                                     </span>
                                   </div>
-                                  <div className="h-1.5 w-full rounded-full bg-[var(--color-background-muted)] overflow-hidden mt-1">
+                                  <div className="h-1.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden mt-1">
                                     <div
                                       className={`h-full rounded-full ${isBestYear
-                                          ? 'bg-[var(--color-accent)]'
-                                          : 'bg-[var(--color-accent)]/40'
+                                          ? 'bg-[var(--accent)]'
+                                          : 'bg-[var(--accent)]/40'
                                         }`}
                                       style={{ width: `${pct}%` }}
                                     />
@@ -798,7 +798,7 @@ export function OverviewDashboard({ data }: { data: OverviewData }) {
                       ) : null}
                     </>
                   ) : (
-                    <p className="text-[var(--color-text-secondary)] text-sm">No paycheques yet.</p>
+                    <p className="text-[var(--text-muted)] text-sm">No paycheques yet.</p>
                   )}
                 </div>
               </Card>
